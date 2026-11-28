@@ -1,5 +1,6 @@
 import {
   useMemo,
+  useRef,
   useState,
 } from 'react'
 
@@ -34,6 +35,7 @@ interface DiceRollPanelProps {
   readonly manualTitle?: string
   readonly manualSubtitle?: string
   readonly onRollCompleted?: () => void
+  readonly onReveal?: (result: ExecutedDiceRoll) => void
   readonly manualVariant?: 'pool' | 'd10'
   readonly characterId?: string
   readonly chronicleId?: string
@@ -165,6 +167,7 @@ export function DiceRollPanel({
   manualTitle = 'Tirada manual',
   manualSubtitle = 'Prepara la reserva en el servidor antes de lanzar.',
   onRollCompleted,
+  onReveal,
   manualVariant = 'pool',
   characterId,
   chronicleId,
@@ -201,6 +204,7 @@ export function DiceRollPanel({
     useState<ExecutedDiceRoll | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [preparing, setPreparing] = useState(false)
+  const rollLock = useRef(false)
   const [rolling, setRolling] = useState(false)
 
   const titleId = useMemo(
@@ -298,9 +302,11 @@ export function DiceRollPanel({
   }
 
   async function rollPrepared() {
+    if (rollLock.current) return
     if (prepared === null) {
       return
     }
+    rollLock.current = true
     setRolling(true)
     setError(null)
 
@@ -313,10 +319,12 @@ export function DiceRollPanel({
           )
       setResult(executed)
       onRollCompleted?.()
+      onReveal?.(executed)
     } catch (rollError: unknown) {
       setResult(null)
       setError(errorMessage(rollError))
     } finally {
+      rollLock.current = false
       setRolling(false)
     }
   }

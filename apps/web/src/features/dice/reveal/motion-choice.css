@@ -1,0 +1,8 @@
+.bk-dice-motion-choice {
+  display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center;
+  gap: .35rem .65rem; font-size: .88rem; color: #e0d2cb;
+}
+.bk-dice-motion-choice select { min-height: 44px; max-width: 100%; padding-inline: .55rem; }
+.bk-dice-static-faces { display: flex; flex-wrap: wrap; justify-content: center; gap: .3rem; list-style: none; padding: 0; margin: .5rem 0; }
+.bk-dice-static-faces img, .bk-dice-static-faces b { display: block; width: 2.5rem; height: 2.5rem; object-fit: contain; }
+.bk-dice-static-faces b { line-height: 2.5rem; background: #3c3939; color: #fff3de; clip-path: polygon(50% 0,95% 30%,92% 70%,50% 100%,8% 70%,5% 30%); }

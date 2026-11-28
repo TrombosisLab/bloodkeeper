@@ -1,0 +1,35 @@
+dialog.bk-dice-reveal {
+  position: fixed; inset: 0; box-sizing: border-box; margin: 0;
+  width: 100%; height: 100%; max-width: none; max-height: none;
+  border: 0; padding: 0; background: transparent; box-shadow: none;
+  color: #f7eadf; overflow: hidden; overscroll-behavior: contain;
+}
+dialog.bk-dice-reveal::backdrop { background: transparent; backdrop-filter: none; }
+.bk-dice-reveal canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; background: transparent; pointer-events: none; }
+.bk-dice-reveal__card {
+  position: absolute; bottom: max(.8rem, env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%);
+  box-sizing: border-box; width: max-content; max-width: calc(100% - 2rem); max-height: 43%; overflow: auto;
+  padding: .65rem 1rem; border: 1px solid #866b48; border-radius: .7rem; background: #201719f5;
+  box-shadow: 0 4px 14px #0008; text-align: center; overflow-wrap: anywhere;
+}
+.bk-dice-reveal__card strong { font: bold 1.15rem Georgia, serif; color: #fff0da; }
+.bk-dice-reveal__card p { margin: .25rem 0; }
+.bk-dice-reveal__card summary { cursor: pointer; }
+.bk-dice-reveal__card button { margin-top: .35rem; min-height: 44px; padding: .4rem 1rem; border: 1px solid #b45a68; border-radius: .45rem; background: #722e3a; color: white; cursor: pointer; }
+.bk-dice-reveal__card button:focus-visible { outline: 2px solid #e4bf80; outline-offset: 2px; }
+
+/* Let the result size its own row, including when the player expands the faces. */
+@media (max-width: 760px), (orientation: landscape) and (max-height: 540px) and (pointer: coarse) {
+  dialog.bk-dice-reveal[open] {
+    display: grid; grid-template-rows: minmax(0, 1fr) auto; grid-template-columns: minmax(0, 1fr);
+    row-gap: 12px; padding: env(safe-area-inset-top) 0 max(.8rem, env(safe-area-inset-bottom));
+  }
+  .bk-dice-reveal canvas {
+    --bk-roll-from-bottom: 1;
+    position: static; grid-area: 1 / 1; min-height: 0; min-width: 0;
+  }
+  .bk-dice-reveal__card {
+    position: static; transform: none; grid-area: 2 / 1; justify-self: center;
+    max-height: 40vh; max-height: 40dvh;
+  }
+}

@@ -8,6 +8,8 @@ import { PersistedCharacterRouseCheck } from '../../character-sheet/components/P
 import { loadPersistedCharacterSheetState } from '../../character-sheet/domain/persisted-character-sheet.loader'
 import { createCharacterProfilePhaseGateway } from '../../character-sheet/infrastructure/character-profile-phase.api'
 import { DiceHistoryPanel } from '../../dice/components/DiceHistoryPanel'
+import { useDiceReveal } from '../../dice/reveal/DiceReveal'
+import { bloodkeeperReveal } from '../../dice/reveal/presentation.mjs'
 import { DiceRollPanel } from '../../dice/components/DiceRollPanel'
 import { DisciplinePowerRousePanel } from '../../dice/components/DisciplinePowerRousePanel'
 import { V5VisualMark } from '../../v5-visuals/V5VisualMark'
@@ -171,6 +173,7 @@ export function ChroniclePlayWorkspace({ chronicleId, characterId, characterName
   const [diceLauncherOpen, setDiceLauncherOpen] = useState(restoredDiceLauncher.open)
   const [diceLauncherMode, setDiceLauncherMode] = useState<DiceLauncherMode>(restoredDiceLauncher.mode)
   const [diceHistoryReload, setDiceHistoryReload] = useState(0)
+  const reveal = useDiceReveal(JSON.stringify([chronicleId, session?.id, characterId]), diceLauncherMode, diceLauncherOpen, () => setDiceLauncherOpen(false))
 
   useEffect(() => {
     let active = true
@@ -411,7 +414,7 @@ export function ChroniclePlayWorkspace({ chronicleId, characterId, characterName
             <h2>Lanzador de dados</h2>
             <p>Abre una acción de dados cuando la escena lo necesite.</p>
           </div>
-          <button
+          <button ref={reveal.opener}
             type="button"
             onClick={() => {
               setDiceLauncherMode(characterId ? 'character' : 'd10')
@@ -427,6 +430,7 @@ export function ChroniclePlayWorkspace({ chronicleId, characterId, characterName
         </section>
       </details>
 
+      {reveal.overlay}
       {diceLauncherOpen ? (
         <div
           className="chronicle-play-workspace__dice-modal-backdrop"
@@ -494,10 +498,12 @@ export function ChroniclePlayWorkspace({ chronicleId, characterId, characterName
               </button>
             </div>
 
+            {reveal.motionControl}
             <div className="chronicle-play-workspace__dice-modal-body">
               {diceLauncherMode === 'character' && characterId ? (
                 <DiceRollPanel
                   key="character-roll"
+                  onReveal={result => reveal.present(bloodkeeperReveal('character', result))}
                   mode="character"
                   characterId={characterId}
                   chronicleId={chronicleId}
@@ -513,7 +519,11 @@ export function ChroniclePlayWorkspace({ chronicleId, characterId, characterName
                   characterId={characterId}
                   revision={characterRevision}
                   hunger={hunger} sessionId={session?.id}
-                  onApplied={() => setReload((item) => item + 1)}
+                  onApplied={result => {
+                    setReload((item) => item + 1)
+                    setDiceHistoryReload((item) => item + 1)
+                    reveal.present(bloodkeeperReveal('rouse', result))
+                  }}
                   onConflictReload={() => setReload((item) => item + 1)}
                 />
               ) : null}
@@ -523,7 +533,8 @@ export function ChroniclePlayWorkspace({ chronicleId, characterId, characterName
                   characterId={characterId}
                   hunger={hunger}
                   reloadKey={reload}
-                  onApplied={() => {
+                  onApplied={result => {
+                    reveal.present(bloodkeeperReveal('discipline', result))
                     setReload((item) => item + 1)
                     setDiceHistoryReload((item) => item + 1)
                   }}
@@ -534,6 +545,7 @@ export function ChroniclePlayWorkspace({ chronicleId, characterId, characterName
               {diceLauncherMode === 'd10' ? (
                 <DiceRollPanel
                   key="d10-roll"
+                  onReveal={result => reveal.present(bloodkeeperReveal('d10', result))}
                   mode="manual"
                   manualVariant="d10"
                   chronicleId={chronicleId}
