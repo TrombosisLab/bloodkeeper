@@ -16,6 +16,7 @@ import type {
   ChronicleStoryMilestoneKey,
   ChronicleStorySnapshot,
   ChronicleStoryGuide,
+  ChronicleStoryNarrativeContext,
   ChronicleStoryType,
   ChronicleStoryVisibility,
 } from '../domain/chronicle-story.types'
@@ -245,6 +246,7 @@ export interface UpdateChronicleStoryCommand {
   readonly stakes?: string | null
   readonly narratorNotes?: string | null
   readonly narratorGuide?: ChronicleStoryGuide
+  readonly narrativeContext?: ChronicleStoryNarrativeContext | null
   readonly sharedSummary?: string | null
   readonly visibility?: ChronicleStoryVisibility
 }
@@ -260,10 +262,22 @@ export class UpdateChronicleStoryUseCase
       actorUserId,
       command.chronicleId,
     )
-    await this.loadMutable(
+    const currentStory = await this.loadMutable(
       command.chronicleId,
       command.storyId,
     )
+
+    for (const participant of command.narrativeContext?.participants ?? []) {
+      const linked = participant.kind === 'character'
+        ? currentStory.characters.some((item) => item.id === participant.id)
+        : currentStory.npcs.some((item) => item.id === participant.id)
+      if (!linked) {
+        throw new ChronicleStoryContextReferenceError(
+          participant.kind === 'character' ? 'character participant' : 'NPC participant',
+          participant.id,
+        )
+      }
+    }
 
     const targets = new Map<string, ChronicleStorySnapshot>()
     for (const card of command.narratorGuide?.cards ?? []) {

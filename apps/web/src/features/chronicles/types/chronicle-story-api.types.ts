@@ -13,6 +13,51 @@ export type ChronicleStoryApiVisibility =
   | 'narrator_only'
   | 'chronicle_participants'
 
+export type ChronicleStoryNarrativeParticipantKind = 'character' | 'npc'
+
+export type ChronicleStoryNarrativeField =
+  | 'apparentObjective'
+  | 'hiddenTruth'
+  | 'conflictOrigin'
+  | 'conflictMotivation'
+  | 'opposingInterests'
+  | 'hiddenIntentions'
+  | 'beneficiaries'
+  | 'atRisk'
+  | 'inactionConsequences'
+  | 'pendingRevelations'
+  | 'resolutionConditions'
+  | 'currentState'
+  | 'plannedNextMoves'
+  | 'confirmedConsequences'
+
+export type ChronicleStoryNarrativeParticipantField =
+  | 'role'
+  | 'objective'
+  | 'motivation'
+  | 'hiddenInterest'
+  | 'knownInformation'
+  | 'hiddenInformation'
+  | 'willingness'
+  | 'participationStatus'
+
+export interface ChronicleStoryNarrativeParticipant {
+  readonly kind: ChronicleStoryNarrativeParticipantKind
+  readonly id: string
+  readonly role: string | null
+  readonly objective: string | null
+  readonly motivation: string | null
+  readonly hiddenInterest: string | null
+  readonly knownInformation: string | null
+  readonly hiddenInformation: string | null
+  readonly willingness: string | null
+  readonly participationStatus: string | null
+}
+
+export type ChronicleStoryNarrativeContext = Readonly<Record<ChronicleStoryNarrativeField, string | null>> & {
+  readonly participants: readonly ChronicleStoryNarrativeParticipant[]
+}
+
 export type ChronicleStoryMilestoneApiKey =
   | 'hook'
   | 'first_turn'
@@ -65,6 +110,7 @@ export interface ChronicleStoryApiSnapshot {
   readonly resolution: string | null
   readonly narratorNotes: string | null
   readonly narratorGuide: ChronicleStoryGuide | null
+  readonly narrativeContext: ChronicleStoryNarrativeContext | null
   readonly sharedSummary: string | null
   readonly visibility: ChronicleStoryApiVisibility
   readonly status: ChronicleStoryApiStatus
@@ -189,6 +235,7 @@ export interface UpdateChronicleStoryApiRequest {
   readonly stakes?: string | null
   readonly narratorNotes?: string | null
   readonly narratorGuide?: ChronicleStoryGuide
+  readonly narrativeContext?: ChronicleStoryNarrativeContext | null
   readonly sharedSummary?: string | null
   readonly visibility?: ChronicleStoryApiVisibility
 }

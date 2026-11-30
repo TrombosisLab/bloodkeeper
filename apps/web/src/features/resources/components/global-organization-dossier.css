@@ -1,0 +1,26 @@
+.global-organization-dossier__backdrop{position:fixed;inset:0;z-index:1400;display:grid;place-items:center;padding:1rem;background:rgba(5,5,7,.78);backdrop-filter:blur(6px)}
+.global-organization-dossier{width:min(880px,100%);max-height:min(90dvh,900px);overflow:auto;padding:1.25rem;border:1px solid rgba(177,54,75,.65);border-radius:16px;background:linear-gradient(145deg,#1b1114,#101012 62%);color:#f3e8e5;box-shadow:0 24px 80px #000b}
+.global-organization-dossier>header{display:flex;justify-content:space-between;gap:1rem;align-items:flex-start;padding-bottom:1rem;border-bottom:1px solid rgba(222,188,126,.25)}
+.global-organization-dossier>header small,.global-organization-dossier>details>summary{color:#d8b66f;letter-spacing:.08em;text-transform:uppercase;font-size:.73rem;font-weight:800}
+.global-organization-dossier h2{margin:.35rem 0;font-family:Georgia,serif;font-size:clamp(1.4rem,3vw,2rem)}
+.global-organization-dossier>header p{margin:0;color:#b9adaa;font-size:.9rem}
+.global-organization-dossier button{border:1px solid #594149;border-radius:9px;background:#191416;color:inherit;padding:.65rem .9rem;font-weight:700;cursor:pointer}
+.global-organization-dossier>header button{font-size:1.3rem;line-height:1;padding:.45rem .7rem}
+.global-organization-dossier>details{margin-top:1rem;padding:.9rem;border:1px solid #443238;border-radius:12px;background:rgba(255,255,255,.018)}
+.global-organization-dossier>details.global-organization-dossier__public{border-color:rgba(205,158,77,.4)}
+.global-organization-dossier>details.global-organization-dossier__private{border-color:rgba(180,56,77,.42);background:rgba(92,24,39,.12)}
+.global-organization-dossier>details>summary{display:flex;justify-content:space-between;align-items:center;gap:1rem;cursor:pointer;list-style:none}
+.global-organization-dossier>details>summary::-webkit-details-marker{display:none}
+.global-organization-dossier>details>summary span{color:#a99998;letter-spacing:0;text-transform:none;font-size:.8rem;font-weight:500;text-align:right}
+.global-organization-dossier__fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.85rem;margin-top:1rem}
+.global-organization-dossier__fields label{display:grid;gap:.35rem;min-width:0}
+.global-organization-dossier__fields label>span:first-child{font-weight:750}
+.global-organization-dossier__fields label>small{color:#ab9a98;font-size:.78rem}
+.global-organization-dossier textarea{width:100%;min-height:4.5rem;resize:vertical;border:1px solid #523e43;border-radius:8px;background:#0d0c0e;color:#f7eeee;padding:.7rem;font:inherit;box-sizing:border-box}
+.global-organization-dossier__share{display:flex;align-items:center;gap:.45rem;color:#c6b8b5;font-size:.78rem}
+.global-organization-dossier__share input{accent-color:#cfa64e}
+.global-organization-dossier>footer{display:flex;justify-content:flex-end;gap:.65rem;margin-top:1.1rem;padding-top:.9rem;border-top:1px solid #392b30}
+.global-organization-dossier>footer button:last-child{border-color:#c89d48;background:linear-gradient(135deg,#74521b,#35250f);color:#f5d891}
+.global-organization-dossier [role=alert]{color:#ff9aa9}
+@media(max-width:640px){.global-organization-dossier__backdrop{padding:.45rem;align-items:end}.global-organization-dossier{max-height:94dvh;padding:.9rem;border-radius:14px}.global-organization-dossier>details>summary{align-items:flex-start;flex-direction:column;gap:.25rem}.global-organization-dossier>details>summary span{text-align:left}.global-organization-dossier__fields{grid-template-columns:minmax(0,1fr)}.global-organization-dossier>footer{position:sticky;bottom:-.9rem;margin-inline:-.9rem;margin-bottom:-.9rem;padding:.8rem .9rem;background:#131113}.global-organization-dossier>footer button{flex:1}}
+@media(prefers-reduced-motion:reduce){.global-organization-dossier__backdrop{backdrop-filter:none}}

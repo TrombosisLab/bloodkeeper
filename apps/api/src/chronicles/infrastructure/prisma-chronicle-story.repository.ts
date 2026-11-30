@@ -2,6 +2,9 @@ import {
   Injectable,
 } from '@nestjs/common'
 import {
+  Prisma,
+} from '@prisma/client'
+import {
   CharacterExperienceComponent as PrismaExperienceComponent,
   CharacterExperienceMovementType as PrismaExperienceMovementType,
   ChronicleSessionStatus as PrismaSessionStatus,
@@ -11,10 +14,6 @@ import {
   ChronicleStoryType as PrismaStoryType,
   ChronicleStoryVisibility as PrismaStoryVisibility,
 } from '@prisma/client'
-import type {
-  Prisma,
-} from '@prisma/client'
-
 import {
   offsetPageFromRows,
 } from '../../common/offset-pagination'
@@ -30,6 +29,7 @@ import type {
   ChronicleStoryReminderSnapshot,
   ChronicleStorySnapshot,
   ChronicleStoryGuide,
+  ChronicleStoryNarrativeContext,
   ChronicleStoryStatus,
   ChronicleStoryType,
   ChronicleStoryVisibility,
@@ -282,6 +282,7 @@ function toDomain(
     resolution: row.resolution,
     narratorNotes: row.narratorNotes,
     narratorGuide: row.narratorGuide as unknown as ChronicleStoryGuide | null,
+    narrativeContext: row.narrativeContext as unknown as ChronicleStoryNarrativeContext | null,
     sharedSummary: row.sharedSummary,
     visibility:
       visibilityFromPrisma[row.visibility],
@@ -592,6 +593,13 @@ export class PrismaChronicleStoryRepository
             : {
                 narratorGuide:
                   data.narratorGuide as unknown as Prisma.InputJsonValue,
+              }),
+          ...(data.narrativeContext === undefined
+            ? {}
+            : {
+                narrativeContext: data.narrativeContext === null
+                  ? Prisma.DbNull
+                  : data.narrativeContext as unknown as Prisma.InputJsonValue,
               }),
           ...(data.sharedSummary === undefined
             ? {}

@@ -35,6 +35,7 @@ import {
   findNoteReferenceTarget,
   previewImageType,
 } from './chronicle-note-reference-access'
+import { organizationPublicProfile } from './npc-narrative-validation'
 
 type RequestWithUser = { user?: { id?: unknown; roles?: unknown } }
 type PresentedChronicleNote = ReturnType<typeof presentChronicleNote>
@@ -115,6 +116,7 @@ export class ChronicleNotebookController {
       summary: resource.summary,
       visibility: resource.bindings[0]?.visibility === 'chronicle_participants' ? 'chronicle_participants' : resource.bindings[0]?.visibility === 'selected_players' ? 'selected_players' : 'narrator_only',
       locationId: resource.metadata && typeof resource.metadata === 'object' && typeof resource.metadata.locationId === 'string' ? resource.metadata.locationId : null,
+      ...(resource.kind === 'organization' ? { organizationProfile: organizationPublicProfile(resource.metadata) } : {}),
     }))
     const locationImageIds = new Set((await db.chronicleAssetImage.findMany({ where: { assetType: 'LOCATION', entityId: { in: locations.map((location: any) => location.id) } }, select: { entityId: true } })).map((row: any) => String(row.entityId)))
     const contextImageRows = await db.chronicleAssetImage.findMany({ where: { assetType: { in: ['NPC', 'LOCATION', 'RESOURCE'] }, entityId: { in: [...npcs, ...locations, ...resources].map((item: any) => item.id) } }, select: { assetType: true, entityId: true } })
@@ -160,6 +162,7 @@ export class ChronicleNotebookController {
       narratorDetails: narrator ? row.narratorDetails : null,
       deepProfile: narrator && targetType === 'NPC' ? row.deepProfile : null,
       metadata: narrator ? row.metadata : null,
+      organizationProfile: targetType === 'ORGANIZATION' ? organizationPublicProfile(row.metadata) : null,
       canViewPrivateDetails: narrator,
       sessionDate: targetType === 'SESSION' ? row.sessionDate : null,
       sessionNumber: targetType === 'SESSION' ? row.sessionNumber : null,

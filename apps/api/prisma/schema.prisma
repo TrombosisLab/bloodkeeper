@@ -1367,6 +1367,7 @@ model ChronicleStory {
   narratorNotes String?
   sharedSummary String?
   narratorGuide Json?
+  narrativeContext Json?
   visibility    ChronicleStoryVisibility @default(NARRATOR_ONLY)
   status        ChronicleStoryStatus     @default(PLANNED)
   sortOrder     Int

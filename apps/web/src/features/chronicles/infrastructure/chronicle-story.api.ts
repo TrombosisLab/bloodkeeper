@@ -49,6 +49,7 @@ function parseStory(value: unknown): ChronicleStoryApiSnapshot {
     !nullableString(item.stakes) ||
     !nullableString(item.resolution) ||
     !nullableString(item.narratorNotes) ||
+    !(item.narrativeContext === null || item.narrativeContext === undefined || (typeof item.narrativeContext === 'object' && item.narrativeContext !== null)) ||
     !(item.narratorGuide === null || item.narratorGuide === undefined || (typeof item.narratorGuide === 'object' && item.narratorGuide !== null)) ||
     !nullableString(item.sharedSummary) ||
     typeof item.sortOrder !== 'number' ||
@@ -70,6 +71,7 @@ function parseStory(value: unknown): ChronicleStoryApiSnapshot {
     ...item,
     sessionIds: Array.isArray(item.sessionIds) ? item.sessionIds : [],
     narratorGuide: (item.narratorGuide ?? null) as ChronicleStoryGuide | null,
+    narrativeContext: (item.narrativeContext ?? null) as ChronicleStoryApiSnapshot['narrativeContext'],
   } as unknown as ChronicleStoryApiSnapshot
 }
 

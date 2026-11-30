@@ -11,6 +11,8 @@ import type {
   ChronicleStoryGuideCardState,
   ChronicleStoryGuideConnection,
   ChronicleStoryGuideConnectionColor,
+  ChronicleStoryNarrativeContext,
+  ChronicleStoryNarrativeParticipant,
   ChronicleStoryStatus,
   ChronicleStoryType,
   ChronicleStoryVisibility,
@@ -40,6 +42,7 @@ export interface ChronicleStoryResponseDto {
   readonly resolution: string | null
   readonly narratorNotes: string | null
   readonly narratorGuide: ChronicleStoryGuide | null
+  readonly narrativeContext: ChronicleStoryNarrativeContext | null
   readonly sharedSummary: string | null
   readonly visibility: ChronicleStoryVisibility
   readonly status: ChronicleStoryStatus
@@ -390,6 +393,54 @@ function parseNarratorGuide(value: unknown): ChronicleStoryGuide {
   return { ...(pages === undefined ? {} : { pages }), cards, connections }
 }
 
+const storyNarrativeFields = [
+  'apparentObjective', 'hiddenTruth', 'conflictOrigin', 'conflictMotivation',
+  'opposingInterests', 'hiddenIntentions', 'beneficiaries', 'atRisk',
+  'inactionConsequences', 'pendingRevelations', 'resolutionConditions',
+  'currentState', 'plannedNextMoves', 'confirmedConsequences',
+] as const
+
+const participantNarrativeFields = [
+  'role', 'objective', 'motivation', 'hiddenInterest', 'knownInformation',
+  'hiddenInformation', 'willingness', 'participationStatus',
+] as const
+
+function parseStoryNarrativeContext(value: unknown): ChronicleStoryNarrativeContext | null {
+  if (value === null) return null
+  const context = record(value)
+  supportedKeys(context, [...storyNarrativeFields, 'participants'])
+  const participantsInput = context.participants ?? []
+  if (!Array.isArray(participantsInput) || participantsInput.length > 100) {
+    throw new InvalidChronicleStoryRequestError('narrativeContext.participants must contain at most 100 entries')
+  }
+  const seen = new Set<string>()
+  const participants: ChronicleStoryNarrativeParticipant[] = participantsInput.map((item, index) => {
+    const participant = record(item)
+    supportedKeys(participant, ['kind', 'id', ...participantNarrativeFields])
+    if (participant.kind !== 'character' && participant.kind !== 'npc') {
+      throw new InvalidChronicleStoryRequestError(`narrativeContext.participants[${index}].kind is invalid`)
+    }
+    const id = uuid(participant.id, `narrativeContext.participants[${index}].id`)
+    const key = `${participant.kind}:${id}`
+    if (seen.has(key)) throw new InvalidChronicleStoryRequestError('narrativeContext participant entries must be unique')
+    seen.add(key)
+    const fields = Object.fromEntries(participantNarrativeFields.map((field) => [
+      field,
+      optionalText(participant[field] ?? null, `narrativeContext.participants[${index}].${field}`, 4000),
+    ]))
+    return { kind: participant.kind, id, ...fields } as ChronicleStoryNarrativeParticipant
+  })
+  const fields = Object.fromEntries(storyNarrativeFields.map((field) => [
+    field,
+    optionalText(context[field] ?? null, `narrativeContext.${field}`, 4000),
+  ]))
+  const parsed = { ...fields, participants } as unknown as ChronicleStoryNarrativeContext
+  if (JSON.stringify(parsed).length > 250_000) {
+    throw new InvalidChronicleStoryRequestError('narrativeContext is too large')
+  }
+  return parsed
+}
+
 function storyType(
   value: unknown,
 ): ChronicleStoryType {
@@ -586,6 +637,7 @@ export function parseUpdateChronicleStoryRequest(
     'stakes',
     'narratorNotes',
     'narratorGuide',
+    'narrativeContext',
     'sharedSummary',
     'visibility',
   ] as const
@@ -647,6 +699,9 @@ export function parseUpdateChronicleStoryRequest(
     ...(value.narratorGuide === undefined
       ? {}
       : { narratorGuide: parseNarratorGuide(value.narratorGuide) }),
+    ...(value.narrativeContext === undefined
+      ? {}
+      : { narrativeContext: parseStoryNarrativeContext(value.narrativeContext) }),
     ...(value.sharedSummary === undefined
       ? {}
       : {
@@ -878,6 +933,7 @@ export function toChronicleStoryResponse(
     resolution: story.resolution,
     narratorNotes: story.narratorNotes,
     narratorGuide: story.narratorGuide,
+    narrativeContext: story.narrativeContext,
     sharedSummary: story.sharedSummary,
     visibility: story.visibility,
     status: story.status,

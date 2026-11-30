@@ -123,6 +123,39 @@ export interface ChronicleStoryCharacterSnapshot {
   readonly id: string
 }
 
+export type ChronicleStoryNarrativeParticipantKind = 'character' | 'npc'
+
+export interface ChronicleStoryNarrativeParticipant {
+  readonly kind: ChronicleStoryNarrativeParticipantKind
+  readonly id: string
+  readonly role: string | null
+  readonly objective: string | null
+  readonly motivation: string | null
+  readonly hiddenInterest: string | null
+  readonly knownInformation: string | null
+  readonly hiddenInformation: string | null
+  readonly willingness: string | null
+  readonly participationStatus: string | null
+}
+
+export interface ChronicleStoryNarrativeContext {
+  readonly apparentObjective: string | null
+  readonly hiddenTruth: string | null
+  readonly conflictOrigin: string | null
+  readonly conflictMotivation: string | null
+  readonly opposingInterests: string | null
+  readonly hiddenIntentions: string | null
+  readonly beneficiaries: string | null
+  readonly atRisk: string | null
+  readonly inactionConsequences: string | null
+  readonly pendingRevelations: string | null
+  readonly resolutionConditions: string | null
+  readonly currentState: string | null
+  readonly plannedNextMoves: string | null
+  readonly confirmedConsequences: string | null
+  readonly participants: readonly ChronicleStoryNarrativeParticipant[]
+}
+
 export interface ChronicleStoryNpcSnapshot {
   readonly id: string
   readonly name: string
@@ -172,6 +205,7 @@ export interface ChronicleStorySnapshot {
   readonly resolution: string | null
   readonly narratorNotes: string | null
   readonly narratorGuide: ChronicleStoryGuide | null
+  readonly narrativeContext: ChronicleStoryNarrativeContext | null
   readonly sharedSummary: string | null
   readonly visibility: ChronicleStoryVisibility
   readonly status: ChronicleStoryStatus
@@ -221,6 +255,7 @@ export interface UpdateChronicleStoryData {
   readonly stakes?: string | null
   readonly narratorNotes?: string | null
   readonly narratorGuide?: ChronicleStoryGuide
+  readonly narrativeContext?: ChronicleStoryNarrativeContext | null
   readonly sharedSummary?: string | null
   readonly visibility?: ChronicleStoryVisibility
 }

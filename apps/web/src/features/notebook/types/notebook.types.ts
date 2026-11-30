@@ -18,7 +18,7 @@ export type NotebookContextImageCandidate = { readonly targetType: string; reado
 export type NotebookContext = {
   readonly characters: readonly { readonly id: string; readonly ownerId: string; readonly status: string; readonly name: string; readonly concept: string | null }[]
   readonly npcs: readonly NotebookContextNpc[]; readonly locations: readonly NotebookContextLocation[]
-  readonly resources: readonly { id: string; kind: 'NPC' | 'LOCATION' | 'ORGANIZATION' | 'ARTIFACT' | 'DOCUMENT'; name: string; summary: string | null; visibility: string; locationId: string | null }[]
+  readonly resources: readonly { id: string; kind: 'NPC' | 'LOCATION' | 'ORGANIZATION' | 'ARTIFACT' | 'DOCUMENT'; name: string; summary: string | null; visibility: string; locationId: string | null; organizationProfile?: Readonly<Record<string, string>> }[]
   readonly players: readonly NotebookPlayer[]; readonly imageCandidates: readonly NotebookContextImageCandidate[]; readonly viewerUserId: string
 }
 export type NotebookResourcePreview = {
@@ -27,6 +27,7 @@ export type NotebookResourcePreview = {
   readonly narrativeRole: string | null; readonly detailLevel: string | number | null
   readonly metrics: { readonly appearances: number | null; readonly histories: number | null }
   readonly narratorDetails: string | null; readonly privateNotice: string
+  readonly organizationProfile?: Readonly<Record<string, string>> | null
   readonly deepProfile: unknown; readonly metadata: unknown; readonly canViewPrivateDetails: boolean
   readonly sessionDate: string | null; readonly sessionNumber: number | null; readonly parentLocationId: string | null
   readonly imageUrl: string | null

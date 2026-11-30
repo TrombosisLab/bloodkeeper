@@ -14,6 +14,11 @@ import type {
   ChronicleStoryMilestoneApiKey,
   ChronicleStoryMilestoneApiSnapshot,
   ChronicleStoryGuide,
+  ChronicleStoryNarrativeContext,
+  ChronicleStoryNarrativeField,
+  ChronicleStoryNarrativeParticipant,
+  ChronicleStoryNarrativeParticipantField,
+  ChronicleStoryNarrativeParticipantKind,
 } from '../types/chronicle-story-api.types'
 import { createChronicleGateway } from '../infrastructure/chronicle.api'
 import {
@@ -46,6 +51,54 @@ const typeLabels: Readonly<Record<ChronicleStoryApiType, string>> = {
   main_arc: 'Arco principal',
   secondary_arc: 'Arco secundario',
   personal_arc: 'Arco personal',
+}
+
+const storyNarrativeGroups: readonly { readonly title: string; readonly fields: readonly { readonly key: ChronicleStoryNarrativeField; readonly label: string; readonly hint: string }[] }[] = [
+  { title: 'La verdad detrás del conflicto', fields: [
+    { key: 'apparentObjective', label: 'Objetivo aparente', hint: 'Qué creen los personajes que deben conseguir.' },
+    { key: 'hiddenTruth', label: 'Verdad oculta', hint: 'Qué ocurre realmente, solo para el Narrador.' },
+    { key: 'conflictOrigin', label: 'Origen del conflicto', hint: 'Qué hechos pusieron esta situación en marcha.' },
+    { key: 'conflictMotivation', label: 'Motivo del conflicto', hint: 'Por qué sigue existiendo el enfrentamiento.' },
+    { key: 'opposingInterests', label: 'Intereses enfrentados', hint: 'Qué busca cada parte y dónde chocan.' },
+    { key: 'hiddenIntentions', label: 'Intenciones ocultas', hint: 'Planes que todavía no se han revelado.' },
+  ] },
+  { title: 'Riesgos y revelaciones', fields: [
+    { key: 'beneficiaries', label: 'Quién se beneficia', hint: 'Quién gana si la historia avanza de cierta manera.' },
+    { key: 'atRisk', label: 'Qué está en riesgo', hint: 'Personas, recursos o principios que podrían perderse.' },
+    { key: 'inactionConsequences', label: 'Si nadie interviene', hint: 'Consecuencias posibles; todavía no son hechos.' },
+    { key: 'pendingRevelations', label: 'Revelaciones pendientes', hint: 'Verdades que aún podrían descubrirse.' },
+    { key: 'resolutionConditions', label: 'Condiciones de resolución', hint: 'Qué tendría que ocurrir para dar el conflicto por resuelto.' },
+  ] },
+  { title: 'Estado y evolución', fields: [
+    { key: 'currentState', label: 'Estado actual', hint: 'Situación confirmada de la historia en este momento.' },
+    { key: 'plannedNextMoves', label: 'Próximos movimientos planificados', hint: 'Planes, no hechos: solo se confirmarán después de jugarse.' },
+    { key: 'confirmedConsequences', label: 'Consecuencias confirmadas', hint: 'Resultados que realmente ya han sucedido.' },
+  ] },
+]
+
+const participantNarrativeFields: readonly { readonly key: ChronicleStoryNarrativeParticipantField; readonly label: string }[] = [
+  { key: 'role', label: 'Papel en esta historia' },
+  { key: 'objective', label: 'Objetivo particular' },
+  { key: 'motivation', label: 'Motivación en este conflicto' },
+  { key: 'hiddenInterest', label: 'Interés oculto' },
+  { key: 'knownInformation', label: 'Qué sabe' },
+  { key: 'hiddenInformation', label: 'Qué oculta' },
+  { key: 'willingness', label: 'Qué está dispuesto a hacer' },
+  { key: 'participationStatus', label: 'Estado de su participación' },
+]
+
+function emptyStoryNarrativeContext(): ChronicleStoryNarrativeContext {
+  return {
+    apparentObjective: null, hiddenTruth: null, conflictOrigin: null,
+    conflictMotivation: null, opposingInterests: null, hiddenIntentions: null,
+    beneficiaries: null, atRisk: null, inactionConsequences: null,
+    pendingRevelations: null, resolutionConditions: null, currentState: null,
+    plannedNextMoves: null, confirmedConsequences: null, participants: [],
+  }
+}
+
+function emptyStoryNarrativeParticipant(kind: ChronicleStoryNarrativeParticipantKind, id: string): ChronicleStoryNarrativeParticipant {
+  return { kind, id, role: null, objective: null, motivation: null, hiddenInterest: null, knownInformation: null, hiddenInformation: null, willingness: null, participationStatus: null }
 }
 
 interface Props {
@@ -176,6 +229,7 @@ export function ChronicleStoryWorkspace({ chronicleId, associatedCharacters, cre
   const [premiseDraft, setPremiseDraft] = useState('')
   const [stakesDraft, setStakesDraft] = useState('')
   const [notesDraft, setNotesDraft] = useState('')
+  const [narrativeDraft, setNarrativeDraft] = useState<ChronicleStoryNarrativeContext>(emptyStoryNarrativeContext)
   const [sharedSummaryDraft, setSharedSummaryDraft] = useState('')
   const [visibilityDraft, setVisibilityDraft] = useState<ChronicleStoryApiVisibility>('narrator_only')
   const [resolutionDraft, setResolutionDraft] = useState('')
@@ -191,6 +245,17 @@ export function ChronicleStoryWorkspace({ chronicleId, associatedCharacters, cre
   const [milestoneNoteDrafts, setMilestoneNoteDrafts] = useState<Readonly<Partial<Record<ChronicleStoryMilestoneApiKey, string>>>>({})
 
   const selected = stories.find((story) => story.id === selectedId) ?? null
+  const narrativeCast = selected === null ? [] : [
+    ...selected.characters.map((link) => {
+      const character = associatedCharacters.find((item) => item.characterId === link.id)
+      return { kind: 'character' as const, id: link.id, name: character?.name || 'Personaje sin nombre' }
+    }),
+    ...selected.npcs.map((npc) => ({ kind: 'npc' as const, id: npc.id, name: npc.name })),
+  ]
+  const narrativeContextToSave: ChronicleStoryNarrativeContext = {
+    ...narrativeDraft,
+    participants: narrativeDraft.participants.filter((participant) => narrativeCast.some((actor) => actor.kind === participant.kind && actor.id === participant.id)),
+  }
   const filteredStories = useMemo(() => stories.filter((story) => {
     const matchesTitle = story.title.toLocaleLowerCase('es').includes(search.trim().toLocaleLowerCase('es'))
     return matchesTitle && (statusFilter.length === 0 || story.status === statusFilter)
@@ -199,6 +264,18 @@ export function ChronicleStoryWorkspace({ chronicleId, associatedCharacters, cre
   function storeStory(story: ChronicleStoryApiSnapshot) {
     setStories((current) => current.map((item) => item.id === story.id ? story : item))
     setSelectedId(story.id)
+  }
+
+  function updateNarrativeParticipant(kind: ChronicleStoryNarrativeParticipantKind, id: string, field: ChronicleStoryNarrativeParticipantField, value: string) {
+    setNarrativeDraft((current) => {
+      const participants = [...current.participants]
+      const index = participants.findIndex((item) => item.kind === kind && item.id === id)
+      const participant = index < 0 ? emptyStoryNarrativeParticipant(kind, id) : participants[index]!
+      const updated = { ...participant, [field]: value.trim() ? value : null }
+      if (index < 0) participants.push(updated)
+      else participants[index] = updated
+      return { ...current, participants }
+    })
   }
 
   async function openContext(focus: ContextFocus) {
@@ -272,6 +349,7 @@ export function ChronicleStoryWorkspace({ chronicleId, associatedCharacters, cre
     setPremiseDraft(selected.premise ?? '')
     setStakesDraft(selected.stakes ?? '')
     setNotesDraft(selected.narratorNotes ?? '')
+    setNarrativeDraft(selected.narrativeContext ?? emptyStoryNarrativeContext())
     setSharedSummaryDraft(selected.sharedSummary ?? '')
     setVisibilityDraft(selected.visibility)
     setResolutionDraft(selected.resolution ?? '')
@@ -436,6 +514,30 @@ export function ChronicleStoryWorkspace({ chronicleId, associatedCharacters, cre
           <section className="story-premise-grid">
             <label><span>Premisa</span><textarea value={premiseDraft} disabled={readOnly} onChange={(event) => setPremiseDraft(event.target.value)} placeholder="¿Qué pone esta historia en movimiento?" /></label>
             <label><span>En juego</span><textarea value={stakesDraft} disabled={readOnly} onChange={(event) => setStakesDraft(event.target.value)} placeholder="¿Qué se puede ganar o perder?" /></label>
+          </section>
+
+          <section className="story-section story-narrative" aria-labelledby="story-narrative-title">
+            <div className="story-section__heading"><div><span>Solo Narrador · privado</span><h3 id="story-narrative-title">Trasfondo oculto e intereses</h3></div><button type="button" disabled={readOnly || operation !== null} onClick={() => void perform('narrative', () => storyGateway.update(chronicleId, selected.id, { expectedRevision: selected.revision, narrativeContext: narrativeContextToSave }))}>{operation === 'narrative' ? 'Guardando…' : 'Guardar trasfondo'}</button></div>
+            <details className="story-narrative__disclosure">
+              <summary><span>Preparación narrativa</span><small>Verdad, actores, decisiones y consecuencias · plegado para mantener ligera la ficha</small></summary>
+              <div className="story-narrative__groups">
+                {storyNarrativeGroups.map((group) => <details className="story-narrative__group" key={group.title}>
+                  <summary>{group.title}</summary>
+                  <div className="story-narrative__fields">{group.fields.map((field) => <label key={field.key}><span>{field.label}</span><small>{field.hint}</small><textarea value={narrativeDraft[field.key] ?? ''} disabled={readOnly} maxLength={4000} onChange={(event) => setNarrativeDraft((current) => ({ ...current, [field.key]: event.target.value.trim() ? event.target.value : null }))} /></label>)}</div>
+                </details>)}
+                <details className="story-narrative__group story-narrative__participants">
+                  <summary>Intereses de los participantes <small>{narrativeCast.length} vinculados</small></summary>
+                  {narrativeCast.length === 0 ? <p className="story-empty">Vincula PJ o PNJ al reparto para definir su papel en esta historia.</p> : <div className="story-narrative__cast">{narrativeCast.map((actor) => {
+                    const actorDraft = narrativeDraft.participants.find((item) => item.kind === actor.kind && item.id === actor.id) ?? emptyStoryNarrativeParticipant(actor.kind, actor.id)
+                    return <details className="story-narrative__actor" key={`${actor.kind}:${actor.id}`}>
+                      <summary><span>{actor.name}</span><small>{actor.kind === 'character' ? 'PJ' : 'PNJ'}</small></summary>
+                      <div className="story-narrative__fields">{participantNarrativeFields.map((field) => <label key={field.key}><span>{field.label}</span><textarea value={actorDraft[field.key] ?? ''} disabled={readOnly} maxLength={4000} onChange={(event) => updateNarrativeParticipant(actor.kind, actor.id, field.key, event.target.value)} /></label>)}</div>
+                    </details>
+                  })}</div>}
+                </details>
+              </div>
+              <p className="story-narrative__notice">Los movimientos planificados no se consideran hechos. Las consecuencias confirmadas se registran aparte.</p>
+            </details>
           </section>
 
                     <section className="story-section story-milestones">

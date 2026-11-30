@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom'
 /* REMOVE_PLAY_RESOURCES_SUBHEADERS_V1 */
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { GlobalNpcDossier } from './GlobalNpcDossierPhase1'
+import { GlobalOrganizationDossier } from './GlobalOrganizationDossier'
 import { symbolicResourceFallback } from './resource-symbolic-fallback'
 import './resource-library.css'
 
@@ -19,7 +20,7 @@ export function ResourceLibrary(){
  // BLOODKEEPER_RESOURCE_MOBILE_PICKER_V1
  const [mobilePickerOpen,setMobilePickerOpen]=useState(false)
  const mobilePickerRef=useRef<HTMLButtonElement>(null)
- const [items,setItems]=useState<Resource[]>([]),[chronicles,setChronicles]=useState<Chronicle[]>([]),[kind,setKind]=useState<Kind>('npc'),[selected,setSelected]=useState<Resource|null>(null),[expanded,setExpanded]=useState<Record<string,boolean>>({}),[chronicleId,setChronicleId]=useState(''),[creating,setCreating]=useState(false),[name,setName]=useState(''),[summary,setSummary]=useState(''),[parentId,setParentId]=useState(''),[sheet,setSheet]=useState<Resource|null>(null),[npcDossier,setNpcDossier]=useState(false),[editing,setEditing]=useState<Resource|null>(null),[draftName,setDraftName]=useState(''),[draftSummary,setDraftSummary]=useState(''),[draftNotes,setDraftNotes]=useState(''),[message,setMessage]=useState(''),[galleryPage,setGalleryPage]=useState(0)
+ const [items,setItems]=useState<Resource[]>([]),[chronicles,setChronicles]=useState<Chronicle[]>([]),[kind,setKind]=useState<Kind>('npc'),[selected,setSelected]=useState<Resource|null>(null),[expanded,setExpanded]=useState<Record<string,boolean>>({}),[chronicleId,setChronicleId]=useState(''),[creating,setCreating]=useState(false),[name,setName]=useState(''),[summary,setSummary]=useState(''),[parentId,setParentId]=useState(''),[sheet,setSheet]=useState<Resource|null>(null),[npcDossier,setNpcDossier]=useState(false),[organizationDossier,setOrganizationDossier]=useState<Resource|null>(null),[editing,setEditing]=useState<Resource|null>(null),[draftName,setDraftName]=useState(''),[draftSummary,setDraftSummary]=useState(''),[draftNotes,setDraftNotes]=useState(''),[message,setMessage]=useState(''),[galleryPage,setGalleryPage]=useState(0)
  const visible=useMemo(()=>items.filter(resource=>resource.kind===kind),[items,kind])
  const gallerySize=5
  const galleryPages=Math.max(1,Math.ceil(visible.length/gallerySize))
@@ -31,6 +32,7 @@ export function ResourceLibrary(){
  const selectedKind=(selected?.kind??kind) as Kind
  async function load(){try{const [resources,allChronicles]=await Promise.all([api('/library/resources'),api('/chronicles?limit=50')]);setItems(resources.items??[]);setChronicles(Array.isArray(allChronicles)?allChronicles:allChronicles.items??[])}catch{setMessage('No se pudo cargar la biblioteca.')}}
  useEffect(()=>{void load()},[])
+  useEffect(()=>{if(sheet?.kind==='organization'){setOrganizationDossier(sheet);setSheet(null)}},[sheet])
  useEffect(()=>{setSelected(current=>current?.kind===kind&&visible.some(resource=>resource.id===current.id)?current:visible[0]??null)},[kind,visible])
  useEffect(()=>{setGalleryPage(0)},[kind])
  function choose(resource:Resource){setMobilePickerOpen(false);if(window.matchMedia('(max-width: 720px)').matches)mobilePickerRef.current?.focus();setSelected(resource);setParentId(String(resource.metadata?.parentLocationId??''));setSheet(null)}
@@ -46,6 +48,7 @@ export function ResourceLibrary(){
         ? createPortal(
             <div className="resource-library-reference__actions">
         <button className="resource-button resource-button--primary" onClick={()=>setCreating(true)}>＋ Nuevo recurso</button>
+        {organizationDossier?<GlobalOrganizationDossier resource={{...organizationDossier,metadata:organizationDossier.metadata??{}}} onClose={()=>setOrganizationDossier(null)} onSave={async profile=>{const metadata={...(organizationDossier.metadata??{}),organizationDossier:profile};await api('/library/resources/'+organizationDossier.id,{method:'PATCH',body:JSON.stringify({metadata})});const updated={...organizationDossier,metadata};setItems(current=>current.map(item=>item.id===updated.id?updated:item));setSelected(current=>current?.id===updated.id?updated:current);await load();setOrganizationDossier(null);setMessage('Dossier de organización guardado.')}}/>:null}
       </div>,
             document.getElementById('app-header-page-actions')!,
           )
