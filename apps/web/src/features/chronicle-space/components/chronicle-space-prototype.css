@@ -756,7 +756,7 @@ body main.application-content--chronicle-space { padding: 0; }
 .research-room-guide > summary:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
 .research-room-guide__content { padding: 0 14px 14px; }
 .research-room-guide__start, .research-room-guide__note { margin: 4px 0 12px; line-height: 1.55; }
-.research-room-guide__steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.research-room-guide__steps { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
 .research-room-guide__steps section { min-width: 0; padding: 10px 12px; border: 1px solid rgba(190, 128, 137, 0.24); border-radius: 8px; background: rgba(0, 0, 0, 0.14); }
 .research-room-guide__steps h3 { margin: 0 0 5px; font-size: 0.95rem; }
 .research-room-guide__steps p { margin: 0; line-height: 1.45; font-size: 0.9rem; }
