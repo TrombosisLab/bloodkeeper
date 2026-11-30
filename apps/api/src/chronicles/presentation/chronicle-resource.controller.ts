@@ -3,6 +3,7 @@ import { DatabaseService } from '../../database/database.service'
 import { CHRONICLE_PARTICIPANT_REPOSITORY } from '../application/chronicle-participant.repository'
 import type { ChronicleParticipantRepository } from '../application/chronicle-participant.repository'
 import { parseChronicleIdParam, parseChronicleNarratorId } from './chronicle.dto'
+import { validateNpcNarrativeMetadata } from './npc-narrative-validation'
 
 type Kind = 'npc' | 'location' | 'document' | 'artifact' | 'organization'
 type Visibility = 'narrator_only' | 'chronicle_participants' | 'selected_players'
@@ -45,7 +46,7 @@ function payload(value: unknown, partial = false) {
   }
   if (!partial || input.visibility !== undefined) output.visibility = visibility(input.visibility ?? 'narrator_only')
   if (input.audienceUserIds !== undefined) output.audienceUserIds = audienceIds(input.audienceUserIds)
-  if (input.metadata !== undefined) output.metadata = input.metadata
+  if (input.metadata !== undefined) output.metadata = validateNpcNarrativeMetadata(input.metadata)
   return output as { kind?: Kind; name?: string; summary?: string | null; narratorNotes?: string | null; visibility?: Visibility; audienceUserIds?: string[]; metadata?: unknown }
 }
 function response(resource: any, binding: any) {

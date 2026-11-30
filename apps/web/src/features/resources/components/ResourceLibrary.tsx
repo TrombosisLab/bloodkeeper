@@ -2,7 +2,7 @@
 import { createPortal } from 'react-dom'
 /* REMOVE_PLAY_RESOURCES_SUBHEADERS_V1 */
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
-import { GlobalNpcDossier } from './GlobalNpcDossier'
+import { GlobalNpcDossier } from './GlobalNpcDossierPhase1'
 import { symbolicResourceFallback } from './resource-symbolic-fallback'
 import './resource-library.css'
 

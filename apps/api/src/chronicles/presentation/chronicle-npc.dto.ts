@@ -1,6 +1,7 @@
 import type {
   ChronicleNpc,
   ChronicleNpcDeepProfile,
+  ChronicleNpcNarrativeProfile,
   CreateChronicleNpcData,
   UpdateChronicleNpcData,
 } from '../domain/chronicle-npc.types'
@@ -106,7 +107,23 @@ function profileRating(value: Record<string, unknown>, key: string): number { co
 function attributeRating(value: Record<string, unknown>, key: string): number { const item = value[key]; if (item === undefined) return 1; if (typeof item !== 'number' || !Number.isInteger(item) || item < 1 || item > 5) throw new InvalidChronicleNpcRequestError('body.deepProfile.attributes.' + key + ' must be an integer from 1 to 5'); return item }
 function profileAttributes(value: Record<string, unknown>) { const raw = value.attributes === undefined ? {} : record(value.attributes); return { strength:attributeRating(raw,'strength'), dexterity:attributeRating(raw,'dexterity'), stamina:attributeRating(raw,'stamina'), charisma:attributeRating(raw,'charisma'), manipulation:attributeRating(raw,'manipulation'), composure:attributeRating(raw,'composure'), intelligence:attributeRating(raw,'intelligence'), wits:attributeRating(raw,'wits'), resolve:attributeRating(raw,'resolve') } }
 function profileDisciplines(value: Record<string, unknown>) { const raw = value.disciplineDetails; if (raw === undefined) return profileList(value,'disciplines').map(name => ({ name, rating:1, powers:[] })); if (!Array.isArray(raw)) throw new InvalidChronicleNpcRequestError('body.deepProfile.disciplineDetails must be a list'); return raw.map((entry,index) => { const item=record(entry); const name=requiredText(item.name,`body.deepProfile.disciplineDetails.${index}.name`); const rating=profileRating(item,'rating'); if (rating < 1) throw new InvalidChronicleNpcRequestError(`body.deepProfile.disciplineDetails.${index}.rating must be from 1 to 5`); return { name, rating, powers:profileList(item,'powers') } }) }
-function deepProfile(value: unknown): ChronicleNpcDeepProfile | null { if (value === null) return null; const item = record(value); const disciplineDetails=profileDisciplines(item); return { alias:profileText(item,'alias'), clan:profileText(item,'clan'), generation:profileText(item,'generation'), sire:profileText(item,'sire'), sect:profileText(item,'sect'), title:profileText(item,'title'), territory:profileText(item,'territory'), domain:profileText(item,'domain'), faction:profileText(item,'faction'), influence:profileRating(item,'influence'), resources:profileRating(item,'resources'), traits:profileList(item,'traits'), disciplines:disciplineDetails.map(entry=>entry.name), attributes:profileAttributes(item), disciplineDetails, allies:profileList(item,'allies'), rivals:profileList(item,'rivals'), history:profileText(item,'history') } }
+const narrativeKeys = ['ambition','currentDesire','deeperMotivation','internalConflict','interests','hiddenInterests','fears','loyalties','personalLimits','vulnerabilities','currentPlan','nextMove','actionConditions','threatResponse','speakingStyle','mannerisms','attitudeToPlayers','canOffer','asksInReturn'] as const
+function profileNarrative(value: unknown): ChronicleNpcNarrativeProfile {
+  const item = value === undefined ? {} : record(value)
+  const result = {} as Record<(typeof narrativeKeys)[number], string | null>
+  for (const key of narrativeKeys) {
+    const text = item[key] === undefined ? null : optionalText(item[key], `body.deepProfile.narrative.${key}`)
+    if (text !== null && text.length > 5000) throw new InvalidChronicleNpcRequestError(`body.deepProfile.narrative.${key} must be at most 5000 characters`)
+    result[key] = text
+  }
+  if (Object.keys(item).some((key) => !(narrativeKeys as readonly string[]).includes(key))) throw new InvalidChronicleNpcRequestError('body.deepProfile.narrative contains unsupported fields')
+  return result
+}
+function storedNarrative(value: unknown): ChronicleNpcNarrativeProfile {
+  const item = typeof value === 'object' && value !== null && !Array.isArray(value) ? value as Record<string, unknown> : {}
+  return Object.fromEntries(narrativeKeys.map((key) => [key, typeof item[key] === 'string' && item[key].length <= 5000 ? item[key] : null])) as unknown as ChronicleNpcNarrativeProfile
+}
+function deepProfile(value: unknown): ChronicleNpcDeepProfile | null { if (value === null) return null; const item = record(value); const disciplineDetails=profileDisciplines(item); return { alias:profileText(item,'alias'), clan:profileText(item,'clan'), generation:profileText(item,'generation'), sire:profileText(item,'sire'), sect:profileText(item,'sect'), title:profileText(item,'title'), territory:profileText(item,'territory'), domain:profileText(item,'domain'), faction:profileText(item,'faction'), influence:profileRating(item,'influence'), resources:profileRating(item,'resources'), traits:profileList(item,'traits'), disciplines:disciplineDetails.map(entry=>entry.name), attributes:profileAttributes(item), disciplineDetails, allies:profileList(item,'allies'), rivals:profileList(item,'rivals'), history:profileText(item,'history'), narrative:profileNarrative(item.narrative) } }
 
 const editableFields = [
   'name',
@@ -251,6 +268,10 @@ export function parseUpdateChronicleNpcRequest(
 export function toChronicleNpcResponse(
   npc: ChronicleNpc,
 ): ChronicleNpcResponseDto {
+  const deepProfile = npc.deepProfile === null ? null : {
+    ...npc.deepProfile,
+    narrative: storedNarrative((npc.deepProfile as ChronicleNpcDeepProfile & { readonly narrative?: unknown }).narrative),
+  }
   return {
     id: npc.id,
     chronicleId: npc.chronicleId,
@@ -262,7 +283,7 @@ export function toChronicleNpcResponse(
     notes: npc.notes,
     status: npc.status,
     detailLevel: npc.detailLevel,
-    deepProfile: npc.deepProfile,
+    deepProfile,
     createdAt:
       npc.createdAt.toISOString(),
     updatedAt:

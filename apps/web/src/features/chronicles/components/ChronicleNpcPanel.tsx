@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import type { FormEvent } from 'react'
 import { ViewStateStatus } from '../../../components/ui/ViewStateStatus'
 import { ChronicleApiError, createChronicleGateway } from '../infrastructure/chronicle.api.ts'
-import type { ChronicleNpcApiSnapshot, CreateChronicleNpcApiRequest } from '../types/chronicle-api.types.ts'
+import type { ChronicleNpcApiSnapshot, ChronicleNpcDeepProfileApiSnapshot, CreateChronicleNpcApiRequest } from '../types/chronicle-api.types.ts'
 import { ChronicleNpcDeepDossier } from './ChronicleNpcDeepDossier'
 import { ChronicleEntityImage } from './ChronicleEntityImage'
 import type { ChronicleResourceOrder } from './ChronicleResourceCatalog'
@@ -14,6 +14,8 @@ interface FormState { readonly name: string; readonly category: string; readonly
 type TextFormKey = Exclude<keyof FormState, 'deep'>
 const emptyForm: FormState = { name: '', category: '', narrativeRole: '', description: '', notes: '', deep: true }
 const statusLabel = { active: 'Activo', archived: 'Archivado' } as const
+const emptyNarrative = { ambition: null, currentDesire: null, deeperMotivation: null, internalConflict: null, interests: null, hiddenInterests: null, fears: null, loyalties: null, personalLimits: null, vulnerabilities: null, currentPlan: null, nextMove: null, actionConditions: null, threatResponse: null, speakingStyle: null, mannerisms: null, attitudeToPlayers: null, canOffer: null, asksInReturn: null } as const
+function newDeepProfile(): ChronicleNpcDeepProfileApiSnapshot { return { alias: null, clan: null, generation: null, sire: null, sect: null, title: null, territory: null, domain: null, faction: null, influence: 0, resources: 0, traits: [], disciplines: [], attributes: { strength: 1, dexterity: 1, stamina: 1, charisma: 1, manipulation: 1, composure: 1, intelligence: 1, wits: 1, resolve: 1 }, disciplineDetails: [], allies: [], rivals: [], history: null, narrative: emptyNarrative } }
 
 function request(form: FormState): CreateChronicleNpcApiRequest { return { name: form.name.trim(), category: form.category.trim() || null, narrativeRole: form.narrativeRole.trim() || null, description: form.description.trim() || null, notes: form.notes.trim() || null } }
 function fromNpc(npc: ChronicleNpcApiSnapshot): FormState { return { name: npc.name, category: npc.category ?? '', narrativeRole: npc.narrativeRole ?? '', description: npc.description ?? '', notes: npc.notes ?? '', deep: npc.detailLevel === 'deep' } }
@@ -40,7 +42,16 @@ export function ChronicleNpcPanel({ chronicleId, onCountChange, query = '', orde
 
   async function refreshAfterWrite(npcId?: string) { const page = await gateway.npcs(chronicleId, { limit: 25, offset: 0 }); replace(page.items); setNextOffset(page.nextOffset); const target = npcId ?? selectedNpc?.id; if (target) setSelectedNpc(await gateway.npc(chronicleId, target)); else if (page.items.length > 0) setSelectedNpc(await gateway.npc(chronicleId, page.items[0].id)) }
   async function consultNpc(npcId: string) { setOperationId('npc-detail:' + npcId); setError(null); try { setSelectedNpc(await gateway.npc(chronicleId, npcId)); setEditing(false) } catch (caught) { setError(message(caught)) } finally { setOperationId(null) } }
-  async function createNpc(event: FormEvent<HTMLFormElement>) { event.preventDefault(); const base = request(createForm); const body: CreateChronicleNpcApiRequest = createForm.deep ? { ...base, deepProfile: { alias: null, clan: null, generation: null, sire: null, sect: null, title: null, territory: null, domain: null, faction: null, influence: 0, resources: 0, traits: [], disciplines: [], attributes: { strength: 1, dexterity: 1, stamina: 1, charisma: 1, manipulation: 1, composure: 1, intelligence: 1, wits: 1, resolve: 1 }, disciplineDetails: [], allies: [], rivals: [], history: null } } : base; if (!body.name) { setError('El nombre del PNJ es obligatorio.'); return } setOperationId('npc-create'); try { const created = await gateway.createNpc(chronicleId, body); setCreateForm(emptyForm); setShowCreateForm(false); await refreshAfterWrite(created.id) } catch (caught) { setError(message(caught)) } finally { setOperationId(null) } }
+  async function createNpc(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const base = request(createForm)
+    const body: CreateChronicleNpcApiRequest = createForm.deep ? { ...base, deepProfile: newDeepProfile() } : base
+    if (!body.name) { setError('El nombre del PNJ es obligatorio.'); return }
+    setOperationId('npc-create')
+    try { const created = await gateway.createNpc(chronicleId, body); setCreateForm(emptyForm); setShowCreateForm(false); await refreshAfterWrite(created.id) }
+    catch (caught) { setError(message(caught)) }
+    finally { setOperationId(null) }
+  }
   async function updateNpc(event: FormEvent<HTMLFormElement>) { event.preventDefault(); if (!selectedNpc) return; const body = request(editForm); if (!body.name) { setError('El nombre del PNJ es obligatorio.'); return } setOperationId('npc-update:' + selectedNpc.id); try { await gateway.updateNpc(chronicleId, selectedNpc.id, body); setEditing(false); await refreshAfterWrite(selectedNpc.id) } catch (caught) { setError(message(caught)) } finally { setOperationId(null) } }
   async function archiveNpc(npcId: string) { setOperationId('npc-archive:' + npcId); try { await gateway.archiveNpc(chronicleId, npcId); await refreshAfterWrite(npcId) } catch (caught) { setError(message(caught)) } finally { setOperationId(null) } }
 
