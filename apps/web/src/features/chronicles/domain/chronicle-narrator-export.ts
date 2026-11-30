@@ -10,6 +10,7 @@ import type { RelationSnapshot } from '../../chronicle-space/domain/relationship
 
 export interface NarratorExportSources {
   resources?: readonly GuideResource[]
+  narratorNpcs?: readonly { readonly id: string; readonly chronicleId: string; readonly kind: string; readonly name: string; readonly metadata: unknown }[]
   shared: ChronicleExportSources
   narratorId: string
   viewerUserId: string
@@ -26,6 +27,18 @@ const states: Record<string, string> = { hidden: 'Secreto / pendiente', discover
 const statuses: Record<string, string> = { planned: 'Planificada', active: 'En curso', completed: 'Completada', archived: 'Archivada' }
 const milestones: Record<string, string> = { hook: 'Inicio / gancho', first_turn: 'Primer giro', revelation: 'Revelación', climax: 'Clímax', resolution: 'Resolución' }
 const sessionStatuses: Record<string, string> = { preparation: 'En preparación', in_progress: 'En curso', completed: 'Completada', archived: 'Archivada' }
+const storyNarrativeLabels = { apparentObjective:'Objetivo aparente', hiddenTruth:'Verdad oculta', conflictOrigin:'Origen del conflicto', conflictMotivation:'Motivación del conflicto', opposingInterests:'Intereses enfrentados', hiddenIntentions:'Intenciones ocultas', beneficiaries:'Beneficiarios', atRisk:'Perjudicados', inactionConsequences:'Consecuencias de no intervenir', pendingRevelations:'Revelaciones pendientes', resolutionConditions:'Condiciones de resolución', currentState:'Estado narrativo actual', plannedNextMoves:'Próximos movimientos previstos', confirmedConsequences:'Consecuencias confirmadas' } as const
+const npcNarrativeLabels = { ambition:'Ambición', currentDesire:'Deseo actual', deeperMotivation:'Motivación profunda', internalConflict:'Conflicto interno', interests:'Intereses', hiddenInterests:'Intereses ocultos', fears:'Miedos', loyalties:'Lealtades', personalLimits:'Límites personales', vulnerabilities:'Vulnerabilidades', currentPlan:'Plan actual', nextMove:'Próximo movimiento', actionConditions:'Condiciones de actuación', threatResponse:'Reacción ante amenazas', speakingStyle:'Forma de hablar', mannerisms:'Gestos y hábitos', attitudeToPlayers:'Actitud hacia los personajes', canOffer:'Qué puede ofrecer', asksInReturn:'Qué pide a cambio' } as const
+function npcNarrative(metadata: unknown): Record<string, string> {
+  if (!metadata || typeof metadata !== 'object' || Array.isArray(metadata)) return {}
+  const value = metadata as Record<string, unknown>
+  const dossier = value.npcDossier && typeof value.npcDossier === 'object' && !Array.isArray(value.npcDossier) ? value.npcDossier as Record<string, unknown> : null
+  const legacy = value.deepProfile && typeof value.deepProfile === 'object' && !Array.isArray(value.deepProfile) ? value.deepProfile as Record<string, unknown> : null
+  const narrative = dossier?.narrative ?? legacy?.narrative
+  if (!narrative || typeof narrative !== 'object' || Array.isArray(narrative)) return {}
+  const obj = narrative as Record<string, unknown>
+  return Object.fromEntries(Object.keys(npcNarrativeLabels).flatMap(key => typeof obj[key] === 'string' && (obj[key] as string).trim() ? [[key, obj[key] as string]] : []))
+}
 
 export const NARRATOR_EXPORT_INSTRUCTIONS = EXPORT_INSTRUCTIONS + `
 ### Tratamiento del contexto privado del narrador
@@ -56,6 +69,20 @@ export function buildNarratorContext(input: NarratorExportSources, generatedAt?:
     lines.push(`### ${title(story.title)} [${ref}]`, `Estado: ${statuses[story.status] ?? title(story.status)}.`,
       'Premisa privada:', quote(story.premise), 'Qué está en juego:', quote(story.stakes),
       'Notas del narrador:', quote(story.narratorNotes), 'Resolución registrada:', quote(story.resolution))
+    if (story.narrativeContext) {
+      lines.push('#### Trasfondo oculto de la historia · privado')
+      for (const [key, label] of Object.entries(storyNarrativeLabels)) {
+        const value = story.narrativeContext[key as keyof typeof storyNarrativeLabels]
+        if (value?.trim()) lines.push(`**${label}:**`, quote(value))
+      }
+      for (const participant of story.narrativeContext.participants ?? []) {
+        lines.push(`##### Participante ${title(participant.kind)} [${title(participant.id)}]`)
+        for (const [key, label] of Object.entries({ role:'Papel', objective:'Objetivo', motivation:'Motivación', hiddenInterest:'Interés oculto', knownInformation:'Información conocida', hiddenInformation:'Información ocultada', willingness:'Qué está dispuesto a hacer', participationStatus:'Estado' })) {
+          const value = participant[key as keyof typeof participant]
+          if (typeof value === 'string' && value.trim()) lines.push(`**${label}:**`, quote(value))
+        }
+      }
+    }
     for (const milestone of story.milestones) lines.push(`Hito ${title(milestones[milestone.key] ?? milestone.key)} — ${milestone.completed ? 'Alcanzado' : 'Pendiente'}; nota privada:`, quote(milestone.note))
     for (const reminder of story.reminders) lines.push(`Recordatorio — ${reminder.resolved ? 'Resuelto' : 'Pendiente'}:`, quote(reminder.text))
     for (const session of story.sessions) lines.push(`Progreso vinculado a ${title(session.title) || 'Sesión sin título'} (no implica que se haya jugado):`, quote(session.progressNotes))
@@ -119,6 +146,13 @@ export function buildNarratorContext(input: NarratorExportSources, generatedAt?:
     lines.push(`#### ${resource ? title(resource.name) : 'Recurso no disponible'} [${resourceRefs.get(id)}]`)
     if (!resource) { lines.push('No se reconstruye su contenido.'); continue }
     lines.push(`Tipo: ${title(resource.kind)}. Estado: ${title(resource.status)}. Origen: ${resource.inChronicle ? 'vinculado a la crónica' : 'biblioteca reutilizable, sin incorporación automática'}.`, 'Descripción original:', quote(resource.summary), 'Nota privada original del narrador:', quote(resource.narratorNotes))
+  }
+  lines.push('### Motivaciones e intereses de PNJ vinculados · privado')
+  for (const npc of input.narratorNpcs ?? []) {
+    const narrative = npcNarrative(npc.metadata)
+    if (!Object.keys(narrative).length) continue
+    lines.push(`#### ${title(npc.name)} [${title(npc.id)}]`)
+    for (const [key, label] of Object.entries(npcNarrativeLabels)) if (narrative[key]) lines.push(`**${label}:**`, quote(narrative[key]))
   }
   lines.push('### Notas privadas propias del narrador')
   const ownNotes = input.notes.filter(note => note.author.id === input.viewerUserId && note.visibility === 'PRIVATE')
@@ -189,6 +223,7 @@ export function buildNarratorJson(input: NarratorExportSources, generatedAt = ne
     sessions: input.shared.sessions.map(session => ({ id: session.id, number: session.sessionNumber, title: session.title, realDate: session.realDate, status: session.status, summary: session.summary, objective: session.objective, plannedSummary: session.plannedSummary, narratorNotes: session.narratorNotes, narrativeContext: session.narrativeContext, scenes: (input.sessionWorkspaces ?? []).find(workspace => workspace.sessionId === session.id)?.scenes ?? [] })),
     stories: input.stories.map(story => ({ id: story.id, title: story.title, type: story.type, status: story.status, visibility: story.visibility, premise: story.premise, stakes: story.stakes, narrativeContext: story.narrativeContext, narratorNotes: story.narratorNotes, sharedSummary: story.sharedSummary, resolution: story.resolution, milestones: story.milestones, guide: story.narratorGuide, sessionIds: story.sessions.map(item => item.id), eventIds: story.events.map(item => item.id), participantIds: story.characters.map(item => item.id), npcIds: story.npcs.map(item => item.id), locationIds: story.locations.map(item => item.id) })),
     resources: (input.resources ?? []).map(resource => ({ id: resource.id, name: resource.name, kind: resource.kind, status: resource.status, inChronicle: resource.inChronicle, summary: resource.summary, narratorNotes: resource.narratorNotes })),
+    narratorNpcs: (input.narratorNpcs ?? []).map(npc => ({ id: npc.id, name: npc.name, narrative: npcNarrative(npc.metadata) })),
     narratorNotes: input.notes.filter(note => note.author.id === input.viewerUserId && note.visibility === 'PRIVATE').map(note => ({ id: note.id, title: note.title, content: note.content, sessionId: note.sessionId })),
     worldMoves: (input.backdrop?.notes ?? []).filter(note => note.worldMove).map(note => ({ id: note.id, title: note.title, status: note.worldMove!.status, actor: note.worldMove!.actor, objective: note.worldMove!.objective, motivation: note.worldMove!.motivation, plannedAction: note.worldMove!.plannedAction, activationCondition: note.worldMove!.activationCondition, trigger: note.worldMove!.trigger, potentialConsequences: note.worldMove!.potentialConsequences, clock: note.worldMove!.clock, references: note.references })),
     privateRelationships: { ownerId: input.privateRelationships?.ownerId ?? null, connections: (input.privateRelationships?.privateMap.connections ?? []).map(edge => ({ id: edge.id, from: edge.from, to: edge.to, direction: edge.direction, relationType: edge.relationType, label: edge.label, narrative: edge.narrative ?? null })) },

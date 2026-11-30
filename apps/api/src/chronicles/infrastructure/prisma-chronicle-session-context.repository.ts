@@ -278,7 +278,7 @@ export class PrismaChronicleSessionContextRepository
         ),
       npcs:
         sortNpcs(
-          npcLinks.map(
+          npcLinks.filter(({ npc }) => !resourceLinks.some(({ resource }) => resource.id === npc.id && resource.kind.toLowerCase() === 'npc')).map(
             ({ npc }) => ({
               id: npc.id,
               name: npc.name,
@@ -412,7 +412,10 @@ export class PrismaChronicleSessionContextRepository
           }),
           transaction.libraryResource.findMany({
             where: {
-              id: { in: [...resourceIds] },
+              OR: [
+                { id: { in: [...resourceIds] } },
+                { id: { in: [...data.npcIds] }, kind: 'npc' },
+              ],
               bindings: { some: { chronicleId: data.chronicleId, status: 'attached' } },
             },
             select: {
@@ -457,6 +460,10 @@ export class PrismaChronicleSessionContextRepository
           resources.map((resource) => resource.id),
         )
 
+        const migratedNpcIds = new Set(resources.filter((resource) => resource.kind.toLowerCase() === 'npc').map((resource) => resource.id))
+        const legacyNpcIds = data.npcIds.filter((id) => !migratedNpcIds.has(id))
+        const resolvedResourceIds = [...new Set([...resourceIds, ...data.npcIds.filter((id) => migratedNpcIds.has(id))])]
+
         await Promise.all([
           transaction.chronicleSessionEvent.deleteMany({
             where: {
@@ -494,10 +501,10 @@ export class PrismaChronicleSessionContextRepository
           })
         }
 
-        if (data.npcIds.length > 0) {
+        if (legacyNpcIds.length > 0) {
           await transaction.chronicleSessionNpc.createMany({
             data:
-              data.npcIds.map(
+              legacyNpcIds.map(
                 (npcId) => ({
                   sessionId:
                     data.sessionId,
@@ -522,9 +529,9 @@ export class PrismaChronicleSessionContextRepository
           })
         }
 
-        if (resourceIds.length > 0) {
+        if (resolvedResourceIds.length > 0) {
           await transaction.chronicleSessionResource.createMany({
-            data: resourceIds.map((resourceId) => ({
+            data: resolvedResourceIds.map((resourceId) => ({
               sessionId: data.sessionId,
               resourceId,
             })),
@@ -561,7 +568,7 @@ export class PrismaChronicleSessionContextRepository
             ),
           npcs:
             sortNpcs(
-              npcs.map(
+              npcs.filter((npc) => !migratedNpcIds.has(npc.id)).map(
                 (npc) => ({
                   id: npc.id,
                   name: npc.name,

@@ -335,7 +335,7 @@ function toDomain(
       id: link.characterId,
     })),
     npcs: [
-      ...row.npcLinks.map((link) => ({ id: link.npc.id, name: link.npc.name, status: link.npc.status.toLowerCase(), category: link.npc.category, narrativeRole: link.npc.narrativeRole })),
+      ...row.npcLinks.filter((link) => !row.resourceLinks.some((resourceLink) => resourceLink.resource.kind.toLowerCase() === 'npc' && resourceLink.resource.id === link.npc.id)).map((link) => ({ id: link.npc.id, name: link.npc.name, status: link.npc.status.toLowerCase(), category: link.npc.category, narrativeRole: link.npc.narrativeRole })),
       ...row.resourceLinks.filter((link) => link.resource.kind.toLowerCase() === 'npc').map((link) => ({ id: link.resource.id, name: link.resource.name, status: link.resource.status.toLowerCase(), category: null, narrativeRole: link.resource.summary })),
     ],
     locations: [
@@ -1171,7 +1171,8 @@ export class PrismaChronicleStoryRepository
     this.assertAllFound('character', data.characterIds, characters)
     this.assertAllFound('npc', data.npcIds, [...npcs, ...libraryNpcs])
     this.assertAllFound('location', data.locationIds, [...locations, ...libraryLocations])
-    const legacyNpcIds = new Set(npcs.map((row) => row.id))
+    const libraryNpcIds = new Set(libraryNpcs.map((row) => row.id))
+    const legacyNpcIds = new Set(npcs.filter((row) => !libraryNpcIds.has(row.id)).map((row) => row.id))
     const legacyLocationIds = new Set(locations.map((row) => row.id))
     return { legacyNpcIds: data.npcIds.filter((id) => legacyNpcIds.has(id)), libraryNpcIds: data.npcIds.filter((id) => !legacyNpcIds.has(id)), legacyLocationIds: data.locationIds.filter((id) => legacyLocationIds.has(id)), libraryLocationIds: data.locationIds.filter((id) => !legacyLocationIds.has(id)) }
   }

@@ -52,6 +52,17 @@ export async function loadNarratorExport(chronicle: ChronicleApiSnapshot, signal
     offset = page.nextOffset
   }
   const shared = await loadChronicleExport(chronicle, signal)
+  // Este endpoint exige ser narrador y devuelve solo recursos vinculados de su biblioteca.
+  const narratorNpcs: NonNullable<NarratorExportSources['narratorNpcs']>[number][] = []
+  let npcOffset: number | null = 0
+  while (npcOffset !== null) {
+    const page: { items: NonNullable<NarratorExportSources['narratorNpcs']>[number][]; nextOffset: number | null } = await get(`/resources?kind=npc&limit=50&offset=${npcOffset}`)
+    if (!Array.isArray(page.items) || !(page.nextOffset === null || Number.isInteger(page.nextOffset) && page.nextOffset > npcOffset)) throw new Error('Paginación de PNJ inválida; no se genera un documento parcial.')
+    if (page.items.some(item => item.chronicleId !== chronicle.id || item.kind !== 'npc')) throw new Error('Recurso de otra crónica o tipo inesperado; exportación cancelada.')
+    narratorNpcs.push(...page.items)
+    if (narratorNpcs.length > 200 || narratorNpcs.length === 200 && page.nextOffset !== null) throw new Error('El límite es 200 PNJ; no se trunca el documento.')
+    npcOffset = page.nextOffset
+  }
   const backdrop: BackdropSnapshot = await get<BackdropSnapshot>('/backdrop')
   const sessionWorkspaces: SessionWorkspaceSnapshot[] = []
   for (const session of shared.sessions) {
@@ -77,5 +88,5 @@ export async function loadNarratorExport(chronicle: ChronicleApiSnapshot, signal
     }
   }
   signal.throwIfAborted()
-  return { shared, stories, resources, backdrop: backdrop.state, sessionWorkspaces, privateRelationships, notes: notebook.items.filter(note => note.author.id === notebook.viewerUserId && note.visibility === 'PRIVATE'), narratorId: chronicle.narratorId, viewerUserId: notebook.viewerUserId }
+  return { shared, stories, resources, narratorNpcs, backdrop: backdrop.state, sessionWorkspaces, privateRelationships, notes: notebook.items.filter(note => note.author.id === notebook.viewerUserId && note.visibility === 'PRIVATE'), narratorId: chronicle.narratorId, viewerUserId: notebook.viewerUserId }
 }

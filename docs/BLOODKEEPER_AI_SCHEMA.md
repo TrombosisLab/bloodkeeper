@@ -8,7 +8,7 @@
 
 - The shared `context.md` and visual package retain their existing scope and permissions.
 - `PRIVADO-narrador-*.md` is human-readable and separates shared facts, recorded play, preparation, and private narrator material.
-- `PRIVADO-narrador-*.json` uses schema `bloodkeeper.ai-narrative-context`, version `1.0.0`. Its root fields are `schema`, `schemaVersion`, `privacy`, `generatedAt`, `chronicle`, `semantics`, `sessions`, `stories`, `resources`, `narratorNotes`, `worldMoves`, `privateRelationships`, and `sharedContext`.
+- `PRIVADO-narrador-*.json` uses schema `bloodkeeper.ai-narrative-context`, version `1.0.0`. Its root fields are `schema`, `schemaVersion`, `privacy`, `generatedAt`, `chronicle`, `semantics`, `sessions`, `stories`, `resources`, `narratorNpcs`, `narratorNotes`, `worldMoves`, `privateRelationships`, and `sharedContext`. `narratorNpcs` is an additive optional field containing only allowlisted narrative fields from active NPC resources attached to the chronicle and owned by the narrator.
 - Both private formats are bounded and fail closed if required sources cannot be read. No partial context is offered.
 - Export v1 excludes image payloads/URLs, maps, private notes authored by other users, and full mechanical sheets. Scope/story/session filters and mechanics are future options, not current behavior.
 

@@ -26,6 +26,18 @@ test('includes narrator secrets but never other players private notes', () => {
   assert.match(result, /CONTIENE SECRETOS/)
   assert.match(result, /Planificada/)
 })
+test('Markdown y JSON incluyen motivaciones y trasfondo solo en exportación privada', () => {
+  const data = input()
+  data.stories[0].narrativeContext = { hiddenTruth: 'SECRETO_HISTORIA', plannedNextMoves: 'PLAN_NO_REALIZADO', participants: [{ id:'actor-id', kind:'npc', motivation:'MOTIVO_ACTOR' }] }
+  data.narratorNpcs = [{ id:'npc-id', chronicleId:'c', kind:'npc', name:'PNJ', metadata:{ npcDossier:{ narrative:{ fears:'MIEDO_PRIVADO', notAllowed:'NO_EXPORTAR' } } } }]
+  const markdown = buildNarratorContext(data)
+  const json = JSON.parse(buildNarratorJson(data))
+  for (const value of ['SECRETO_HISTORIA','PLAN_NO_REALIZADO','MOTIVO_ACTOR','MIEDO_PRIVADO']) assert.ok(markdown.includes(safeExportText(value)))
+  assert.equal(json.narratorNpcs[0].narrative.fears, 'MIEDO_PRIVADO')
+  assert.ok(!JSON.stringify(json).includes('NO_EXPORTAR'))
+  assert.ok(!buildChronicleContext(data.shared).includes('MIEDO_PRIVADO'))
+  assert.throws(() => buildNarratorJson({ ...data, viewerUserId: 'player' }), /Solo el narrador/)
+})
 test('versioned JSON includes private planning without treating pending scenes as events', () => {
   const data = input()
   data.shared.sessions = [{ id:'session-db-id', sessionNumber:1, title:'La noche', realDate:null, status:'preparation', summary:null, objective:null, plannedSummary:null, narratorNotes:null, narrativeContext:{ openingHook:'GANCHO_PRIVADO' } }]
@@ -107,6 +119,7 @@ test('authorized load queries only the narrator own private map and never other 
     if (url.endsWith('/backdrop')) return Response.json({ state:{ version:1, notes:[], groups:[], links:[] }, revision:0 })
     if (url.includes('/stories?')) return Response.json({ items: input().stories, nextOffset: null })
     if (url.includes('/sessions?') || url.includes('/stories/shared?')) return Response.json({ items: [], nextOffset: null })
+    if (url.includes('/resources?kind=npc')) return Response.json({ items: [], nextOffset: null })
     if (url.endsWith('/notebook/context')) return Response.json(shared().context)
     if (url.endsWith('/space-board')) return Response.json(shared().board)
     if (url.endsWith('/relationships/shared')) return Response.json([])
