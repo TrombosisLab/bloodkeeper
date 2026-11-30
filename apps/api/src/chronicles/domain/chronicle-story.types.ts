@@ -34,6 +34,13 @@ export type ChronicleStoryGuideCardState =
   | 'discovered'
   | 'resolved'
 
+export type ChronicleKnowledgeClassification = 'confirmed' | 'false' | 'rumor' | 'hypothesis'
+
+export interface ChronicleStoryGuideKnowledge {
+  readonly classification?: ChronicleKnowledgeClassification
+  readonly whoKnows?: string
+}
+
 export type ChronicleStoryGuideConnectionColor =
   | 'rose'
   | 'gold'
@@ -46,6 +53,7 @@ export interface ChronicleStoryGuideCard {
   readonly resourceIds?: readonly string[]
   readonly pageId?: string
   readonly appearances?: readonly { readonly pageId: string; readonly sourcePageId: string; readonly x: number; readonly y: number }[]
+  readonly knowledge?: ChronicleStoryGuideKnowledge
   readonly kind: ChronicleStoryGuideCardKind
   readonly state: ChronicleStoryGuideCardState
   readonly title: string

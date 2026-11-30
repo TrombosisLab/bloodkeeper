@@ -9,11 +9,12 @@ import { createChronicleGateway } from '../../chronicles/infrastructure/chronicl
 import type { ChronicleApiSnapshot, ChronicleSessionApiSnapshot } from '../../chronicles/types/chronicle-api.types'
 import { notebookApi } from '../../notebook/infrastructure/notebook.api'
 import { chronicleSpaceBoardPersonalApi } from '../infrastructure/chronicle-space-board-personal.api'
+import { RelationshipMaps } from './RelationshipMaps'
 import { ChronicleSpaceBoardConflictError, chronicleSpaceBoardApi } from '../infrastructure/chronicle-space-board.api'
 import type { NotebookContext, NotebookNote, NotebookResourcePreview } from '../../notebook/types/notebook.types'
 import './chronicle-space-prototype.css'
 
-type Section = 'BOARD' | 'TIMELINE' | 'ARCHIVE'
+type Section = 'BOARD' | 'TIMELINE' | 'ARCHIVE' | 'RELATIONSHIPS'
 type TimelineFilter = 'ALL' | 'PREPARATION' | 'COMPLETED' | 'WITH_NOTES' | 'WITHOUT_NOTES'
 type ArchiveFilter = 'ALL' | 'NOTES' | 'PEOPLE' | 'PLACES' | 'ORGANIZATIONS' | 'ARTIFACTS' | 'DOCUMENTS'
 type ArchiveSort = 'DEFAULT' | 'NAME' | 'RECENT'
@@ -55,7 +56,7 @@ const gateway = createChronicleGateway()
 function readChronicleSpaceSection(): Section {
   if (typeof window === 'undefined') return 'BOARD'
   const value = new URLSearchParams(window.location.search).get('section')
-  return value === 'TIMELINE' || value === 'ARCHIVE' ? value : 'BOARD'
+  return value === 'TIMELINE' || value === 'ARCHIVE' || value === 'RELATIONSHIPS' ? value : 'BOARD'
 }
 function rememberChronicleSpaceSection(section: Section) {
   if (typeof window === 'undefined') return
@@ -191,7 +192,14 @@ export function ChronicleSpacePrototype() {
   const [notes, setNotes] = useState<readonly NotebookNote[]>([])
   const [sessions, setSessions] = useState<readonly ChronicleSessionApiSnapshot[]>([])
   const [section, setSection] = useState<Section>(() => readChronicleSpaceSection())
+  const [relationshipDirty, setRelationshipDirty] = useState(false)
+  function allowLeaveRelationships() {
+    if (section !== 'RELATIONSHIPS' || !relationshipDirty) return true
+    if (!window.confirm('Hay cambios sin guardar en Relaciones. ¿Salir y descartarlos?')) return false
+    setRelationshipDirty(false); return true
+  }
   function changeChronicleSpaceSection(next: Section) {
+    if (next !== section && !allowLeaveRelationships()) return
     rememberChronicleSpaceSection(next)
     setSection(next)
   }
@@ -1174,13 +1182,13 @@ export function ChronicleSpacePrototype() {
     setPreview(null)
     openBoardCardPreview({ id: 'note-' + note.id, kind: 'NOTA', title: note.title, meta: note.visibility === 'PRIVATE' ? 'Privada' : 'Compartida', description: note.content })
   }
-  const nav = [{ id: 'BOARD' as const, label: 'Pizarra', note: 'Mapa de investigación' }, { id: 'TIMELINE' as const, label: 'Cronología', note: 'Memoria de la crónica' }, { id: 'ARCHIVE' as const, label: 'Archivo', note: 'Material consultable' }]
+  const nav = [{ id: 'BOARD' as const, label: 'Pizarra', note: 'Mapa de investigación' }, { id: 'TIMELINE' as const, label: 'Cronología', note: 'Memoria de la crónica' }, { id: 'ARCHIVE' as const, label: 'Archivo', note: 'Material consultable' }, { id: 'RELATIONSHIPS' as const, label: 'Relaciones', note: 'Vínculos y perspectivas' }]
 
   return <main className="chronicle-space" aria-label="Sala de investigación">
     {typeof document !== 'undefined' && document.getElementById('app-header-page-actions') !== null ? createPortal(
       <div className="chronicle-space-global-actions" aria-label="Controles de la Sala de Investigación">
         <button className="chronicle-space-global-actions__new-note" type="button" onClick={openNewNote}>+ Nueva nota</button>
-        <label className="chronicle-space-global-actions__chronicle"><span>Crónica</span><select value={chronicleId} onChange={(event) => { rememberChronicleSpaceSelection(event.target.value); setChronicleId(event.target.value) }}>{activeChronicles.length ? <optgroup label="Activas">{activeChronicles.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</optgroup> : null}{archivedChronicles.length ? <optgroup label="Archivadas">{archivedChronicles.map((item) => <option key={item.id} value={item.id}>{item.name} · Archivada</option>)}</optgroup> : null}</select></label>
+        <label className="chronicle-space-global-actions__chronicle"><span>Crónica</span><select value={chronicleId} onChange={(event) => { if (!allowLeaveRelationships()) return; setRelationshipDirty(false); rememberChronicleSpaceSelection(event.target.value); setChronicleId(event.target.value) }}>{activeChronicles.length ? <optgroup label="Activas">{activeChronicles.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</optgroup> : null}{archivedChronicles.length ? <optgroup label="Archivadas">{archivedChronicles.map((item) => <option key={item.id} value={item.id}>{item.name} · Archivada</option>)}</optgroup> : null}</select></label>
         <div className="chronicle-space-global-actions__counts" aria-label="Resumen de la crónica"><b>{cards.length}<small>elementos visibles</small></b><b>{sessions.length}<small>sesiones</small></b><b>{notes.length}<small>anotaciones</small></b></div>
         <nav className="chronicle-space-global-actions__nav" aria-label="Secciones de la Sala de Investigación">{nav.map((item) => <button key={item.id} className={section === item.id ? 'is-active' : ''} type="button" onClick={() => changeChronicleSpaceSection(item.id)}><small>{item.note}</small>{item.label}</button>)}</nav>
       </div>,
@@ -1194,11 +1202,13 @@ export function ChronicleSpacePrototype() {
           <section><h3>Pizarra</h3><p>Reúne fichas de personas, lugares y anotaciones. Abre una tarjeta para leerla; tus conexiones de «Mi vista» son privadas y los vínculos oficiales aparecen como referencia.</p></section>
           <section><h3>Cronología</h3><p>Busca sesiones, consulta sus resúmenes y abre las anotaciones vinculadas.</p></section>
           <section><h3>Archivo</h3><p>Busca por nombre o texto, filtra por tipo y abre un resultado para leer su ficha.</p></section>
+          <section><h3>Relaciones</h3><p>Registra vínculos entre PJ, PNJ y organizaciones, separando tu mapa privado del que compartes con la crónica.</p></section>
         </div>
         <p className="research-room-guide__note">¿Quieres guardar una pista? Pulsa «+ Nueva nota»; puedes dejarla privada o compartirla con la crónica.</p>
       </div>
     </details>
     {error ? <p className="space-alert" role="alert">{error}</p> : null}{loading ? <p className="space-status">Cargando la crónica seleccionada…</p> : <>
+      {section === 'RELATIONSHIPS' && chronicleId ? <RelationshipMaps chronicleId={chronicleId} options={[...(context?.characters ?? []).map(item=>({targetType:'CHARACTER',targetId:item.id,title:item.name})),...(context?.npcs ?? []).map(item=>({targetType:'NPC',targetId:item.id,title:item.name})),...(context?.resources ?? []).filter(item=>item.kind==='ORGANIZATION').map(item=>({targetType:'ORGANIZATION',targetId:item.id,title:item.name}))]} onOpenReference={openMention} onDirtyChange={setRelationshipDirty} /> : null}
       {section === 'BOARD' ? <section className="space-panel">
         <div className="panel-heading board-panel-heading">
           <div>

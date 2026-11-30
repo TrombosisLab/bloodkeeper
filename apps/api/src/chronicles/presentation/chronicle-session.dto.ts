@@ -27,6 +27,7 @@ export interface ChronicleSessionResponseDto {
   readonly narratorNotes: string | null
   readonly objective: string | null
   readonly plannedSummary: string | null
+  readonly narrativeContext: ChronicleSession['narrativeContext']
   readonly revision: number
   readonly createdAt: string
   readonly updatedAt: string
@@ -135,7 +136,24 @@ const editableFields = [
   'narratorNotes',
   'objective',
   'plannedSummary',
+  'narrativeContext',
 ] as const
+
+const sessionNarrativeFields = ['openingHook', 'startingSituation', 'plannedRevelations', 'keyConflicts', 'importantDecisions', 'possibleClosures', 'confirmedEvents', 'consequences', 'openThreads'] as const
+function parseSessionNarrativeContext(value: unknown): ChronicleSession['narrativeContext'] {
+  if (value === null) return null
+  const input = record(value)
+  if (Object.keys(input).some(key => !sessionNarrativeFields.includes(key as typeof sessionNarrativeFields[number]))) throw new InvalidChronicleSessionRequestError('body.narrativeContext contains unsupported fields')
+  const parsed: Record<string, string> = {}
+  for (const field of sessionNarrativeFields) {
+    const text = input[field]
+    if (text === undefined || text === null) continue
+    if (typeof text !== 'string' || text.length > 4000) throw new InvalidChronicleSessionRequestError(`body.narrativeContext.${field} must be text up to 4000 characters`)
+    if (text.trim()) parsed[field] = text.trim()
+  }
+  if (JSON.stringify(parsed).length > 40_000) throw new InvalidChronicleSessionRequestError('body.narrativeContext is too large')
+  return Object.keys(parsed).length ? parsed as ChronicleSession['narrativeContext'] : null
+}
 
 function supportedEditableKeys(
   value: Record<string, unknown>,
@@ -211,6 +229,7 @@ export function parseCreateChronicleSessionRequest(
       value.plannedSummary === undefined
         ? null
         : optionalText(value.plannedSummary, 'body.plannedSummary'),
+    narrativeContext: value.narrativeContext === undefined ? null : parseSessionNarrativeContext(value.narrativeContext),
   }
 }
 
@@ -281,6 +300,7 @@ export function parseUpdateChronicleSessionRequest(
     ...(value.plannedSummary === undefined
       ? {}
       : { plannedSummary: optionalText(value.plannedSummary, 'body.plannedSummary') }),
+    ...(value.narrativeContext === undefined ? {} : { narrativeContext: parseSessionNarrativeContext(value.narrativeContext) }),
   }
 }
 
@@ -301,6 +321,7 @@ export function toChronicleSessionResponse(
     narratorNotes: session.narratorNotes,
     objective: session.objective,
     plannedSummary: session.plannedSummary,
+    narrativeContext: session.narrativeContext,
     revision: session.revision,
     createdAt:
       session.createdAt.toISOString(),

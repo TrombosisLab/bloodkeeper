@@ -18,6 +18,7 @@ import type {
   ChronicleCharacterApiSummary,
   ChronicleSessionApiSnapshot,
   ChronicleSessionApiStatus,
+  ChronicleSessionNarrativeContextApi,
   CreateChronicleSessionApiRequest,
 } from '../types/chronicle-api.types.ts'
 
@@ -73,7 +74,20 @@ interface SessionFormState {
   readonly narratorNotes: string
   readonly objective: string
   readonly plannedSummary: string
+  readonly narrativeContext: ChronicleSessionNarrativeContextApi
 }
+
+const sessionNarrativeFields: readonly { key: keyof ChronicleSessionNarrativeContextApi; label: string }[] = [
+  { key: 'openingHook', label: 'Gancho inicial' },
+  { key: 'startingSituation', label: 'Situación de partida' },
+  { key: 'plannedRevelations', label: 'Revelaciones previstas' },
+  { key: 'keyConflicts', label: 'Conflictos activos' },
+  { key: 'importantDecisions', label: 'Decisiones importantes' },
+  { key: 'possibleClosures', label: 'Posibles cierres' },
+  { key: 'confirmedEvents', label: 'Acontecimientos confirmados' },
+  { key: 'consequences', label: 'Consecuencias confirmadas' },
+  { key: 'openThreads', label: 'Cabos pendientes' },
+]
 
 const emptyForm: SessionFormState = {
   sessionNumber: '',
@@ -83,6 +97,7 @@ const emptyForm: SessionFormState = {
   narratorNotes: '',
   objective: '',
   plannedSummary: '',
+  narrativeContext: {},
 }
 
 interface ChronicleSessionPanelProps {
@@ -168,6 +183,10 @@ function requestFromForm(
       ),
     objective: optionalText(form.objective),
     plannedSummary: optionalText(form.plannedSummary),
+    narrativeContext: Object.fromEntries(sessionNarrativeFields.flatMap(({ key }) => {
+      const value = optionalText(form.narrativeContext[key] ?? '')
+      return value === null ? [] : [[key, value]]
+    })) as ChronicleSessionNarrativeContextApi,
   }
 }
 
@@ -189,6 +208,7 @@ function formFromSession(
       session.narratorNotes ?? '',
     objective: session.objective ?? '',
     plannedSummary: session.plannedSummary ?? '',
+    narrativeContext: session.narrativeContext ?? {},
   }
 }
 
@@ -463,6 +483,10 @@ export function ChronicleSessionPanel({
     )
   }
 
+  function updateCreateNarrativeField(field: keyof ChronicleSessionNarrativeContextApi, value: string) {
+    setCreateForm(current => ({ ...current, narrativeContext: { ...current.narrativeContext, [field]: value } }))
+  }
+
   function updateEditField(
     field: keyof SessionFormState,
     value: string,
@@ -473,6 +497,10 @@ export function ChronicleSessionPanel({
         [field]: value,
       }),
     )
+  }
+
+  function updateEditNarrativeField(field: keyof ChronicleSessionNarrativeContextApi, value: string) {
+    setEditForm(current => ({ ...current, narrativeContext: { ...current.narrativeContext, [field]: value } }))
   }
 
   async function refreshAfterWrite(
@@ -759,6 +787,7 @@ export function ChronicleSessionPanel({
       field: keyof SessionFormState,
       value: string,
     ) => void,
+    updateNarrativeField: (field: keyof ChronicleSessionNarrativeContextApi, value: string) => void,
     prefix: string,
     collapsePostSessionFields = false,
   ) {
@@ -858,6 +887,14 @@ export function ChronicleSessionPanel({
             }
           />
         </label>
+
+        <details className="chronicle-session-panel__narrative-context">
+          <summary>Guion narrativo · detalles opcionales <small>Privado del Narrador</small></summary>
+          <div>{sessionNarrativeFields.map(({ key, label }) => <label key={key}>
+            <span>{label}</span>
+            <textarea rows={2} maxLength={4000} value={form.narrativeContext[key] ?? ''} onChange={event => updateNarrativeField(key, event.target.value)} />
+          </label>)}</div>
+        </details>
 
         <label className="chronicle-session-panel__wide-field">
           <span>Resumen previsto · preparación privada</span>
@@ -1015,6 +1052,7 @@ export function ChronicleSessionPanel({
           {formFields(
             createForm,
             updateCreateField,
+            updateCreateNarrativeField,
             'create-session',
             true,
           )}
@@ -1143,6 +1181,7 @@ export function ChronicleSessionPanel({
                     {formFields(
                       editForm,
                       updateEditField,
+                      updateEditNarrativeField,
                       `edit-${selectedSession.id}`,
                     )}
 

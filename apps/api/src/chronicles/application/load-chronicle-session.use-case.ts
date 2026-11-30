@@ -64,6 +64,7 @@ export class LoadChronicleSessionUseCase {
       narratorNotes: null,
       objective: null,
       plannedSummary: null,
+      narrativeContext: null,
     }
   }
 }

@@ -36,6 +36,10 @@
   .relationship-canvas__zoom { margin-left:0; }
   .relationship-canvas__menu > div { left:0; right:auto; }
 }
+.relationship-narrative { display:grid; gap:10px; border:1px solid #76535a; border-radius:8px; padding:10px; background:#211719; }
+.relationship-narrative summary { color:#f0c56c; cursor:pointer; font-weight:800; }
+.relationship-narrative p { margin:0; color:#c7b7b4; font-size:12px; }
+.relationship-narrative textarea,.relationship-narrative select { max-width:100%; min-width:0; }
 .relationship-canvas__legend { padding:10px 16px; background:#171213; font-size:12px; color:#b6a8a7; }
 .relationship-canvas__legend summary { cursor:pointer; }
 .relationship-canvas__legend > div { display:grid; grid-template-columns:repeat(auto-fit,minmax(200px,1fr)); gap:12px; margin-top:14px; }

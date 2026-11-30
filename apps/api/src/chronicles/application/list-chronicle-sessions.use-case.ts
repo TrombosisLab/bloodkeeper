@@ -74,6 +74,7 @@ export class ListChronicleSessionsUseCase {
         narratorNotes: null,
         objective: null,
         plannedSummary: null,
+        narrativeContext: null,
       })),
     }
   }

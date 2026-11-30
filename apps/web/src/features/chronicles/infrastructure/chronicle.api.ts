@@ -18,6 +18,7 @@ import type {
   AddChronicleSessionAttendanceApiRequest,
   ChronicleSessionApiPage,
   ChronicleSessionContextApiSnapshot,
+  ChronicleSessionNarrativeContextApi,
   ReplaceChronicleSessionContextApiRequest,
 } from '../types/chronicle-api.types'
 
@@ -345,6 +346,21 @@ function isStringOrNull(
     value === null ||
     typeof value === 'string'
   )
+}
+
+function parseChronicleSessionNarrativeContext(
+  value: unknown,
+): ChronicleSessionNarrativeContextApi | null {
+  if (value === undefined || value === null) return null
+  const fields = [
+    'openingHook', 'startingSituation', 'plannedRevelations', 'keyConflicts',
+    'importantDecisions', 'possibleClosures', 'confirmedEvents', 'consequences', 'openThreads',
+  ] as const
+  if (!isRecord(value) || Object.keys(value).some((key) => !fields.includes(key as typeof fields[number])) ||
+    fields.some((field) => value[field] !== undefined && typeof value[field] !== 'string')) {
+    return invalidResponse()
+  }
+  return value as ChronicleSessionNarrativeContextApi
 }
 
 function validTimestamp(
@@ -803,6 +819,7 @@ export function parseChronicleSessionResponse(
     narratorNotes: value.narratorNotes,
     objective: value.objective,
     plannedSummary: value.plannedSummary,
+    narrativeContext: parseChronicleSessionNarrativeContext(value.narrativeContext),
     createdAt: value.createdAt,
     updatedAt: value.updatedAt,
   }

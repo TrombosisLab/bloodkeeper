@@ -5,6 +5,10 @@ import type { NarratorExportSources } from '../domain/chronicle-narrator-export.
 import { loadChronicleExport } from './chronicle-context-export.api.ts'
 import { readGuideResource } from './story-guide-resources.api.ts'
 import type { GuideResource } from './story-guide-resources.api.ts'
+import type { BackdropSnapshot } from '../domain/chronicle-backdrop.ts'
+import { sessionWorkspaceApi } from './chronicle-session-workspace.api.ts'
+import type { SessionWorkspaceSnapshot } from './chronicle-session-workspace.api.ts'
+import type { RelationSnapshot } from '../../chronicle-space/domain/relationship-map.ts'
 
 export async function loadNarratorExport(chronicle: ChronicleApiSnapshot, signal: AbortSignal): Promise<NarratorExportSources> {
   const base = '/api/chronicles/' + encodeURIComponent(chronicle.id)
@@ -34,6 +38,8 @@ export async function loadNarratorExport(chronicle: ChronicleApiSnapshot, signal
   }
   const notebook = await get<NotebookPage>('/notebook')
   if (!notebook.canManage || notebook.viewerUserId !== chronicle.narratorId) throw new Error('Solo el narrador de esta crónica puede exportar secretos.')
+  const privateRelationships = await get<RelationSnapshot>('/relationships/me')
+  if (privateRelationships.ownerId !== notebook.viewerUserId) throw new Error('El mapa privado de relaciones no pertenece al narrador; exportación cancelada.')
   const stories: ChronicleStoryApiSnapshot[] = []
   let offset: number | null = 0
   while (offset !== null) {
@@ -46,7 +52,18 @@ export async function loadNarratorExport(chronicle: ChronicleApiSnapshot, signal
     offset = page.nextOffset
   }
   const shared = await loadChronicleExport(chronicle, signal)
-  const resourceIds = [...new Set(stories.flatMap(story => story.narratorGuide?.cards.flatMap(card => card.resourceIds ?? []) ?? []))]
+  const backdrop: BackdropSnapshot = await get<BackdropSnapshot>('/backdrop')
+  const sessionWorkspaces: SessionWorkspaceSnapshot[] = []
+  for (const session of shared.sessions) {
+    signal.throwIfAborted()
+    const workspace = await sessionWorkspaceApi.load(chronicle.id, session.id, signal)
+    if (workspace.sessionId !== session.id) throw new Error('Respuesta de preparación de otra sesión; exportación cancelada.')
+    sessionWorkspaces.push(workspace)
+  }
+  const resourceIds = [...new Set([
+    ...stories.flatMap(story => story.narratorGuide?.cards.flatMap(card => card.resourceIds ?? []) ?? []),
+    ...backdrop.state.notes.flatMap(note => note.worldMove?.actor && (note.worldMove.actor.kind === 'resource' || note.worldMove.actor.kind === 'library') ? [note.worldMove.actor.id] : []),
+  ])]
   if (resourceIds.length > 200) throw new Error('La exportación supera 200 recursos relacionados; no se genera un documento parcial.')
   const resources: GuideResource[] = []
   let resourceBytes = 0
@@ -60,5 +77,5 @@ export async function loadNarratorExport(chronicle: ChronicleApiSnapshot, signal
     }
   }
   signal.throwIfAborted()
-  return { shared, stories, resources, notes: notebook.items.filter(note => note.author.id === notebook.viewerUserId && note.visibility === 'PRIVATE'), narratorId: chronicle.narratorId, viewerUserId: notebook.viewerUserId }
+  return { shared, stories, resources, backdrop: backdrop.state, sessionWorkspaces, privateRelationships, notes: notebook.items.filter(note => note.author.id === notebook.viewerUserId && note.visibility === 'PRIVATE'), narratorId: chronicle.narratorId, viewerUserId: notebook.viewerUserId }
 }

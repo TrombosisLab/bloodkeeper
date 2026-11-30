@@ -25,6 +25,8 @@ async function run(options = {}) {
     else if (path === '/notebook/context') value = options.context ?? baseContext()
     else if (path === '/space-board') value = { connections: [] }
     else if (path === '/relationships/shared') value = []
+    else if (path === '/relationships/me') value = { ownerId: 'owner', revision: 0, privateMap: { cards: [], connections: [] }, sharedMap: { cards: [], connections: [] } }
+    else if (path === '/backdrop') value = { revision: 0, state: { version: 1, notes: [], groups: [], links: [] } }
     else if (path === '/maps') {
       if (options.mapStatus) return new Response('Denied', { status: options.mapStatus })
       value = options.workspace ?? { chronicleId: chronicle.id, maps: [] }

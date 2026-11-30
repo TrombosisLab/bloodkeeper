@@ -50,6 +50,10 @@
 .chronicle-backdrop__coordinates label { flex: 1; min-width: 0; }
 .chronicle-backdrop__reference { display: flex; gap: 8px; align-items: center; overflow-wrap: anywhere; }
 .chronicle-backdrop__reference span { flex: 1; min-width: 0; }
+.chronicle-backdrop__world-move { display: grid; gap: 10px; border: 1px solid #76535a; border-radius: 8px; padding: 10px; background: #211719; }
+.chronicle-backdrop__world-move summary { cursor: pointer; color: #f0c56c; font-weight: 800; }
+.chronicle-backdrop__world-move summary small { display: block; margin-top: 4px; color: #d5a5aa; font-weight: 500; }
+.chronicle-backdrop__world-move p { margin: 0; color: #d5c5c2; font-size: .78rem; }
 .chronicle-backdrop small { color: #c3d1dc; }
 .chronicle-backdrop footer { padding: 12px; font-size: 12px; border-top: 1px solid #657583; }
 .chronicle-backdrop [role=alert] { padding: 12px; color: #ffd0b2; }

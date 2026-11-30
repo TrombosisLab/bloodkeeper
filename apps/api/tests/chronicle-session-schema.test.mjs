@@ -51,7 +51,7 @@ test(
     assert.match(session, /status\s+ChronicleSessionStatus\s+@default\(PREPARATION\)/)
     assert.match(session, /summary\s+String\?/)
     assert.match(session, /narratorNotes\s+String\?/)
-    assert.match(session, /chronicle Chronicle @relation\("ChronicleSessionChronicle"/)
+    assert.match(session, /chronicle\s+Chronicle\s+@relation\("ChronicleSessionChronicle"/)
     assert.match(session, /@@map\("chronicle_sessions"\)/)
     assert.doesNotMatch(
       session,

@@ -482,6 +482,7 @@ model ChronicleSession {
   narratorNotes          String?
   objective              String?
   plannedSummary         String?
+  narrativeContext       Json?
   revision               Int                      @default(1)
   createdAt              DateTime                 @default(now()) @db.Timestamptz(3)
   updatedAt              DateTime                 @updatedAt @db.Timestamptz(3)
@@ -1254,6 +1255,7 @@ model ChronicleSessionScene {
   purpose        String?
   narrativePhase String?
   intensity      Int?
+  narrativeContext Json?
   sortOrder      Int
   status         ChronicleSessionWorkStatus @default(PENDING)
   revision       Int                        @default(1)

@@ -288,12 +288,28 @@ function parseNarratorGuide(value: unknown): ChronicleStoryGuide {
   const ids = new Set<string>()
   const cards: ChronicleStoryGuideCard[] = guide.cards.map((item, index) => {
     const card = record(item)
-    supportedKeys(card, ['id', 'pageId', 'appearances', 'storyLinks', 'resourceIds', 'kind', 'state', 'title', 'summary', 'narratorNote', 'x', 'y'])
+    supportedKeys(card, ['id', 'pageId', 'appearances', 'storyLinks', 'resourceIds', 'knowledge', 'kind', 'state', 'title', 'summary', 'narratorNote', 'x', 'y'])
     const id = uuid(card.id, `narratorGuide.cards[${index}].id`)
     if (ids.has(id)) throw new InvalidChronicleStoryRequestError('narratorGuide card IDs must be unique')
     ids.add(id)
     if (!cardKinds.includes(card.kind as ChronicleStoryGuideCardKind) || !cardStates.includes(card.state as ChronicleStoryGuideCardState)) {
       throw new InvalidChronicleStoryRequestError(`narratorGuide.cards[${index}] has an invalid kind or state`)
+    }
+    let knowledge: ChronicleStoryGuideCard['knowledge']
+    if (card.knowledge !== undefined) {
+      if (card.kind !== 'clue' && card.kind !== 'document') throw new InvalidChronicleStoryRequestError(`narratorGuide.cards[${index}] knowledge is only valid for clues and documents`)
+      const profile = record(card.knowledge)
+      supportedKeys(profile, ['classification', 'whoKnows'])
+      const classifications = ['confirmed', 'false', 'rumor', 'hypothesis'] as const
+      const classification = profile.classification
+      if (classification !== undefined && classification !== null && !classifications.includes(classification as typeof classifications[number])) {
+        throw new InvalidChronicleStoryRequestError(`narratorGuide.cards[${index}] has an invalid knowledge classification`)
+      }
+      knowledge = {
+        ...(classification === undefined || classification === null ? {} : { classification: classification as typeof classifications[number] }),
+        ...(profile.whoKnows === undefined ? {} : { whoKnows: optionalText(profile.whoKnows, `narratorGuide.cards[${index}].knowledge.whoKnows`, 1000) ?? '' }),
+      }
+      if (!knowledge.classification && !knowledge.whoKnows) knowledge = undefined
     }
     const x = card.x
     const y = card.y
@@ -359,6 +375,7 @@ function parseNarratorGuide(value: unknown): ChronicleStoryGuide {
       ...(card.resourceIds === undefined ? {} : { resourceIds: uuidArray(card.resourceIds, 'resourceIds', 12) }),
       ...(pageId === undefined ? {} : { pageId }),
       ...(appearances === undefined ? {} : { appearances }),
+      ...(knowledge === undefined ? {} : { knowledge }),
       kind: card.kind as ChronicleStoryGuideCardKind,
       state: card.state as ChronicleStoryGuideCardState,
       title: requiredText(card.title, `narratorGuide.cards[${index}].title`, 140),

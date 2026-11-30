@@ -48,7 +48,7 @@ export class ChronicleBackdropController {
     ] }
   }
   private async validateReferences(state: BackdropState, chronicleId: string, userId: string) {
-    const unique = new Map([...state.notes.flatMap(n => n.references), ...state.groups.flatMap(g => g.references ?? [])].map(r => [JSON.stringify(r), r]))
+    const unique = new Map([...state.notes.flatMap(n => [...n.references, ...(n.worldMove?.actor ? [n.worldMove.actor] : [])]), ...state.groups.flatMap(g => g.references ?? [])].map(r => [JSON.stringify(r), r]))
     const refs = [...unique.values()]
     const [stories, library, resources] = await Promise.all([
       this.db.chronicleStory.findMany({ where: { chronicleId, id: { in: refs.filter(r => r.kind === 'story' || r.kind === 'card').map(r => r.id) } }, select: { id: true, narratorGuide: true } }),

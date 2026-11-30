@@ -63,3 +63,14 @@
   overflow-wrap: anywhere;
   line-height: 1.35;
 }
+.session-preparation__scene-details,
+.session-preparation__new-scene-details { grid-column: 1 / -1; border: 1px solid rgba(189, 62, 86, .35); border-radius: .55rem; padding: .65rem; background: rgba(82, 24, 37, .14); }
+.session-preparation__scene-details summary,
+.session-preparation__new-scene-details summary { cursor: pointer; color: #e5c17b; font-weight: 700; }
+.session-preparation__scene-details summary small { margin-left: .45rem; color: #a99a93; font-weight: 400; }
+.session-preparation__scene-details label,
+.session-preparation__new-scene-details label { display: grid; gap: .3rem; margin-top: .65rem; min-width: 0; }
+.session-preparation__scene-details textarea,
+.session-preparation__new-scene-details textarea { width: 100%; min-width: 0; resize: vertical; }
+.session-preparation__scene-details > button { margin-top: .7rem; }
+@media (max-width: 700px) { .session-preparation__scene-details, .session-preparation__new-scene-details { grid-column: 1 / -1; } }

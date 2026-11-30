@@ -4,6 +4,9 @@ import type { ChronicleStoryApiSnapshot } from '../types/chronicle-story-api.typ
 import type { NotebookNote } from '../../notebook/types/notebook.types.ts'
 import { normalizeGuidePages, guidePageCards, guidePageConnections } from './story-guide-pages.ts'
 import type { GuideResource } from '../infrastructure/story-guide-resources.api.ts'
+import type { BackdropState } from './chronicle-backdrop.ts'
+import type { SessionWorkspaceSnapshot } from '../infrastructure/chronicle-session-workspace.api.ts'
+import type { RelationSnapshot } from '../../chronicle-space/domain/relationship-map.ts'
 
 export interface NarratorExportSources {
   resources?: readonly GuideResource[]
@@ -12,6 +15,9 @@ export interface NarratorExportSources {
   viewerUserId: string
   stories: readonly ChronicleStoryApiSnapshot[]
   notes: readonly NotebookNote[]
+  backdrop?: BackdropState
+  sessionWorkspaces?: readonly SessionWorkspaceSnapshot[]
+  privateRelationships?: RelationSnapshot
 }
 const title = (value: string | null | undefined) => safeExportText(value).replace(/[\r\n]+/g, ' ').trim()
 const quote = (value: string | null | undefined) => (safeExportText(value).trim() || 'Sin texto registrado.').split(/\r?\n/).map(line => '> ' + line).join('\n')
@@ -63,6 +69,13 @@ export function buildNarratorContext(input: NarratorExportSources, generatedAt?:
     for (const card of guide.cards) {
       lines.push(`#### ${label(card.id)}`, `Tipo: ${kinds[card.kind] ?? title(card.kind)}. Estado: ${states[card.state] ?? title(card.state)}.`,
         'Descripción:', quote(card.summary), 'Nota privada:', quote(card.narratorNote))
+      if (card.knowledge?.classification || card.knowledge?.whoKnows?.trim()) {
+        const kind = card.knowledge.classification
+        const classification = kind === 'confirmed' ? 'Hecho confirmado' : kind === 'false' ? 'Información falsa' : kind === 'rumor' ? 'Rumor' : kind === 'hypothesis' ? 'Hipótesis' : undefined
+        if (classification) lines.push(`Naturaleza de la información: ${classification}.`)
+        if (card.knowledge.whoKnows?.trim()) lines.push('Quién conoce esta información:', quote(card.knowledge.whoKnows))
+        lines.push('')
+      }
       for (const id of card.resourceIds ?? []) lines.push(`- Recurso relacionado: ${resourceById.has(id) ? title(resourceById.get(id)!.name) : 'Recurso no disponible'} [${resourceRefs.get(id)}]. Referencia privada, no confirma un acontecimiento.`)
       for (const link of card.storyLinks ?? []) {
         const destinationIndex = input.stories.findIndex((item) => item.id === link.storyId && item.chronicleId === story.chronicleId)
@@ -115,7 +128,73 @@ export function buildNarratorContext(input: NarratorExportSources, generatedAt?:
   const sessionNotes = input.shared.sessions.filter(item => item.narratorNotes?.trim())
   if (!sessionNotes.length) lines.push('Ninguna.')
   for (const session of sessionNotes) lines.push(`#### ${title(session.title) || 'Sesión sin título'} — ${title(sessionStatuses[session.status] ?? session.status)}`, quote(session.narratorNotes))
+  lines.push('### Preparación privada de sesiones y escenas')
+  const sessionById = new Map(input.shared.sessions.map(session => [session.id, session]))
+  const workspaces = input.sessionWorkspaces ?? []
+  if (!workspaces.length) lines.push('No hay fichas de preparación de escenas disponibles.')
+  for (const workspace of workspaces) {
+    const session = sessionById.get(workspace.sessionId)
+    if (!session) continue
+    lines.push(`#### ${title(session.title) || 'Sesión sin título'} [${session.id}] · preparación`, `Estado de sesión: ${title(sessionStatuses[session.status] ?? session.status)}.`, 'Intención y guion de sesión (planificación salvo el campo de acontecimientos confirmados):')
+    const context = session.narrativeContext
+    if (!context) lines.push('Sin contexto narrativo estructurado.')
+    else for (const [key, label] of Object.entries({ openingHook:'Gancho inicial', startingSituation:'Situación de partida', plannedRevelations:'Revelaciones previstas', keyConflicts:'Conflictos activos', importantDecisions:'Decisiones importantes', possibleClosures:'Posibles cierres', confirmedEvents:'Acontecimientos confirmados tras jugar', consequences:'Consecuencias', openThreads:'Cabos pendientes' })) {
+      const value = context[key as keyof typeof context]
+      if (value?.trim()) lines.push(`**${label}:**`, quote(value))
+    }
+    for (const scene of workspace.scenes) {
+      lines.push(`##### Escena: ${title(scene.title)} [${scene.id}]`, `Estado operativo: ${scene.status === 'completed' ? 'marcada como realizada por el narrador' : 'pendiente; no se presume que haya ocurrido'}.`, 'Objetivo:', quote(scene.purpose), 'Fase narrativa:', quote(scene.narrativePhase))
+      if (scene.narrativeContext) for (const [key, label] of Object.entries({ activationCondition:'Condición de activación', sensoryReferences:'Referencias sensoriales', interactiveElements:'Elementos interactivos', clueAvailability:'Pistas disponibles', suggestedRolls:'Tiradas sugeridas', successConsequences:'Consecuencias del éxito', failureConsequences:'Consecuencias del fallo', complications:'Complicaciones', alternativesAndTransitions:'Alternativas y transiciones' })) {
+        const value = scene.narrativeContext[key as keyof typeof scene.narrativeContext]
+        if (value?.trim()) lines.push(`**${label}:**`, quote(value))
+      }
+    }
+  }
+  lines.push('### Movimientos del mundo y relojes narrativos · privados')
+  const moves = (input.backdrop?.notes ?? []).filter(note => note.worldMove)
+  if (!moves.length) lines.push('No hay movimientos estructurados registrados.')
+  for (const note of moves) {
+    const move = note.worldMove!
+    const actor = move.actor ? input.resources?.find(item => item.id === move.actor!.id)?.name ?? 'Actor vinculado no disponible' : 'Sin actor vinculado'
+    lines.push(`#### ${title(note.title)} [${note.id}]`, `Actor: ${title(actor)}${move.actor ? ` [${move.actor.id}]` : ''}. Estado: ${{proposed:'Propuesto',planned:'Planificado',realized:'Realizado',cancelled:'Cancelado'}[move.status]}.`)
+    for (const [label, value] of [['Objetivo',move.objective],['Motivación',move.motivation],['Acción prevista',move.plannedAction],['Condición de activación',move.activationCondition],['Plazo o desencadenante',move.trigger],['Consecuencias potenciales',move.potentialConsequences]] as const) if (value.trim()) lines.push(`**${label}:**`, quote(value))
+    if (move.clock) lines.push(`Reloj: ${title(move.clock.label)} · ${move.clock.current}/${move.clock.total}. El avance solo refleja lo que el narrador haya actualizado.`)
+  }
+  lines.push('### Relaciones narrativas privadas del mapa del narrador')
+  const relationMap = input.privateRelationships?.privateMap
+  if (!relationMap?.connections.length) lines.push('No hay contexto narrativo de relaciones en el mapa privado del narrador.')
+  else {
+    const people = new Map(relationMap.cards.map(card => [card.id, card.title]))
+    for (const edge of relationMap.connections) {
+      const n = edge.narrative
+      lines.push(`#### ${title(people.get(edge.from) ?? 'Persona no disponible')} ${edge.direction === 'both' ? '↔' : edge.direction === 'none' ? '—' : '→'} ${title(people.get(edge.to) ?? 'Persona no disponible')} [relación ${edge.id}]`, `Tipo: ${title(edge.relationType)}. Interpretación del narrador; no es una verdad universal.`)
+      if (n) for (const [key, label] of Object.entries({ origin:'Origen', reason:'Motivo', currentState:'Estado actual', sharedInterests:'Intereses compartidos', conflictingInterests:'Intereses enfrentados', debtsAndFavors:'Deudas y favores', commitments:'Compromisos', dependencies:'Dependencias', sharedSecrets:'Secretos compartidos', pendingConflicts:'Conflictos pendientes', privateNotes:'Notas privadas' })) {
+        const value = n[key as keyof typeof n]
+        if (typeof value === 'string' && value.trim()) lines.push(`**${label}:**`, quote(value))
+      }
+      if (n?.trustLevel !== null && n?.trustLevel !== undefined) lines.push(`Confianza según este mapa: ${n.trustLevel}/5.`)
+    }
+  }
   const result = lines.join('\n')
   if (new TextEncoder().encode(result + '\n\n' + NARRATOR_EXPORT_INSTRUCTIONS).byteLength > EXPORT_MAX_BYTES) throw new Error('El documento supera 2 MiB. No se genera un archivo parcial.')
+  return result
+}
+
+export function buildNarratorJson(input: NarratorExportSources, generatedAt = new Date().toISOString()): string {
+  if (!input.viewerUserId || input.viewerUserId !== input.narratorId) throw new Error('Solo el narrador de esta crónica puede generar este documento.')
+  const payload = {
+    schema: 'bloodkeeper.ai-narrative-context', schemaVersion: '1.0.0', privacy: 'narrator_private', generatedAt,
+    chronicle: { id: input.shared.chronicle.id, name: input.shared.chronicle.name, premise: input.shared.chronicle.description },
+    semantics: { plannedIsNotCanon: true, statusMeans: 'workflow_state_not_occurrence', ids: 'Database identifiers are stable references; local Markdown refs are not used in JSON.' },
+    sessions: input.shared.sessions.map(session => ({ id: session.id, number: session.sessionNumber, title: session.title, realDate: session.realDate, status: session.status, summary: session.summary, objective: session.objective, plannedSummary: session.plannedSummary, narratorNotes: session.narratorNotes, narrativeContext: session.narrativeContext, scenes: (input.sessionWorkspaces ?? []).find(workspace => workspace.sessionId === session.id)?.scenes ?? [] })),
+    stories: input.stories.map(story => ({ id: story.id, title: story.title, type: story.type, status: story.status, visibility: story.visibility, premise: story.premise, stakes: story.stakes, narrativeContext: story.narrativeContext, narratorNotes: story.narratorNotes, sharedSummary: story.sharedSummary, resolution: story.resolution, milestones: story.milestones, guide: story.narratorGuide, sessionIds: story.sessions.map(item => item.id), eventIds: story.events.map(item => item.id), participantIds: story.characters.map(item => item.id), npcIds: story.npcs.map(item => item.id), locationIds: story.locations.map(item => item.id) })),
+    resources: (input.resources ?? []).map(resource => ({ id: resource.id, name: resource.name, kind: resource.kind, status: resource.status, inChronicle: resource.inChronicle, summary: resource.summary, narratorNotes: resource.narratorNotes })),
+    narratorNotes: input.notes.filter(note => note.author.id === input.viewerUserId && note.visibility === 'PRIVATE').map(note => ({ id: note.id, title: note.title, content: note.content, sessionId: note.sessionId })),
+    worldMoves: (input.backdrop?.notes ?? []).filter(note => note.worldMove).map(note => ({ id: note.id, title: note.title, status: note.worldMove!.status, actor: note.worldMove!.actor, objective: note.worldMove!.objective, motivation: note.worldMove!.motivation, plannedAction: note.worldMove!.plannedAction, activationCondition: note.worldMove!.activationCondition, trigger: note.worldMove!.trigger, potentialConsequences: note.worldMove!.potentialConsequences, clock: note.worldMove!.clock, references: note.references })),
+    privateRelationships: { ownerId: input.privateRelationships?.ownerId ?? null, connections: (input.privateRelationships?.privateMap.connections ?? []).map(edge => ({ id: edge.id, from: edge.from, to: edge.to, direction: edge.direction, relationType: edge.relationType, label: edge.label, narrative: edge.narrative ?? null })) },
+    sharedContext: { characters: input.shared.context.characters.map(item => ({ id: item.id, name: item.name })), npcs: input.shared.context.npcs.map(item => ({ id: item.id, name: item.name, description: item.description })), locations: input.shared.context.locations.map(item => ({ id: item.id, name: item.name, description: item.description })), resources: input.shared.context.resources.filter(item => item.visibility === 'chronicle_participants').map(item => ({ id: item.id, name: item.name, kind: item.kind, summary: item.summary })) },
+  }
+  const result = JSON.stringify(payload, null, 2)
+  if (new TextEncoder().encode(result).byteLength > EXPORT_MAX_BYTES) throw new Error('El JSON supera 2 MiB. No se genera un archivo parcial.')
   return result
 }

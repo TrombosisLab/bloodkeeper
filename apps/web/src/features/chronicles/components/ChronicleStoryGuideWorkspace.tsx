@@ -7,6 +7,7 @@ import type {
   ChronicleStoryGuideCard,
   ChronicleStoryGuideCardKind,
   ChronicleStoryGuideCardState,
+  ChronicleKnowledgeClassification,
   ChronicleStoryGuideConnection,
   ChronicleStoryGuideConnectionColor,
 } from '../types/chronicle-story-api.types'
@@ -33,6 +34,12 @@ const cardStates: readonly { readonly value: ChronicleStoryGuideCardState; reado
   { value: 'discovered', label: 'Descubierto por la coterie' },
   { value: 'resolved', label: 'Resuelto' },
 ]
+const knowledgeClassifications = [
+  { value: 'confirmed', label: 'Hecho confirmado' },
+  { value: 'false', label: 'Información falsa' },
+  { value: 'rumor', label: 'Rumor' },
+  { value: 'hypothesis', label: 'Hipótesis' },
+] as const
 const colors: readonly { readonly value: ChronicleStoryGuideConnectionColor; readonly label: string }[] = [
   { value: 'rose', label: 'Carmesí · Peligro, conflicto o consecuencia negativa' },
   { value: 'gold', label: 'Oro · Pista, descubrimiento o información' },
@@ -430,6 +437,15 @@ export function ChronicleStoryGuideWorkspace({ chronicleId, guide, readOnly, sav
             <label className="story-guide__field">Descripción<textarea value={selected.summary} disabled={readOnly} maxLength={1200} rows={3} onChange={(event) => updateCard(selected.id, { summary: event.target.value })} placeholder="¿Qué encuentran o descubren?" /></label>
             <label className="story-guide__field">Nota privada del Narrador<textarea value={selected.narratorNote} disabled={readOnly} maxLength={4000} rows={3} onChange={(event) => updateCard(selected.id, { narratorNote: event.target.value })} placeholder="La verdad, condición o consecuencia…" /></label>
             <label className="story-guide__field">Estado<select value={selected.state} disabled={readOnly} onChange={(event) => updateCard(selected.id, { state: event.target.value as ChronicleStoryGuideCardState })}>{cardStates.map((state) => <option value={state.value} key={state.value}>{state.label}</option>)}</select></label>
+
+            {selected.kind === 'clue' || selected.kind === 'document' ? <details className="story-guide__knowledge">
+              <summary>Conocimiento y fiabilidad <small>Solo Narrador</small></summary>
+              <label className="story-guide__field">Naturaleza<select value={selected.knowledge?.classification ?? ''} disabled={readOnly} onChange={(event) => updateCard(selected.id, { knowledge: { ...selected.knowledge, classification: (event.target.value || undefined) as ChronicleKnowledgeClassification | undefined } })}>
+                <option value="">Sin clasificar</option>{knowledgeClassifications.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}
+              </select></label>
+              <label className="story-guide__field">Quién conoce esta información<textarea rows={2} maxLength={1000} value={selected.knowledge?.whoKnows ?? ''} disabled={readOnly} onChange={(event) => updateCard(selected.id, { knowledge: { ...selected.knowledge, whoKnows: event.target.value || undefined } })} placeholder="Ej. El Narrador; Alma sospecha; la coterie aún no lo sabe" /></label>
+              <p className="story-guide__privacy-note">La clasificación y el conocimiento no cambian el estado de la pista. El estado indica si sigue pendiente, se descubrió o se resolvió.</p>
+            </details> : null}
 
             <StoryGuideResources key={selected.id} chronicleId={chronicleId} ids={selected.resourceIds ?? []} readOnly={readOnly} onChange={resourceIds => updateCard(selected.id, { resourceIds })} />
             <form className="story-guide__connection-form" onSubmit={addStoryLink}>

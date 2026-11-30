@@ -2,12 +2,13 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import test from 'node:test'
 import ts from 'typescript'
+import validation from '../dist/chronicles/presentation/npc-narrative-validation.js'
 
 const source = fs.readFileSync(new URL('../src/chronicles/presentation/chronicle-notebook.controller.ts', import.meta.url), 'utf8')
 const start = source.indexOf('  async context(')
 const end = source.indexOf('\n  @', start)
 const code = ts.transpileModule('class Fixture {\n' + source.slice(start, end) + '\n}\nreturn Fixture;', { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText
-const Fixture = new Function('actor', code)(request => request.user.id)
+const Fixture = new Function('actor', 'organizationPublicProfile', code)(request => request.user.id, validation.organizationPublicProfile)
 
 test('el contexto incluye imágenes de los cinco tipos de biblioteca con sus rutas reales', async () => {
   let query

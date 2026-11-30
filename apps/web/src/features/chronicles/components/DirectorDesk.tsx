@@ -37,7 +37,7 @@ export function DirectorDesk({ chronicleId, sessionId, editable, onBack }: DeskP
     if (!editable || busy || lock.current || !title.trim()) return
     lock.current = true; setBusy(true); fail('')
     try {
-      const s = await sessionWorkspaceApi.createScene(chronicleId, sessionId, { title: title.trim(), purpose: null, narrativePhase: null, intensity: null, completed: false })
+      const s = await sessionWorkspaceApi.createScene(chronicleId, sessionId, { title: title.trim(), purpose: null, narrativePhase: null, intensity: null, narrativeContext: null, completed: false })
       setScenes(prev => [...(prev ?? []), s]); select(s.id); setAdding(false); setTitle('')
     } catch { fail('No se pudo confirmar la escena. Consulta la lista antes de volver a crearla.') }
     finally { lock.current = false; setBusy(false) }

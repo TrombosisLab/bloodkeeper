@@ -68,7 +68,13 @@ export type ChronicleStoryMilestoneApiKey =
 export type ChronicleStoryGuideCardKind =
   | 'clue' | 'npc' | 'location' | 'document' | 'event' | 'decision' | 'outcome'
 export type ChronicleStoryGuideCardState = 'hidden' | 'discovered' | 'resolved'
+export type ChronicleKnowledgeClassification = 'confirmed' | 'false' | 'rumor' | 'hypothesis'
 export type ChronicleStoryGuideConnectionColor = 'rose' | 'gold' | 'blue' | 'green'
+
+export interface ChronicleStoryGuideKnowledge {
+  readonly classification?: ChronicleKnowledgeClassification
+  readonly whoKnows?: string
+}
 
 export interface ChronicleStoryGuideCard {
   readonly id: string
@@ -76,6 +82,7 @@ export interface ChronicleStoryGuideCard {
   readonly resourceIds?: readonly string[]
   readonly pageId?: string
   readonly appearances?: readonly { readonly pageId: string; readonly sourcePageId: string; readonly x: number; readonly y: number }[]
+  readonly knowledge?: ChronicleStoryGuideKnowledge
   readonly kind: ChronicleStoryGuideCardKind
   readonly state: ChronicleStoryGuideCardState
   readonly title: string

@@ -273,6 +273,18 @@ export type ChronicleSessionApiStatus =
   | 'completed'
   | 'archived'
 
+export interface ChronicleSessionNarrativeContextApi {
+  readonly openingHook?: string
+  readonly startingSituation?: string
+  readonly plannedRevelations?: string
+  readonly keyConflicts?: string
+  readonly importantDecisions?: string
+  readonly possibleClosures?: string
+  readonly confirmedEvents?: string
+  readonly consequences?: string
+  readonly openThreads?: string
+}
+
 export interface ChronicleSessionApiSnapshot {
   readonly id: string
   readonly chronicleId: string
@@ -284,6 +296,7 @@ export interface ChronicleSessionApiSnapshot {
   readonly narratorNotes: string | null
   readonly objective: string | null
   readonly plannedSummary: string | null
+  readonly narrativeContext: ChronicleSessionNarrativeContextApi | null
   readonly createdAt: string
   readonly updatedAt: string
 }
@@ -296,6 +309,7 @@ export interface CreateChronicleSessionApiRequest {
   readonly narratorNotes: string | null
   readonly objective: string | null
   readonly plannedSummary: string | null
+  readonly narrativeContext: ChronicleSessionNarrativeContextApi | null
 }
 
 export interface UpdateChronicleSessionApiRequest {
@@ -306,6 +320,7 @@ export interface UpdateChronicleSessionApiRequest {
   readonly narratorNotes?: string | null
   readonly objective?: string | null
   readonly plannedSummary?: string | null
+  readonly narrativeContext?: ChronicleSessionNarrativeContextApi | null
 }
 
 export interface ChronicleListQuery {

@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { buildNarratorContext, NARRATOR_EXPORT_INSTRUCTIONS } from '../src/features/chronicles/domain/chronicle-narrator-export.ts'
+import { buildNarratorContext, buildNarratorJson, NARRATOR_EXPORT_INSTRUCTIONS } from '../src/features/chronicles/domain/chronicle-narrator-export.ts'
 import { buildChronicleContext, safeExportText } from '../src/features/chronicles/domain/chronicle-context-export.ts'
 import { loadNarratorExport } from '../src/features/chronicles/infrastructure/chronicle-narrator-export.api.ts'
 
@@ -9,7 +9,7 @@ const input = () => ({ shared: shared(), narratorId: 'n', viewerUserId: 'n', not
   { author: { id: 'n' }, visibility: 'PRIVATE', title: 'Propia', content: 'OWN_SECRET' },
   { author: { id: 'player' }, visibility: 'PRIVATE', title: 'Ajena', content: 'PLAYER_SECRET' },
   { author: { id: 'n' }, visibility: 'SELECTED_PLAYERS', title: 'Seleccionados', content: 'SELECTED_SECRET' },
-], stories: [{ chronicleId: 'c', title: 'Cambio', status: 'planned', premise: 'PREMISE_SECRET', narratorNotes: 'NARRATOR_SECRET', milestones: [], reminders: [], sessions: [], narratorGuide: {
+], stories: [{ id: 'story-id', chronicleId: 'c', title: 'Cambio', type: 'main_arc', visibility: 'narrator_only', status: 'planned', premise: 'PREMISE_SECRET', narratorNotes: 'NARRATOR_SECRET', milestones: [], reminders: [], sessions: [], events: [], characters: [], npcs: [], locations: [], narratorGuide: {
   pages: [{ id: 'p1', title: 'Inicio' }, { id: 'p2', title: 'Continuación' }],
   cards: [{ id: 'a', pageId: 'p1', title: 'Pista', kind: 'clue', state: 'hidden', summary: 'Descripción', narratorNote: 'CARD_SECRET', appearances: [{ pageId: 'p2', sourcePageId: 'p1', x: 0, y: 0 }] },
     { id: 'b', pageId: 'p2', title: 'Trastero', kind: 'location', state: 'discovered', summary: '', narratorNote: '' }],
@@ -25,6 +25,23 @@ test('includes narrator secrets but never other players private notes', () => {
   for (const marker of ['PLAYER_SECRET', 'SELECTED_SECRET']) assert.ok(!result.includes(safeExportText(marker)))
   assert.match(result, /CONTIENE SECRETOS/)
   assert.match(result, /Planificada/)
+})
+test('versioned JSON includes private planning without treating pending scenes as events', () => {
+  const data = input()
+  data.shared.sessions = [{ id:'session-db-id', sessionNumber:1, title:'La noche', realDate:null, status:'preparation', summary:null, objective:null, plannedSummary:null, narratorNotes:null, narrativeContext:{ openingHook:'GANCHO_PRIVADO' } }]
+  data.sessionWorkspaces = [{ sessionId:'session-db-id', scenes:[{ id:'scene-db-id', title:'La estación', status:'pending', purpose:'PENDIENTE_PRIVADO', narrativeContext:{ activationCondition:'Al regresar' } }] }]
+  data.backdrop = { version:1, groups:[], links:[], notes:[{ id:'move-db-id', title:'La policía avanza', references:[], worldMove:{ actor:null, objective:'Objetivo', motivation:'Motivo', plannedAction:'Acción', activationCondition:'Condición', trigger:'Mañana', potentialConsequences:'Riesgo', status:'planned', clock:{label:'Alerta',current:1,total:4} } }] }
+  data.privateRelationships = { ownerId:'n', privateMap:{ cards:[], connections:[{ id:'edge-db-id', from:'a', to:'b', direction:'forward', relationType:'alliance', label:'', narrative:{ origin:'favor antiguo', trustLevel:2 } }] } }
+  const json = JSON.parse(buildNarratorJson(data, '2026-11-30T00:00:00.000Z'))
+  assert.equal(json.schemaVersion, '1.0.0')
+  assert.equal(json.sessions[0].narrativeContext.openingHook, 'GANCHO_PRIVADO')
+  assert.equal(json.sessions[0].scenes[0].status, 'pending')
+  assert.equal(json.worldMoves[0].status, 'planned')
+  assert.equal(json.privateRelationships.connections[0].narrative.trustLevel, 2)
+  assert.ok(!JSON.stringify(json).includes('PLAYER_SECRET'))
+  const markdown = buildNarratorContext(data, '2026-11-30T00:00:00.000Z')
+  assert.match(markdown, /pendiente; no se presume que haya ocurrido/)
+  assert.ok(markdown.includes(safeExportText('GANCHO_PRIVADO')))
 })
 test('shared cards retain one reference and explicit page continuation', () => {
   const result = buildNarratorContext(input())
@@ -75,17 +92,19 @@ test('wrong chronicle and stalled private pagination fail closed', async () => {
   const original = globalThis.fetch
   try {
     for (const page of [{ items: [{ chronicleId: 'other' }], nextOffset: null }, { items: [], nextOffset: 0 }]) {
-      globalThis.fetch = async url => url.endsWith('/notebook') ? Response.json({ canManage: true, viewerUserId: 'n', items: [] }) : Response.json(page)
+      globalThis.fetch = async url => url.endsWith('/notebook') ? Response.json({ canManage: true, viewerUserId: 'n', items: [] }) : url.endsWith('/relationships/me') ? Response.json({ ownerId:'n', privateMap:{ connections:[] }, sharedMap:{} }) : url.endsWith('/backdrop') ? Response.json({ state:{notes:[],groups:[],links:[]}, revision:0 }) : Response.json(page)
       await assert.rejects(loadNarratorExport({ id: 'c', narratorId: 'n' }, new AbortController().signal), /otra crónica|Paginación/)
     }
   } finally { globalThis.fetch = original }
 })
-test('authorized load never queries private maps or other users private notes', async () => {
+test('authorized load queries only the narrator own private map and never other users private data', async () => {
   const original = globalThis.fetch
   const paths = []
   globalThis.fetch = async url => {
     paths.push(url)
     if (url.endsWith('/notebook')) return Response.json({ canManage: true, viewerUserId: 'n', items: input().notes })
+    if (url.endsWith('/relationships/me')) return Response.json({ ownerId:'n', privateMap:{ pages:[], cards:[], connections:[] }, sharedMap:{ pages:[], cards:[], connections:[] } })
+    if (url.endsWith('/backdrop')) return Response.json({ state:{ version:1, notes:[], groups:[], links:[] }, revision:0 })
     if (url.includes('/stories?')) return Response.json({ items: input().stories, nextOffset: null })
     if (url.includes('/sessions?') || url.includes('/stories/shared?')) return Response.json({ items: [], nextOffset: null })
     if (url.endsWith('/notebook/context')) return Response.json(shared().context)
@@ -97,7 +116,8 @@ test('authorized load never queries private maps or other users private notes', 
     const loaded = await loadNarratorExport({ id: 'c', narratorId: 'n' }, new AbortController().signal)
     assert.equal(loaded.notes.length, 1)
     assert.equal(loaded.notes[0].author.id, 'n')
-    assert.ok(!paths.some(path => path.includes('/relationships/me') || path.includes('/private')))
+    assert.equal(paths.filter(path => path.endsWith('/relationships/me')).length, 1)
+    assert.ok(!paths.some(path => path.includes('/relationships/shared/') || path.includes('/private/')))
     assert.match(buildNarratorContext(loaded), /CONTIENE SECRETOS/)
   } finally { globalThis.fetch = original }
 })

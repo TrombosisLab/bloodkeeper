@@ -12,7 +12,23 @@ export class ChronicleSessionWorkspaceController {
   private ids(chronicleIdInput: unknown, sessionIdInput: unknown) { return { chronicleId: parseChronicleIdParam(chronicleIdInput), sessionId: parseChronicleSessionIdParam(sessionIdInput) } }
   private uuid(value: unknown, field: string): string { if(typeof value !== 'string' || !/^[0-9a-f-]{36}$/i.test(value)) throw new BadRequestException({code:'INVALID_CHRONICLE_SESSION_WORKSPACE_REQUEST',field}); return value }
   private revision(value: unknown): number { if(!Number.isInteger(value) || Number(value)<1) throw new BadRequestException({code:'INVALID_CHRONICLE_SESSION_WORKSPACE_REQUEST',field:'expectedRevision'}); return Number(value) }
-  private scene(body: any) { if(!body || typeof body!=='object' || typeof body.title!=='string' || body.title.trim().length<1) throw new BadRequestException({code:'INVALID_CHRONICLE_SESSION_WORKSPACE_REQUEST'}); return {title:body.title.trim(),purpose:typeof body.purpose==='string'?body.purpose.trim()||null:null,narrativePhase:typeof body.narrativePhase==='string'?body.narrativePhase.trim()||null:null,intensity:body.intensity===null||body.intensity===undefined?null:Number(body.intensity),completed:body.completed===true} }
+  private sceneContext(value: unknown) {
+    const keys = ['activationCondition', 'sensoryReferences', 'interactiveElements', 'clueAvailability', 'suggestedRolls', 'successConsequences', 'failureConsequences', 'complications', 'alternativesAndTransitions'] as const
+    if (value === undefined || value === null) return null
+    if (!value || typeof value !== 'object' || Array.isArray(value)) throw new BadRequestException({ code: 'INVALID_CHRONICLE_SESSION_WORKSPACE_REQUEST', field: 'narrativeContext' })
+    const input = value as Record<string, unknown>
+    if (Object.keys(input).some(key => !keys.includes(key as typeof keys[number]))) throw new BadRequestException({ code: 'INVALID_CHRONICLE_SESSION_WORKSPACE_REQUEST', field: 'narrativeContext' })
+    const result: Record<string, string> = {}
+    for (const key of keys) {
+      const field = input[key]
+      if (field === undefined || field === null) continue
+      if (typeof field !== 'string' || field.length > 2000) throw new BadRequestException({ code: 'INVALID_CHRONICLE_SESSION_WORKSPACE_REQUEST', field: `narrativeContext.${key}` })
+      if (field.trim()) result[key] = field.trim()
+    }
+    if (JSON.stringify(result).length > 20_000) throw new BadRequestException({ code: 'INVALID_CHRONICLE_SESSION_WORKSPACE_REQUEST', field: 'narrativeContext' })
+    return Object.keys(result).length ? result : null
+  }
+  private scene(body: any) { if(!body || typeof body!=='object' || typeof body.title!=='string' || body.title.trim().length<1) throw new BadRequestException({code:'INVALID_CHRONICLE_SESSION_WORKSPACE_REQUEST'}); return {title:body.title.trim(),purpose:typeof body.purpose==='string'?body.purpose.trim()||null:null,narrativePhase:typeof body.narrativePhase==='string'?body.narrativePhase.trim()||null:null,intensity:body.intensity===null||body.intensity===undefined?null:Number(body.intensity),narrativeContext:this.sceneContext(body.narrativeContext),completed:body.completed===true} }
   private preparation(body: any) { if(!body || typeof body!=='object' || typeof body.text!=='string' || body.text.trim().length<1) throw new BadRequestException({code:'INVALID_CHRONICLE_SESSION_WORKSPACE_REQUEST'}); return {text:body.text.trim(),completed:body.completed===true} }
   private failure(error: unknown): never { if(error instanceof ChronicleSessionPermissionError) throw new ForbiddenException({code:'CHRONICLE_SESSION_PERMISSION_DENIED'}); if(error instanceof ChronicleSessionWorkspaceNotEditableError) throw new ConflictException({code:'CHRONICLE_SESSION_WORKSPACE_NOT_EDITABLE'}); if(error instanceof ChronicleSessionWorkspaceConflictError) throw new ConflictException({code:'CHRONICLE_SESSION_WORKSPACE_REVISION_CONFLICT'}); if(error instanceof ChronicleSessionWorkspaceItemNotFoundError) throw new NotFoundException({code:'CHRONICLE_SESSION_NOT_FOUND'}); throw error }
   @Post('scenes') async createScene(@Req() request:RequestWithUser,@Param('chronicleId') c:unknown,@Param('sessionId') s:unknown,@Body() body:unknown){try{const ids=this.ids(c,s);return await this.manageWorkspace.createScene(this.actor(request),ids.chronicleId,ids.sessionId,this.scene(body))}catch(e){this.failure(e)}}

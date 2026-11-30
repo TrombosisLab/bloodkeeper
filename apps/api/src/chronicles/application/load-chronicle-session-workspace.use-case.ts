@@ -16,6 +16,7 @@ export interface ChronicleSessionWorkspaceScene extends ChronicleSessionWorkspac
   readonly purpose: string | null
   readonly narrativePhase: string | null
   readonly intensity: number | null
+  readonly narrativeContext?: Readonly<Record<string, string>> | null
 }
 export interface ChronicleSessionWorkspacePreparationItem extends ChronicleSessionWorkspaceItem {
   readonly text: string
@@ -55,7 +56,7 @@ export class LoadChronicleSessionWorkspaceUseCase {
         })()
     return {
       sessionId: session.id,
-      scenes: visibleScenes.map((scene) => ({ id: scene.id, title: scene.title, purpose: scene.purpose, narrativePhase: scene.narrativePhase, intensity: scene.intensity, sortOrder: scene.sortOrder, status: status(scene.status), revision: scene.revision })),
+      scenes: visibleScenes.map((scene) => ({ id: scene.id, title: scene.title, purpose: scene.purpose, narrativePhase: scene.narrativePhase, intensity: scene.intensity, ...(membership.role === 'narrator' ? { narrativeContext: scene.narrativeContext as Readonly<Record<string, string>> | null } : {}), sortOrder: scene.sortOrder, status: status(scene.status), revision: scene.revision })),
       preparationItems: membership.role === 'narrator'
         ? preparationItems.map((item) => ({ id: item.id, text: item.text, sortOrder: item.sortOrder, status: status(item.status), revision: item.revision }))
         : [],
