@@ -23,12 +23,14 @@ export function ChronicleResourcesWorkspace({ chronicleId, canManageNpcs, canMan
   const available = sections.filter((section) => section.id !== 'npc' || canManageNpcs).filter((section) => section.id !== 'location' || canManageLocations)
   const [activeSection, setActiveSection] = useState<Section>(canManageNpcs ? 'npc' : canManageLocations ? 'location' : 'document')
   const [query, setQuery] = useState('')
+  const [searchOpen, setSearchOpen] = useState(false)
   const [order, setOrder] = useState<ChronicleResourceOrder>('name')
   const [catalogCounts, setCatalogCounts] = useState<Record<Section, number>>({ npc: 0, location: 0, document: 0, artifact: 0, organization: 0 })
 
   useEffect(() => {
     if (!available.some((section) => section.id === activeSection)) setActiveSection(available[0]?.id ?? 'document')
     setQuery('')
+    setSearchOpen(false)
   }, [activeSection, available.length, canManageLocations, canManageNpcs])
 
   const total = Object.values(catalogCounts).reduce((sum, count) => sum + count, 0)
@@ -41,7 +43,10 @@ export function ChronicleResourcesWorkspace({ chronicleId, canManageNpcs, canMan
         <div className="chronicle-resources-workspace__tabs" role="tablist" aria-label="Tipos de recurso">
           {available.map((section) => <button id={'chronicle-resource-' + section.id + '-tab'} key={section.id} type="button" role="tab" aria-selected={activeSection === section.id} className={'chronicle-resources-workspace__tab ' + (activeSection === section.id ? 'chronicle-resources-workspace__tab--active' : '')} onClick={() => setActiveSection(section.id)}><span>{section.label}</span><i aria-hidden="true">›</i></button>)}
         </div>
-        <label className="chronicle-resources-workspace__search"><span className="sr-only">Buscar</span><input type="search" value={query} placeholder={placeholder} onChange={(event) => setQuery(event.target.value)} /></label>
+        <button className={'chronicle-resources-workspace__search-toggle' + (query ? ' chronicle-resources-workspace__search-toggle--active' : '')} type="button" aria-expanded={searchOpen} aria-controls="chronicle-resources-search-field" onClick={() => setSearchOpen((open) => !open)}>
+          <svg aria-hidden="true" viewBox="0 0 20 20"><circle cx="8.5" cy="8.5" r="5.5" /><path d="m13 13 4 4" /></svg><span>{searchOpen ? 'Cerrar búsqueda' : 'Buscar'}</span>{query ? <span className="chronicle-resources-workspace__search-indicator">Filtro activo</span> : null}
+        </button>
+        {searchOpen ? <label className="chronicle-resources-workspace__search" id="chronicle-resources-search-field"><span className="sr-only">Buscar</span><input autoFocus type="search" value={query} placeholder={placeholder} onChange={(event) => setQuery(event.target.value)} /></label> : null}
         <label className="chronicle-resources-workspace__order"><span>Ordenar por</span><select value={order} onChange={(event) => setOrder(event.target.value as ChronicleResourceOrder)}><option value="name">Nombre A-Z</option><option value="recent">Actualización reciente</option></select></label>
       </aside>
 

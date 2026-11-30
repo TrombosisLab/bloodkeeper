@@ -1,6 +1,7 @@
 // CHRONICLE_SESSION_IMAGE_MANAGEMENT_V1
 import {
   useEffect,
+  useRef,
   useState,
 } from 'react'
 
@@ -41,6 +42,7 @@ import {
 } from './ChronicleSessionOperationalSidebar'
 
 import './chronicle-session-panel.css'
+import './director-session-reading.css'
 
 const gateway =
   createChronicleGateway()
@@ -273,11 +275,20 @@ function sessionSummaryLabel(
     'Sin resumen narrativo.'
 }
 
+function normalizeSessionSearch(value: string): string {
+  return value
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLocaleLowerCase('es')
+}
+
 export function ChronicleSessionPanel({
   chronicleId,
   createRequestKey = 0,
   associatedCharacters,
 }: ChronicleSessionPanelProps) {
+  const historyRef = useRef<HTMLDetailsElement>(null)
+  const workspaceRef = useRef<HTMLDivElement>(null)
   const [
     sessions,
     setSessions,
@@ -287,6 +298,9 @@ export function ChronicleSessionPanel({
 
   const [loading, setLoading] =
     useState(true)
+
+  const [sessionSearchQuery, setSessionSearchQuery] = useState('')
+  const [sessionStatusFilter, setSessionStatusFilter] = useState<ChronicleSessionApiStatus | 'all'>('all')
 
   const [
     sessionsNextOffset,
@@ -541,6 +555,7 @@ export function ChronicleSessionPanel({
 
   async function consultSession(
     sessionId: string,
+    fromHistory = false,
   ) {
     setOperationId(
       `session-detail:${sessionId}`,
@@ -560,6 +575,10 @@ export function ChronicleSessionPanel({
       setActiveWorkspaceSection(
         'preparation',
       )
+      if (fromHistory) {
+        if (historyRef.current) historyRef.current.open = false
+        requestAnimationFrame(() => workspaceRef.current?.focus())
+      }
       setEditingSessionId(null)
       setEditForm(emptyForm)
     } catch (error: unknown) {
@@ -571,7 +590,16 @@ export function ChronicleSessionPanel({
     }
   }
 
+  function revealHistory() {
+    const history = historyRef.current
+    if (!history) return
+    history.open = true
+    history.querySelector('summary')?.focus()
+    history.scrollIntoView({ block: 'start' })
+  }
+
   function closeWorkspace() {
+    requestAnimationFrame(revealHistory)
     setSelectedSession(null)
     setEditingSessionId(null)
     setEditForm(emptyForm)
@@ -732,7 +760,43 @@ export function ChronicleSessionPanel({
       value: string,
     ) => void,
     prefix: string,
+    collapsePostSessionFields = false,
   ) {
+    const postSessionFields = (
+      <>
+        <label>
+          <span>Resumen de lo sucedido</span>
+          <textarea
+            name={`${prefix}-summary`}
+            rows={3}
+            value={form.summary}
+            placeholder="Anota aquí lo ocurrido después de jugar; este resumen puede compartirse con la crónica"
+            onChange={(event) =>
+              updateField(
+                'summary',
+                event.target.value,
+              )
+            }
+          />
+        </label>
+
+        <label>
+          <span>Notas privadas del Narrador · secretos y recordatorios</span>
+          <textarea
+            name={`${prefix}-narrator-notes`}
+            rows={3}
+            value={form.narratorNotes}
+            onChange={(event) =>
+              updateField(
+                'narratorNotes',
+                event.target.value,
+              )
+            }
+          />
+        </label>
+      </>
+    )
+
     return (
       <div className="chronicle-session-panel__fields">
         <label>
@@ -808,36 +872,21 @@ export function ChronicleSessionPanel({
           />
         </label>
 
-        <label className="chronicle-session-panel__wide-field">
-          <span>Resumen de lo sucedido</span>
-          <textarea
-            name={`${prefix}-summary`}
-            rows={3}
-            value={form.summary}
-            placeholder="Anota aquí lo ocurrido después de jugar; este resumen puede compartirse con la crónica"
-            onChange={(event) =>
-              updateField(
-                'summary',
-                event.target.value,
-              )
-            }
-          />
-        </label>
-
-        <label className="chronicle-session-panel__wide-field">
-          <span>Notas privadas del Narrador · secretos y recordatorios</span>
-          <textarea
-            name={`${prefix}-narrator-notes`}
-            rows={3}
-            value={form.narratorNotes}
-            onChange={(event) =>
-              updateField(
-                'narratorNotes',
-                event.target.value,
-              )
-            }
-          />
-        </label>
+        {collapsePostSessionFields ? (
+          <details className="chronicle-session-panel__post-session-details">
+            <summary>
+              <strong>Registro para después de jugar</strong>
+              <small>Resumen de la sesión y notas privadas · opcional</small>
+            </summary>
+            <div className="chronicle-session-panel__post-session-fields">
+              {postSessionFields}
+            </div>
+          </details>
+        ) : (
+          <div className="chronicle-session-panel__post-session-fields chronicle-session-panel__post-session-fields--editing">
+            {postSessionFields}
+          </div>
+        )}
       </div>
     )
   }
@@ -879,6 +928,20 @@ export function ChronicleSessionPanel({
     selectedSession !== null &&
     editingSessionId ===
       selectedSession.id
+
+  const normalizedQuery = normalizeSessionSearch(sessionSearchQuery.trim())
+  const visibleSessions = sessions.filter((session) => {
+    if (sessionStatusFilter !== 'all' && session.status !== sessionStatusFilter) return false
+    if (normalizedQuery.length === 0) return true
+    const searchable = normalizeSessionSearch([
+      sessionTitle(session),
+      sessionNumberLabel(session.sessionNumber),
+      realDateLabel(session.realDate),
+      sessionSummaryLabel(session),
+      sessionStatusLabels[session.status],
+    ].join(' '))
+    return searchable.includes(normalizedQuery)
+  })
 
   return (
     <section
@@ -953,6 +1016,7 @@ export function ChronicleSessionPanel({
             createForm,
             updateCreateField,
             'create-session',
+            true,
           )}
 
           <button
@@ -980,125 +1044,10 @@ export function ChronicleSessionPanel({
         </p>
       ) : null}
 
-      <div className="chronicle-session-panel__workspace-layout">
-        <aside
-          className="chronicle-session-panel__browser"
-          aria-label="Lista de sesiones"
-        >
-          <div className="chronicle-session-panel__browser-heading">
-            <h3>Historial de sesiones</h3>
-            <span>
-              {sessions.length}
-            </span>
-          </div>
+      <div className="chronicle-session-panel__workspace-layout session-layout-with-footer">
 
-          {loading ? (
-            <ViewStateStatus
-              state="loading"
-              className="chronicle-session-panel__message"
-            >
-              Cargando Sesiones…
-            </ViewStateStatus>
-          ) : sessions.length === 0 ? (
-            <p className="chronicle-session-panel__empty">
-              No hay Sesiones registradas en esta crónica.
-            </p>
-          ) : (
-            <ul className="chronicle-session-panel__list">
-              {sessions.map(
-                (session) => {
-                  const consulting =
-                    operationId ===
-                    `session-detail:${session.id}`
-
-                  const selected =
-                    selectedSession?.id ===
-                    session.id
-
-                  return (
-                    <li
-                      key={session.id}
-                      className={
-                        'chronicle-session-panel__item ' +
-                        `chronicle-session-panel__item--${session.status} ` +
-                        (
-                          selected
-                            ? 'chronicle-session-panel__item--selected'
-                            : ''
-                        )
-                      }
-                    >
-                      <button
-                        type="button"
-                        className="chronicle-session-panel__select"
-                        disabled={consulting}
-                        aria-pressed={selected}
-                        onClick={() =>
-                          void consultSession(
-                            session.id,
-                          )
-                        }
-                      >
-                        <span className="chronicle-session-panel__select-meta">
-                          {realDateLabel(
-                            session.realDate,
-                          )}
-                        </span>
-
-                        <span className="chronicle-session-panel__select-title">
-                          {sessionTitle(
-                            session,
-                          )}
-                        </span>
-
-                        <span className="chronicle-session-panel__select-summary">
-                          {sessionSummaryLabel(
-                            session,
-                          )}
-                        </span>
-
-                        <span className="chronicle-session-panel__select-footer">
-                          <span>
-                            {sessionNumberLabel(
-                              session.sessionNumber,
-                            )}
-                          </span>
-
-                          <span className="chronicle-session-panel__state">
-                            {
-                              sessionStatusLabels[
-                                session.status
-                              ]
-                            }
-                          </span>
-                        </span>
-                      </button>
-                    </li>
-                  )
-                },
-              )}
-            </ul>
-          )}
-
-          {sessionsNextOffset !== null ? (
-            <button
-              type="button"
-              className="chronicle-session-panel__load-more"
-              onClick={() => {
-                void loadMoreSessions()
-              }}
-              disabled={
-                loadingMoreSessions
-              }
-            >
-              {loadingMoreSessions
-                ? 'Cargando más sesiones…'
-                : 'Cargar más sesiones'}
-            </button>
-          ) : null}
-        </aside>
-
-        <div className="chronicle-session-panel__workspace">
+        <div className="chronicle-session-panel__workspace" ref={workspaceRef} tabIndex={-1} aria-label="Sesión seleccionada" role="region">
+          {sessions.length > 0 && <button type="button" className="session-history-jump" onClick={revealHistory}>Ver historial de sesiones ↓</button>}
           {selectedSession === null ? (
             <div className="chronicle-session-panel__workspace-empty">
               <span>
@@ -1466,7 +1415,152 @@ export function ChronicleSessionPanel({
         ) : null}
 
 
+      </div>
+      <details className="session-history-footer" ref={historyRef}>
+        <summary><strong>Historial de sesiones</strong><span>{sessions.length}</span><small className="when-folded">Mostrar ▾</small><small className="when-open">Ocultar ▴</small></summary>
+        <div className="session-history-body" aria-label="Lista de sesiones">
+          <div className="chronicle-session-panel__browser-tools">
+            <label>
+              <span>Buscar sesión</span>
+              <input
+                type="search"
+                value={sessionSearchQuery}
+                onChange={(event) => setSessionSearchQuery(event.target.value)}
+                placeholder="Título, fecha o resumen"
+                aria-label="Buscar sesiones por título, fecha o resumen"
+              />
+            </label>
+            <label>
+              <span>Estado</span>
+              <select
+                value={sessionStatusFilter}
+                onChange={(event) => setSessionStatusFilter(event.target.value as ChronicleSessionApiStatus | 'all')}
+                aria-label="Filtrar sesiones por estado"
+              >
+                <option value="all">Todos los estados</option>
+                <option value="preparation">Preparación</option>
+                <option value="completed">Completadas</option>
+                <option value="archived">Archivadas</option>
+              </select>
+            </label>
+          </div>
+
+          {!loading && sessions.length > 0 ? (
+            <p className="chronicle-session-panel__browser-result-count" aria-live="polite">
+              {visibleSessions.length} de {sessions.length} sesiones cargadas
+            </p>
+          ) : null}
+
+          {loading ? (
+            <ViewStateStatus
+              state="loading"
+              className="chronicle-session-panel__message"
+            >
+              Cargando Sesiones…
+            </ViewStateStatus>
+          ) : sessions.length === 0 ? (
+            <p className="chronicle-session-panel__empty">
+              No hay Sesiones registradas en esta crónica.
+            </p>
+          ) : visibleSessions.length === 0 ? (
+            <p className="chronicle-session-panel__empty">
+              No hay sesiones que coincidan con la búsqueda y el estado elegidos.
+            </p>
+          ) : (
+            <ul className="chronicle-session-panel__list">
+              {visibleSessions.map(
+                (session) => {
+                  const consulting =
+                    operationId ===
+                    `session-detail:${session.id}`
+
+                  const selected =
+                    selectedSession?.id ===
+                    session.id
+
+                  return (
+                    <li
+                      key={session.id}
+                      className={
+                        'chronicle-session-panel__item ' +
+                        `chronicle-session-panel__item--${session.status} ` +
+                        (
+                          selected
+                            ? 'chronicle-session-panel__item--selected'
+                            : ''
+                        )
+                      }
+                    >
+                      <button
+                        type="button"
+                        className="chronicle-session-panel__select"
+                        disabled={consulting}
+                        aria-pressed={selected}
+                        onClick={() =>
+                          void consultSession(
+                            session.id, true,
+                          )
+                        }
+                      >
+                        <span className="chronicle-session-panel__select-meta">
+                          {realDateLabel(
+                            session.realDate,
+                          )}
+                        </span>
+
+                        <span className="chronicle-session-panel__select-title">
+                          {sessionTitle(
+                            session,
+                          )}
+                        </span>
+
+                        <span className="chronicle-session-panel__select-summary">
+                          {sessionSummaryLabel(
+                            session,
+                          )}
+                        </span>
+
+                        <span className="chronicle-session-panel__select-footer">
+                          <span>
+                            {sessionNumberLabel(
+                              session.sessionNumber,
+                            )}
+                          </span>
+
+                          <span className="chronicle-session-panel__state">
+                            {
+                              sessionStatusLabels[
+                                session.status
+                              ]
+                            }
+                          </span>
+                        </span>
+                      </button>
+                    </li>
+                  )
+                },
+              )}
+            </ul>
+          )}
+
+          {sessionsNextOffset !== null ? (
+            <button
+              type="button"
+              className="chronicle-session-panel__load-more"
+              onClick={() => {
+                void loadMoreSessions()
+              }}
+              disabled={
+                loadingMoreSessions
+              }
+            >
+              {loadingMoreSessions
+                ? 'Cargando más sesiones…'
+                : 'Cargar más sesiones'}
+            </button>
+          ) : null}
         </div>
+      </details>
     </section>
   )
 }

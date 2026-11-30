@@ -1246,6 +1246,7 @@ enum ChronicleSessionWorkStatus {
 }
 
 model ChronicleSessionScene {
+  directorLinks  DirectorSceneResource[]
   id             String                     @id @default(uuid()) @db.Uuid
   chronicleId    String                     @db.Uuid
   sessionId      String                     @db.Uuid
@@ -1640,6 +1641,7 @@ model LibraryResource {
 
 // Contexto local del recurso sin duplicar su ficha base.
 model ChronicleResourceBinding {
+  directorLinks  DirectorSceneResource[]
   id             String          @id @default(uuid()) @db.Uuid
   chronicleId    String          @db.Uuid
   resourceId     String          @db.Uuid
@@ -1657,6 +1659,17 @@ model ChronicleResourceBinding {
   @@index([chronicleId, status])
   @@index([resourceId, status])
   @@map("chronicle_resource_bindings")
+}
+
+model DirectorSceneResource {
+  sceneId   String @db.Uuid
+  bindingId String @db.Uuid
+  scene     ChronicleSessionScene @relation(fields: [sceneId], references: [id], onDelete: Cascade)
+  binding   ChronicleResourceBinding @relation(fields: [bindingId], references: [id], onDelete: Cascade)
+
+  @@id([sceneId, bindingId])
+  @@index([bindingId])
+  @@map("director_scene_resources")
 }
 
 model ChronicleResourceAudience {

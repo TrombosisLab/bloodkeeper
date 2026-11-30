@@ -152,3 +152,61 @@
     grid-template-columns: 1fr;
   }
 }
+
+/* BLOODKEEPER_SESSIONS_DICE_MOBILE_FIT_V2 */
+@media (max-width: 460px) {
+  .chronicle-session-dice-launcher__backdrop .chronicle-session-dice-launcher__dialog .dice-roll-panel,
+  .chronicle-session-dice-launcher__backdrop .chronicle-session-dice-launcher__dialog .dice-roll-panel__form,
+  .chronicle-session-dice-launcher__backdrop .chronicle-session-dice-launcher__dialog .dice-roll-panel__form > * {
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .chronicle-session-dice-launcher__backdrop .chronicle-session-dice-launcher__dialog .dice-roll-panel__form {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .chronicle-session-dice-launcher__backdrop .chronicle-session-dice-launcher__dialog .dice-roll-panel__form > * {
+    grid-column: 1 / -1;
+  }
+
+  .chronicle-session-dice-launcher__backdrop .chronicle-session-dice-launcher__dialog .dice-roll-panel__form :where(input, select, textarea) {
+    box-sizing: border-box;
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .chronicle-session-dice-launcher__backdrop .chronicle-session-dice-launcher__dialog .dice-roll-panel__form > button {
+    width: 100%;
+  }
+}
+
+/* BLOODKEEPER_SESSIONS_DICE_MOBILE_FIT_V3 */
+@media (max-width: 600px) {
+  .chronicle-session-dice-launcher__backdrop .chronicle-session-dice-launcher__dialog .dice-roll-panel,
+  .chronicle-session-dice-launcher__backdrop .chronicle-session-dice-launcher__dialog .dice-roll-panel__form,
+  .chronicle-session-dice-launcher__backdrop .chronicle-session-dice-launcher__dialog .dice-roll-panel__form > * {
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .chronicle-session-dice-launcher__backdrop .chronicle-session-dice-launcher__dialog .dice-roll-panel__form {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .chronicle-session-dice-launcher__backdrop .chronicle-session-dice-launcher__dialog .dice-roll-panel__form > * {
+    grid-column: 1 / -1;
+  }
+
+  .chronicle-session-dice-launcher__backdrop .chronicle-session-dice-launcher__dialog .dice-roll-panel__form :where(input, select, textarea) {
+    box-sizing: border-box;
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .chronicle-session-dice-launcher__backdrop .chronicle-session-dice-launcher__dialog .dice-roll-panel__form > button {
+    width: 100%;
+  }
+}

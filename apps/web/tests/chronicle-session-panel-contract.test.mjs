@@ -63,7 +63,7 @@ test(
 test(
   '035-C lista respeta orden backend sin ordenar por numero o fecha',
   () => {
-    assert.match(panel, /sessions\.map/)
+    assert.match(panel, /(?:sessions|visibleSessions)\.map/)
     assert.doesNotMatch(
       panel,
       /\.sort\([\s\S]*(sessionNumber|realDate)/,

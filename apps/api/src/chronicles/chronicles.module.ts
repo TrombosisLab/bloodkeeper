@@ -307,6 +307,7 @@ import {
 import { LoadChronicleSessionWorkspaceUseCase } from './application/load-chronicle-session-workspace.use-case'
 import { ManageChronicleSessionWorkspaceUseCase } from './application/manage-chronicle-session-workspace.use-case'
 import { ChronicleSessionWorkspaceController } from './presentation/chronicle-session-workspace.controller'
+import { DirectorSceneController } from './presentation/director-scene.controller'
 import { ChronicleSessionParticipantNotesController } from './presentation/chronicle-session-participant-notes.controller'
 import { ChronicleCoverController } from './presentation/chronicle-cover.controller'
 
@@ -331,6 +332,7 @@ import { ChronicleCoverController } from './presentation/chronicle-cover.control
     ChronicleSessionContextController,
     ChronicleStoryController,
     ChronicleSessionWorkspaceController,
+    DirectorSceneController,
     ChronicleSessionParticipantNotesController,
     ChronicleCoverController,
     ChronicleNotebookController,

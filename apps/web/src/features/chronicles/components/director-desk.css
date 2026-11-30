@@ -1,0 +1,15 @@
+.director-entry,.director-desk{background:#171316;color:#eee6df;border:1px solid #554143;border-radius:.5rem;padding:clamp(.7rem,2vw,1.3rem);min-width:0;overflow-wrap:anywhere}
+.director-entry,.director-bar,.director-actions{display:flex;align-items:center;justify-content:space-between;gap:.7rem;flex-wrap:wrap}
+.director-entry p,.director-desk p{margin:.35rem 0;color:#cabfbb;white-space:pre-line}
+.director-desk,.director-desk fieldset,.director-desk form,.director-desk label,.director-resources{display:grid;gap:.65rem;min-width:0}
+.director-desk label{font-size:.88rem}.director-bar label{flex:1;min-width:min(12rem,100%)}
+.director-scene{background:#211a19;border-inline-start:3px solid #b99a61;padding:.9rem;min-width:0}
+.director-desk h3,.director-desk h4,.director-desk h5{margin:.25rem 0 .5rem;font-family:Georgia,serif}
+.director-desk h4{font-size:1.35rem}.director-desk h5{font-size:1rem}.director-desk small{color:#dac39e}
+.director-desk :is(select,input,textarea,button),.director-entry button{max-width:100%;min-width:0;box-sizing:border-box;color:inherit;background:#151213;border:1px solid #705957;border-radius:.4rem;padding:.55rem .75rem}
+.director-desk :is(select,input,textarea){width:100%}.director-desk button,.director-entry button{min-height:44px;cursor:pointer;white-space:normal}
+.director-desk button:disabled{opacity:.62}.director-entry button,.director-desk .director-primary,.director-desk [aria-pressed=true]{background:#503138;border-color:#a65b69}
+.director-actions{justify-content:flex-start}.director-desk fieldset{margin:0;border:1px solid #6a5350}.director-desk legend{padding:0 .4rem}
+.director-resources ul{display:flex;flex-wrap:wrap;gap:.4rem;list-style:none;padding:0;margin:0}.director-resources li{background:#2b2224;padding:.3rem .5rem;border-radius:.3rem;max-width:100%;box-sizing:border-box}
+.director-resources [role=status]:empty{display:none}.director-desk [role=alert]{color:#ffb7ba}
+@media(max-width:760px){.director-bar,.director-entry{align-items:stretch;flex-direction:column}.director-bar label{flex:auto}.director-desk fieldset{padding:.6rem}.director-scene{padding:.65rem}}
