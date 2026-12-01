@@ -133,3 +133,12 @@
 /* BLOODKEEPER_RESOURCE_LIST_COMPACT_V1 */
 .chronicle-resource-catalog__browser li strong{grid-column:1;min-width:0;overflow:hidden;text-overflow:ellipsis}
 .chronicle-resource-catalog__browser li em{grid-column:2;grid-row:1;align-self:center;color:var(--color-success);font-size:.68rem;font-style:normal;white-space:nowrap}
+
+/* NARRATOR_RESOURCE_DETAIL_JUMP_V1 — acceso directo a la ficha cuando la lista se apila. */
+.chronicle-resource-catalog__detail { scroll-margin-top: 1rem; }
+.chronicle-resource-catalog__detail:focus { outline: 2px solid var(--color-border-accent); outline-offset: 3px; }
+.chronicle-resource-catalog__jump-to-detail { display: none; flex: 0 0 auto; min-height: 40px; margin-left: auto; color: var(--color-text-primary); }
+@media (max-width: 1250px) {
+  .chronicle-resource-catalog__browser > header { flex-wrap: wrap; gap: .45rem; }
+  .chronicle-resource-catalog__jump-to-detail { display: inline-flex; align-items: center; justify-content: center; }
+}

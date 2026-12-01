@@ -1102,6 +1102,13 @@ export function ChronicleSpacePrototype() {
     if (typeof window === 'undefined') return
     const board = document.querySelector<HTMLElement>('.space-board')
     if (!board) return
+    // On phones the board is already a one-column reading list; shrinking the
+    // whole column to fit vertically makes its cards unnecessarily hard to read.
+    if (window.matchMedia('(max-width: 760px)').matches) {
+      setBoardZoom(1)
+      window.requestAnimationFrame(() => board.scrollIntoView({ behavior: 'smooth', block: 'start' }))
+      return
+    }
     const availableWidth = Math.max(320, window.innerWidth - 36)
     const availableHeight = Math.max(240, Math.floor(window.innerHeight * 0.72))
     const naturalWidth = Math.max(1, board.offsetWidth)

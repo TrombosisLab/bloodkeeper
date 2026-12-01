@@ -8,6 +8,7 @@ import { relationshipMapApi } from '../../chronicle-space/infrastructure/relatio
 import type { RelationEdge, RelationMap, RelationSnapshot } from '../../chronicle-space/domain/relationship-map.ts'
 import { MAX_PROPOSAL_BYTES, parseProposalDocument } from '../domain/chronicle-ai-proposals.mjs'
 import type { ChronicleAiProposal, ChronicleAiProposalDocument } from '../domain/chronicle-ai-proposals.mjs'
+import { mergeNpcDossier, readNpcNarrative } from '../domain/npc-narrative.mjs'
 import './chronicle-ai-proposal-import.css'
 
 const chronicleGateway = createChronicleGateway()
@@ -112,8 +113,7 @@ function inspectProposal(
   if ((proposal.operation === 'update_npc' || proposal.operation === 'update_npc_motivation') && proposal.target) {
     const npc = npcResources.get(proposal.target.id)
     if (!npc || npc.status !== 'active') return { level: 'blocked', message: 'El PNJ no existe como recurso canónico activo vinculado a esta crónica.' }
-    const dossier = npc.metadata.npcDossier && typeof npc.metadata.npcDossier === 'object' ? npc.metadata.npcDossier as Record<string, unknown> : {}
-    const narrative = dossier.narrative && typeof dossier.narrative === 'object' ? dossier.narrative as Record<string, unknown> : {}
+    const narrative = readNpcNarrative(npc.metadata)
     for (const expected of proposal.expected?.fields ?? []) {
       const current = expected.field.startsWith('narrative.') ? narrative[expected.field.slice('narrative.'.length)] ?? null
         : expected.field === 'name' ? npc.name : expected.field === 'summary' ? npc.summary : expected.field === 'narratorNotes' ? npc.narratorNotes : undefined
@@ -320,15 +320,14 @@ export function ChronicleAiProposalImport({ chronicle }: { readonly chronicle: C
           const freshPayload = await freshResponse.json()
           const fresh = Array.isArray(freshPayload?.items) ? freshPayload.items.find((item: NpcResource) => item.id === npc.id) as NpcResource | undefined : undefined
           if (!fresh) throw new Error('El PNJ ya no está vinculado a esta crónica.')
-          const dossier = fresh.metadata.npcDossier && typeof fresh.metadata.npcDossier === 'object' ? fresh.metadata.npcDossier as Record<string, unknown> : {}
-          const narrative = dossier.narrative && typeof dossier.narrative === 'object' ? dossier.narrative as Record<string, unknown> : {}
+          const narrative = readNpcNarrative(fresh.metadata)
           for (const expected of proposal.expected?.fields ?? []) {
             const current = expected.field.startsWith('narrative.') ? narrative[expected.field.slice('narrative.'.length)] ?? null
               : expected.field === 'name' ? fresh.name : expected.field === 'summary' ? fresh.summary : expected.field === 'narratorNotes' ? fresh.narratorNotes : undefined
             if (current !== expected.value) throw new Error(`El campo ${expected.field} cambió; no se escribió nada.`)
           }
           const nextNarrative = { ...narrative, ...Object.fromEntries(proposal.changes.filter(change => change.field.startsWith('narrative.')).map(change => [change.field.slice('narrative.'.length), change.value])) }
-          const updateResponse = await fetch(`/api/library/resources/${fresh.id}`, { method: 'PATCH', credentials: 'include', headers: { Accept: 'application/json', 'Content-Type': 'application/json' }, body: JSON.stringify({ name: typeof fields.name === 'string' ? fields.name : fresh.name, summary: typeof fields.summary === 'string' ? fields.summary : fresh.summary, narratorNotes: typeof fields.narratorNotes === 'string' ? fields.narratorNotes : fresh.narratorNotes, metadata: { ...fresh.metadata, npcDossier: { ...dossier, narrative: nextNarrative } } }) })
+          const updateResponse = await fetch(`/api/library/resources/${fresh.id}`, { method: 'PATCH', credentials: 'include', headers: { Accept: 'application/json', 'Content-Type': 'application/json' }, body: JSON.stringify({ name: typeof fields.name === 'string' ? fields.name : fresh.name, summary: typeof fields.summary === 'string' ? fields.summary : fresh.summary, narratorNotes: typeof fields.narratorNotes === 'string' ? fields.narratorNotes : fresh.narratorNotes, metadata: mergeNpcDossier(fresh.metadata, nextNarrative) }) })
           if (!updateResponse.ok) throw new Error(`No se pudo actualizar el PNJ (HTTP ${updateResponse.status}).`)
         } else if (proposal.operation === 'create_story') {
           const contextFields = fields.narrativeContext && typeof fields.narrativeContext === 'object' ? fields.narrativeContext as Record<string, unknown> : null
