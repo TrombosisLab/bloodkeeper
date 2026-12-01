@@ -74,14 +74,14 @@ test('accepts complete narrator-only dossiers when creating every canonical reso
     } },
   ] }
   const resources = [
-    { kind: 'location', name: 'Almacén 37', summary: 'Un almacén portuario.', metadata: { parentLocationId: resourceId } },
+    { kind: 'location', name: 'Almacén 37', summary: 'Un almacén portuario.', metadata: { parentLocationId: resourceId, locationDossier: { publicProfile: { knownHistory: 'Cerró hace años' }, narrative: { trueHistory: 'Fue un refugio', hiddenAreas: 'Sótano' }, sharedFields: [] } } },
     { kind: 'organization', name: 'Círculo de Sal', metadata: { organizationDossier: {
       publicProfile: { publicObjective: 'Proteger el barrio' },
       narrative: { trueObjective: 'Ocultar el cáliz', vulnerabilities: 'Desconfianza interna' },
       sharedFields: [],
     } } },
-    { kind: 'artifact', name: 'Cáliz de plata', summary: 'Grabados en el borde.' },
-    { kind: 'document', name: 'Expediente 37', narratorNotes: 'No mostrar a jugadores.' },
+    { kind: 'artifact', name: 'Cáliz de plata', summary: 'Grabados en el borde.', metadata: { artifactDossier: { publicProfile: { knownAppearance: 'Plata ennegrecida' }, narrative: { trueOrigin: 'Un templo desaparecido', powers: 'Responde a sangre antigua' }, sharedFields: [] } } },
+    { kind: 'document', name: 'Expediente 37', narratorNotes: 'No mostrar a jugadores.', metadata: { documentDossier: { publicProfile: { attributedAuthor: 'A. Ferrer' }, narrative: { trueAuthor: 'El custodio', hiddenMeaning: 'Cifrado en las fechas' }, sharedFields: [] } } },
   ].map((resource, index) => ({ clientId: `resource-${index}`, operation: 'create_resource', target: null, expected: null,
     changes: Object.entries(resource).map(([field, value]) => ({ field, value })) }))
 
@@ -97,6 +97,55 @@ test('rejects unknown structured fields and keeps organization sharing explicitl
   assert.throws(() => parse([proposal('organization', { organizationDossier: { sharedFields: ['trueObjective'] } })]), /sharedFields no es válido/)
   assert.throws(() => parse([proposal('artifact', { hiddenField: 'x' })]), /campos no permitidos/)
   assert.throws(() => parse([proposal('location', { parentLocationId: 'not-an-id' })]), /UUID válido/)
+})
+
+test('accepts typed location, artifact and document dossiers while keeping sharing opt-in', () => {
+  const proposal = (kind, metadata) => ({ clientId: `${kind}-dossier`, operation: 'create_resource', target: null, expected: null,
+    changes: [{ field: 'kind', value: kind }, { field: 'name', value: `Recurso ${kind}` }, { field: 'metadata', value: metadata }] })
+  for (const [kind, metadata] of [
+    ['location', { locationDossier: { publicProfile: { knownAccess: 'Entrada norte' }, narrative: { threats: 'Vigilancia' } } }],
+    ['artifact', { artifactDossier: { publicProfile: { knownProperties: 'Parece antiguo' }, narrative: { costsAndRisks: 'Atrae a los cazadores' } } }],
+    ['document', { documentDossier: { publicProfile: { apparentReliability: 'Parcial' }, narrative: { authenticity: 'Falsificado' } } }],
+  ]) assert.equal(parse([proposal(kind, metadata)]).proposals[0].supported, true)
+  assert.throws(() => parse([proposal('location', { locationDossier: { narrative: { leaked: 'x' } } })]), /campos no permitidos/)
+  assert.throws(() => parse([proposal('artifact', { artifactDossier: { sharedFields: ['trueOrigin'] } })]), /sharedFields no es válido/)
+  assert.throws(() => parse([proposal('document', { documentDossier: { narrative: { trueAuthor: 'x'.repeat(5001) } } })]), /no es válido/)
+})
+
+test('accepts update_resource proposals by exported UUID with exact expected values for all resource dossiers', () => {
+  const cases = [
+    ['location', 'locationDossier', ['knownHistory', 'notableFeatures', 'knownAccess', 'publicReputation'], ['trueHistory', 'atmosphere', 'sensoryDetails', 'currentSituation', 'inhabitants', 'hiddenAreas', 'threats', 'clues', 'security', 'nextMoves']],
+    ['organization', 'organizationDossier', ['publicObjective', 'ideologyPrinciples', 'publicLeadership', 'areasOfInfluence'], ['trueObjective', 'motivations', 'hiddenInterests', 'longTermAmbitions', 'currentPriorities', 'internalConflicts', 'resourcesAndCapabilities', 'operationsInProgress', 'perceivedThreats', 'vulnerabilities', 'nextMoves', 'projectedConsequences']],
+    ['artifact', 'artifactDossier', ['knownAppearance', 'knownOrigin', 'knownProperties', 'currentCustody'], ['trueOrigin', 'history', 'powers', 'activationConditions', 'costsAndRisks', 'limitations', 'hiddenProperties', 'nextMoves']],
+    ['document', 'documentDossier', ['documentType', 'attributedAuthor', 'dateOrPeriod', 'provenance', 'apparentReliability'], ['trueAuthor', 'authenticity', 'alterations', 'hiddenMeaning', 'revealedInformation', 'whoKnows', 'risks', 'nextMoves']],
+  ]
+  const proposals = cases.map(([kind, dossierKey, publicFields, narrativeFields], index) => {
+    const changes = [
+      ...publicFields.map(field => ({ field: `metadata.${dossierKey}.publicProfile.${field}`, value: `Público ${field}` })),
+      ...narrativeFields.map(field => ({ field: `metadata.${dossierKey}.narrative.${field}`, value: `Privado ${field}` })),
+      { field: `metadata.${dossierKey}.sharedFields`, value: [] },
+      { field: 'name', value: 'Nombre revisado' }, { field: 'summary', value: 'Resumen revisado' }, { field: 'narratorNotes', value: 'Nota privada revisada' },
+      ...(kind === 'location' ? [{ field: 'metadata.parentLocationId', value: null }] : []),
+    ]
+    const expected = changes.map(change => ({ field: change.field, value: change.field.endsWith('.sharedFields') ? ['knownHistory'] : null }))
+    return { clientId: `resource-update-${index}`, operation: 'update_resource', target: { kind, id: resourceId },
+    expected: { fields: expected }, changes,
+    }
+  })
+  const result = parse(proposals)
+  assert.equal(result.proposals.every(item => item.supported), true)
+})
+
+test('update_resource rejects missing or mismatched expectations, foreign dossier fields and permission changes', () => {
+  const proposal = { clientId: 'resource-update', operation: 'update_resource', target: { kind: 'artifact', id: resourceId },
+    expected: { fields: [{ field: 'metadata.artifactDossier.narrative.trueOrigin', value: null }] },
+    changes: [{ field: 'metadata.artifactDossier.narrative.trueOrigin', value: 'Una capilla' }] }
+  assert.throws(() => parse([{ ...proposal, expected: null }]), /valores actuales esperados/)
+  assert.throws(() => parse([{ ...proposal, expected: { fields: [{ field: 'name', value: 'No corresponde' }] } }]), /Falta el valor esperado/)
+  assert.throws(() => parse([{ ...proposal, changes: [{ field: 'metadata.documentDossier.narrative.trueAuthor', value: 'Alguien' }] }]), /campos que no se pueden importar/)
+  assert.throws(() => parse([{ ...proposal, changes: [{ field: 'visibility', value: 'chronicle_participants' }] }]), /campos que no se pueden importar/)
+  assert.throws(() => parse([{ ...proposal, target: { kind: 'npc', id: resourceId } }]), /UUID de una localización/)
+  assert.throws(() => parse([{ ...proposal, expected: { fields: [{ field: proposal.changes[0].field, value: null }, { field: 'name', value: 'Extra' }] } }]), /exactamente/)
 })
 
 test('requires a revision and prior value before recording confirmed consequences', () => {
@@ -148,6 +197,10 @@ test('the narrator UI requires explicit selection and delegates writes to existi
   assert.match(component, /workspace\/scenes\/\$\{proposal\.target\.id\}\/resources/)
   assert.match(component, /library\/resources\/for-chronicle\/\$\{chronicle\.id\}/)
   assert.match(component, /proposal\.operation === 'create_resource'/)
+  assert.match(component, /proposal\.operation === 'update_resource'/)
+  assert.match(component, /expectedUpdatedAt: latest\.updatedAt/)
+  assert.match(component, /resources\/\$\{latest\.id\}.*method: 'PATCH'/)
+  assert.match(component, /loadAllEditableResources\(chronicle\.id, kind\)/)
   assert.match(component, /kind, name: String\(fields\.name\).*metadata/)
   assert.match(component, /metadata\.organizationDossier = \{ \.\.\.dossier, sharedFields: Array\.isArray\(dossier\.sharedFields\) \? dossier\.sharedFields : \[\] \}/)
   assert.match(component, /visibility: 'narrator_only'/)

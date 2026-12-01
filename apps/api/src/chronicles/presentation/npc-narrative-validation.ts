@@ -17,6 +17,13 @@ export const organizationNarrativeFields = [
   'vulnerabilities', 'nextMoves', 'projectedConsequences',
 ] as const
 
+export const locationPublicFields = ['knownHistory', 'notableFeatures', 'knownAccess', 'publicReputation'] as const
+export const locationNarrativeFields = ['trueHistory', 'atmosphere', 'sensoryDetails', 'currentSituation', 'inhabitants', 'hiddenAreas', 'threats', 'clues', 'security', 'nextMoves'] as const
+export const artifactPublicFields = ['knownAppearance', 'knownOrigin', 'knownProperties', 'currentCustody'] as const
+export const artifactNarrativeFields = ['trueOrigin', 'history', 'powers', 'activationConditions', 'costsAndRisks', 'limitations', 'hiddenProperties', 'nextMoves'] as const
+export const documentPublicFields = ['documentType', 'attributedAuthor', 'dateOrPeriod', 'provenance', 'apparentReliability'] as const
+export const documentNarrativeFields = ['trueAuthor', 'authenticity', 'alterations', 'hiddenMeaning', 'revealedInformation', 'whoKnows', 'risks', 'nextMoves'] as const
+
 const npcDossierFields = new Set([
   'alias', 'clan', 'generation', 'sire', 'sect', 'title', 'territory', 'domain', 'faction',
   'influence', 'resources', 'traits', 'disciplines', 'disciplineDetails', 'allies', 'rivals',
@@ -58,6 +65,39 @@ function validateOrganizationDossier(value: unknown): void {
       new Set(sharedFields).size !== sharedFields.length)) {
     throw new BadRequestException({ code: 'INVALID_ORGANIZATION_NARRATIVE_DOSSIER', field: 'sharedFields' })
   }
+}
+
+type SharedDossierConfig = {
+  metadataKey: 'locationDossier' | 'artifactDossier' | 'documentDossier'
+  publicFields: readonly string[]
+  narrativeFields: readonly string[]
+  code: string
+}
+
+const sharedDossierConfigs: Record<SharedDossierConfig['metadataKey'], SharedDossierConfig> = {
+  locationDossier: { metadataKey: 'locationDossier', publicFields: locationPublicFields, narrativeFields: locationNarrativeFields, code: 'INVALID_LOCATION_NARRATIVE_DOSSIER' },
+  artifactDossier: { metadataKey: 'artifactDossier', publicFields: artifactPublicFields, narrativeFields: artifactNarrativeFields, code: 'INVALID_ARTIFACT_NARRATIVE_DOSSIER' },
+  documentDossier: { metadataKey: 'documentDossier', publicFields: documentPublicFields, narrativeFields: documentNarrativeFields, code: 'INVALID_DOCUMENT_NARRATIVE_DOSSIER' },
+}
+
+function validateSharedDossier(value: unknown, config: SharedDossierConfig): Record<string, unknown> {
+  if (!record(value) || Object.keys(value).some((key) => !['publicProfile', 'narrative', 'sharedFields'].includes(key))) {
+    throw new BadRequestException({ code: config.code })
+  }
+  for (const [section, allowed] of [['publicProfile', config.publicFields], ['narrative', config.narrativeFields]] as const) {
+    const entries = value[section]
+    if (entries === undefined) continue
+    if (!record(entries) || Object.keys(entries).some((key) => !allowed.includes(key))) throw new BadRequestException({ code: config.code, section })
+    for (const [key, entry] of Object.entries(entries)) {
+      if (entry !== null && (typeof entry !== 'string' || entry.length > 5000)) throw new BadRequestException({ code: config.code, field: `${section}.${key}` })
+    }
+  }
+  const sharedFields = value.sharedFields
+  if (sharedFields !== undefined && (!Array.isArray(sharedFields) || sharedFields.length > config.publicFields.length ||
+      sharedFields.some((field) => typeof field !== 'string' || !config.publicFields.includes(field)) || new Set(sharedFields).size !== sharedFields.length)) {
+    throw new BadRequestException({ code: config.code, field: 'sharedFields' })
+  }
+  return { ...value, sharedFields: Array.isArray(sharedFields) ? sharedFields : [] }
 }
 
 function validateNpcDossier(value: unknown): void {
@@ -124,16 +164,18 @@ export function validateLibraryResourceMetadata(kind: string, value: unknown): R
     return { ...value }
   }
   if (kind === 'location') {
-    if (Object.keys(value).some((key) => key !== 'parentLocationId')) throw new BadRequestException({ code: 'INVALID_LOCATION_METADATA' })
+    if (Object.keys(value).some((key) => !['parentLocationId', 'locationDossier'].includes(key))) throw new BadRequestException({ code: 'INVALID_LOCATION_METADATA' })
     const parentId = value.parentLocationId
     if (parentId !== undefined && parentId !== null && (typeof parentId !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(parentId))) {
       throw new BadRequestException({ code: 'INVALID_LOCATION_METADATA', field: 'parentLocationId' })
     }
-    return { ...value }
+    return { ...value, ...(value.locationDossier === undefined ? {} : { locationDossier: validateSharedDossier(value.locationDossier, sharedDossierConfigs.locationDossier) }) }
   }
   if (kind === 'artifact' || kind === 'document') {
-    if (Object.keys(value).length > 0) throw new BadRequestException({ code: 'INVALID_LIBRARY_RESOURCE_METADATA', kind })
-    return {}
+    const metadataKey = kind === 'artifact' ? 'artifactDossier' : 'documentDossier'
+    if (Object.keys(value).some((key) => key !== metadataKey)) throw new BadRequestException({ code: 'INVALID_LIBRARY_RESOURCE_METADATA', kind })
+    const config = sharedDossierConfigs[metadataKey]
+    return { ...value, ...(value[metadataKey] === undefined ? {} : { [metadataKey]: validateSharedDossier(value[metadataKey], config) }) }
   }
   throw new BadRequestException({ code: 'INVALID_LIBRARY_RESOURCE_KIND' })
 }
@@ -142,6 +184,7 @@ export function validateNpcNarrativeMetadata(value: unknown): unknown {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return value
   const metadata = value as Record<string, unknown>
   if (metadata.organizationDossier !== undefined) validateOrganizationDossier(metadata.organizationDossier)
+  for (const config of Object.values(sharedDossierConfigs)) if (metadata[config.metadataKey] !== undefined) validateSharedDossier(metadata[config.metadataKey], config)
   const dossier = metadata.npcDossier
   if (!dossier || typeof dossier !== 'object' || Array.isArray(dossier)) return value
   const profile = dossier as Record<string, unknown>
@@ -165,6 +208,23 @@ export function organizationPublicProfile(value: unknown): Record<string, string
   const result: Record<string, string> = {}
   for (const key of sharedFields) {
     if (typeof key === 'string' && (organizationPublicFields as readonly string[]).includes(key)) {
+      const text = publicProfile[key]
+      if (typeof text === 'string' && text.trim()) result[key] = text
+    }
+  }
+  return result
+}
+
+export function resourcePublicProfile(kind: string, value: unknown): Record<string, string> {
+  if (kind === 'organization') return organizationPublicProfile(value)
+  const config = kind === 'location' ? sharedDossierConfigs.locationDossier : kind === 'artifact' ? sharedDossierConfigs.artifactDossier : kind === 'document' ? sharedDossierConfigs.documentDossier : null
+  if (!config || !record(value) || !record(value[config.metadataKey])) return {}
+  const dossier = value[config.metadataKey] as Record<string, unknown>
+  const publicProfile = record(dossier.publicProfile) ? dossier.publicProfile : {}
+  const sharedFields = Array.isArray(dossier.sharedFields) ? dossier.sharedFields : []
+  const result: Record<string, string> = {}
+  for (const key of sharedFields) {
+    if (typeof key === 'string' && config.publicFields.includes(key)) {
       const text = publicProfile[key]
       if (typeof text === 'string' && text.trim()) result[key] = text
     }

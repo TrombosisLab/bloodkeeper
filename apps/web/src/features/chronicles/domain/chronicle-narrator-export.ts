@@ -27,8 +27,32 @@ const states: Record<string, string> = { hidden: 'Secreto / pendiente', discover
 const statuses: Record<string, string> = { planned: 'Planificada', active: 'En curso', completed: 'Completada', archived: 'Archivada' }
 const milestones: Record<string, string> = { hook: 'Inicio / gancho', first_turn: 'Primer giro', revelation: 'Revelación', climax: 'Clímax', resolution: 'Resolución' }
 const sessionStatuses: Record<string, string> = { preparation: 'En preparación', in_progress: 'En curso', completed: 'Completada', archived: 'Archivada' }
+const resourceDossierLabels: Record<string, Record<string, string>> = {
+  organization: { publicObjective:'Objetivo público', ideologyPrinciples:'Ideología y principios', publicLeadership:'Liderazgo conocido', areasOfInfluence:'Áreas de influencia', trueObjective:'Objetivo real', motivations:'Motivaciones', hiddenInterests:'Intereses ocultos', longTermAmbitions:'Ambiciones a largo plazo', currentPriorities:'Prioridades actuales', internalConflicts:'Conflictos internos', resourcesAndCapabilities:'Recursos y capacidades', operationsInProgress:'Operaciones en curso', perceivedThreats:'Amenazas percibidas', vulnerabilities:'Vulnerabilidades', nextMoves:'Próximos movimientos', projectedConsequences:'Consecuencias previstas' },
+  location: { knownHistory:'Historia conocida', notableFeatures:'Rasgos destacados', knownAccess:'Accesos conocidos', publicReputation:'Reputación pública', trueHistory:'Historia real', atmosphere:'Atmósfera', sensoryDetails:'Detalles sensoriales', currentSituation:'Situación actual', inhabitants:'Habitantes', hiddenAreas:'Zonas ocultas', threats:'Amenazas', clues:'Pistas', security:'Seguridad', nextMoves:'Próximos movimientos' },
+  artifact: { knownAppearance:'Aspecto conocido', knownOrigin:'Origen conocido', knownProperties:'Propiedades conocidas', currentCustody:'Custodia actual', trueOrigin:'Origen real', history:'Historia', powers:'Poderes', activationConditions:'Condiciones de activación', costsAndRisks:'Costes y riesgos', limitations:'Limitaciones', hiddenProperties:'Propiedades ocultas', nextMoves:'Próximos movimientos' },
+  document: { documentType:'Tipo de documento', attributedAuthor:'Autor atribuido', dateOrPeriod:'Fecha o periodo', provenance:'Procedencia', apparentReliability:'Fiabilidad aparente', trueAuthor:'Autor real', authenticity:'Autenticidad', alterations:'Alteraciones', hiddenMeaning:'Significado oculto', revealedInformation:'Información que revela', whoKnows:'Quién lo conoce', risks:'Riesgos', nextMoves:'Próximos movimientos' },
+}
+const resourceDossierKeys: Record<string, string> = { organization:'organizationDossier', location:'locationDossier', artifact:'artifactDossier', document:'documentDossier' }
 const storyNarrativeLabels = { apparentObjective:'Objetivo aparente', hiddenTruth:'Verdad oculta', conflictOrigin:'Origen del conflicto', conflictMotivation:'Motivación del conflicto', opposingInterests:'Intereses enfrentados', hiddenIntentions:'Intenciones ocultas', beneficiaries:'Beneficiarios', atRisk:'Perjudicados', inactionConsequences:'Consecuencias de no intervenir', pendingRevelations:'Revelaciones pendientes', resolutionConditions:'Condiciones de resolución', currentState:'Estado narrativo actual', plannedNextMoves:'Próximos movimientos previstos', confirmedConsequences:'Consecuencias confirmadas' } as const
 const npcNarrativeLabels = { personality:'Personalidad', valuesPrinciples:'Valores y principios', knownInformation:'Información que conoce', falseBeliefs:'Creencias equivocadas', unknownInformation:'Información relevante que desconoce', ambition:'Ambición', currentDesire:'Deseo actual', deeperMotivation:'Motivación profunda', internalConflict:'Conflicto interno', interests:'Intereses', hiddenInterests:'Intereses ocultos', fears:'Miedos', loyalties:'Lealtades', personalLimits:'Límites personales', vulnerabilities:'Vulnerabilidades', currentPlan:'Plan actual', nextMove:'Próximo movimiento', actionConditions:'Condiciones de actuación', threatResponse:'Reacción ante amenazas', speakingStyle:'Forma de hablar', mannerisms:'Gestos y hábitos', attitudeToPlayers:'Actitud hacia los personajes', canOffer:'Qué puede ofrecer', asksInReturn:'Qué pide a cambio' } as const
+function safeResourceDossier(kind: string, metadata: unknown): { publicProfile: Record<string,string>; narrative: Record<string,string>; sharedFields: string[]; parentLocationId?: string | null } | null {
+  if (!metadata || typeof metadata !== 'object' || Array.isArray(metadata)) return null
+  const source = metadata as Record<string, unknown>
+  const key = resourceDossierKeys[kind]
+  if (!key || !source[key] || typeof source[key] !== 'object' || Array.isArray(source[key])) return kind === 'location' && (typeof source.parentLocationId === 'string' || source.parentLocationId === null) ? { publicProfile:{}, narrative:{}, sharedFields:[], parentLocationId:source.parentLocationId as string | null } : null
+  const dossier = source[key] as Record<string, unknown>
+  const labels = resourceDossierLabels[kind]
+  const publicKeys = new Set(kind === 'organization' ? ['publicObjective','ideologyPrinciples','publicLeadership','areasOfInfluence'] : kind === 'location' ? ['knownHistory','notableFeatures','knownAccess','publicReputation'] : kind === 'artifact' ? ['knownAppearance','knownOrigin','knownProperties','currentCustody'] : ['documentType','attributedAuthor','dateOrPeriod','provenance','apparentReliability'])
+  const section = (value: unknown, allowed: Set<string>) => {
+    if (!value || typeof value !== 'object' || Array.isArray(value)) return {}
+    return Object.fromEntries(Object.entries(value as Record<string, unknown>).filter(([field, text]) => allowed.has(field) && typeof text === 'string' && Boolean(text.trim()))) as Record<string,string>
+  }
+  const publicProfile = section(dossier.publicProfile, publicKeys)
+  const narrative = section(dossier.narrative, new Set(Object.keys(labels).filter(field => !publicKeys.has(field))))
+  const sharedFields = Array.isArray(dossier.sharedFields) ? dossier.sharedFields.filter((field): field is string => typeof field === 'string' && publicKeys.has(field)) : []
+  return { publicProfile, narrative, sharedFields, ...(kind === 'location' && (typeof source.parentLocationId === 'string' || source.parentLocationId === null) ? { parentLocationId:source.parentLocationId as string | null } : {}) }
+}
 function npcNarrative(metadata: unknown): Record<string, string> {
   if (!metadata || typeof metadata !== 'object' || Array.isArray(metadata)) return {}
   const value = metadata as Record<string, unknown>
@@ -146,6 +170,17 @@ export function buildNarratorContext(input: NarratorExportSources, generatedAt?:
     lines.push(`#### ${resource ? title(resource.name) : 'Recurso no disponible'} [${resourceRefs.get(id)}]`)
     if (!resource) { lines.push('No se reconstruye su contenido.'); continue }
     lines.push(`Tipo: ${title(resource.kind)}. Estado: ${title(resource.status)}. Origen: ${resource.inChronicle ? 'vinculado a la crónica' : 'biblioteca reutilizable, sin incorporación automática'}.`, 'Descripción original:', quote(resource.summary), 'Nota privada original del narrador:', quote(resource.narratorNotes))
+    const dossier = safeResourceDossier(resource.kind, resource.metadata)
+    if (dossier) {
+      lines.push('Ficha estructurada original · privada')
+      if (resource.kind === 'location' && dossier.parentLocationId) lines.push(`Ubicación superior (UUID): ${dossier.parentLocationId}.`)
+      if (dossier.sharedFields.length) lines.push(`Campos públicos seleccionados para compartir: ${dossier.sharedFields.map(field => resourceDossierLabels[resource.kind]?.[field] ?? field).join(', ')}.`)
+      for (const [section, values] of [['Perfil público registrado', dossier.publicProfile], ['Información privada del Narrador', dossier.narrative]] as const) {
+        if (!Object.keys(values).length) continue
+        lines.push(`#### ${section}`)
+        for (const [field, value] of Object.entries(values)) lines.push(`**${resourceDossierLabels[resource.kind]?.[field] ?? field}:**`, quote(value))
+      }
+    }
   }
   lines.push('### Motivaciones e intereses de PNJ vinculados · privado')
   for (const npc of input.narratorNpcs ?? []) {
@@ -222,7 +257,7 @@ export function buildNarratorJson(input: NarratorExportSources, generatedAt = ne
     semantics: { plannedIsNotCanon: true, statusMeans: 'workflow_state_not_occurrence', ids: 'Database identifiers are stable references; local Markdown refs are not used in JSON.' },
     sessions: input.shared.sessions.map(session => ({ id: session.id, number: session.sessionNumber, title: session.title, realDate: session.realDate, status: session.status, summary: session.summary, objective: session.objective, plannedSummary: session.plannedSummary, narratorNotes: session.narratorNotes, narrativeContext: session.narrativeContext, scenes: (input.sessionWorkspaces ?? []).find(workspace => workspace.sessionId === session.id)?.scenes ?? [] })),
     stories: input.stories.map(story => ({ id: story.id, title: story.title, type: story.type, status: story.status, visibility: story.visibility, premise: story.premise, stakes: story.stakes, narrativeContext: story.narrativeContext, narratorNotes: story.narratorNotes, sharedSummary: story.sharedSummary, resolution: story.resolution, milestones: story.milestones, guide: story.narratorGuide, sessionIds: story.sessions.map(item => item.id), eventIds: story.events.map(item => item.id), participantIds: story.characters.map(item => item.id), npcIds: story.npcs.map(item => item.id), locationIds: story.locations.map(item => item.id) })),
-    resources: (input.resources ?? []).map(resource => ({ id: resource.id, name: resource.name, kind: resource.kind, status: resource.status, inChronicle: resource.inChronicle, summary: resource.summary, narratorNotes: resource.narratorNotes })),
+    resources: (input.resources ?? []).map(resource => ({ id: resource.id, name: resource.name, kind: resource.kind, status: resource.status, inChronicle: resource.inChronicle, summary: resource.summary, narratorNotes: resource.narratorNotes, metadata: safeResourceDossier(resource.kind, resource.metadata) })),
     narratorNpcs: (input.narratorNpcs ?? []).map(npc => ({ id: npc.id, name: npc.name, narrative: npcNarrative(npc.metadata) })),
     narratorNotes: input.notes.filter(note => note.author.id === input.viewerUserId && note.visibility === 'PRIVATE').map(note => ({ id: note.id, title: note.title, content: note.content, sessionId: note.sessionId })),
     worldMoves: (input.backdrop?.notes ?? []).filter(note => note.worldMove).map(note => ({ id: note.id, title: note.title, status: note.worldMove!.status, actor: note.worldMove!.actor, objective: note.worldMove!.objective, motivation: note.worldMove!.motivation, plannedAction: note.worldMove!.plannedAction, activationCondition: note.worldMove!.activationCondition, trigger: note.worldMove!.trigger, potentialConsequences: note.worldMove!.potentialConsequences, clock: note.worldMove!.clock, references: note.references })),

@@ -6,7 +6,7 @@ export const MAX_PROPOSAL_BYTES = 1_048_576
 export const MAX_PROPOSALS = 50
 
 const OPERATIONS = new Set([
-  'create_npc', 'create_resource', 'update_npc', 'create_story', 'update_story_milestone', 'create_scene',
+  'create_npc', 'create_resource', 'update_resource', 'update_npc', 'create_story', 'update_story_milestone', 'create_scene',
   'link_resources', 'create_event', 'update_npc_motivation', 'record_consequence',
   'resolve_clue', 'update_relationship',
 ])
@@ -29,6 +29,11 @@ const NPC_ATTRIBUTES = new Set(['Fuerza', 'Destreza', 'Resistencia', 'Carisma', 
 const NPC_SKILLS = new Set(['Atletismo', 'Pelea', 'Conducir', 'Armas de fuego', 'Sigilo', 'Supervivencia', 'Trato con animales', 'Etiqueta', 'Interpretación', 'Intimidación', 'Liderazgo', 'Perspicacia', 'Subterfugio', 'Artesanía', 'Investigación', 'Medicina', 'Ocultismo', 'Política', 'Ciencia', 'Tecnología'])
 const ORG_PUBLIC_FIELDS = new Set(['publicObjective', 'ideologyPrinciples', 'publicLeadership', 'areasOfInfluence'])
 const ORG_NARRATIVE_FIELDS = new Set(['trueObjective', 'motivations', 'hiddenInterests', 'longTermAmbitions', 'currentPriorities', 'internalConflicts', 'resourcesAndCapabilities', 'operationsInProgress', 'perceivedThreats', 'vulnerabilities', 'nextMoves', 'projectedConsequences'])
+const RESOURCE_DOSSIERS = {
+  location: { key: 'locationDossier', public: new Set(['knownHistory', 'notableFeatures', 'knownAccess', 'publicReputation']), narrative: new Set(['trueHistory', 'atmosphere', 'sensoryDetails', 'currentSituation', 'inhabitants', 'hiddenAreas', 'threats', 'clues', 'security', 'nextMoves']) },
+  artifact: { key: 'artifactDossier', public: new Set(['knownAppearance', 'knownOrigin', 'knownProperties', 'currentCustody']), narrative: new Set(['trueOrigin', 'history', 'powers', 'activationConditions', 'costsAndRisks', 'limitations', 'hiddenProperties', 'nextMoves']) },
+  document: { key: 'documentDossier', public: new Set(['documentType', 'attributedAuthor', 'dateOrPeriod', 'provenance', 'apparentReliability']), narrative: new Set(['trueAuthor', 'authenticity', 'alterations', 'hiddenMeaning', 'revealedInformation', 'whoKnows', 'risks', 'nextMoves']) },
+}
 const STORY_CONTEXT_FIELDS = new Set([
   'apparentObjective', 'hiddenTruth', 'conflictOrigin', 'conflictMotivation', 'opposingInterests',
   'hiddenIntentions', 'beneficiaries', 'atRisk', 'inactionConsequences', 'pendingRevelations',
@@ -133,8 +138,9 @@ function validateResourceMetadata(kind, raw) {
   if (raw === undefined || raw === null) return
   const metadata = record(raw, 'metadata')
   if (kind === 'location') {
-    onlyKeys(metadata, new Set(['parentLocationId']), 'metadata de localización')
+    onlyKeys(metadata, new Set(['parentLocationId', 'locationDossier']), 'metadata de localización')
     if (metadata.parentLocationId !== undefined && metadata.parentLocationId !== null && (typeof metadata.parentLocationId !== 'string' || !UUID.test(metadata.parentLocationId))) throw new Error('metadata.parentLocationId no es un UUID válido.')
+    validateResourceDossier(metadata.locationDossier, RESOURCE_DOSSIERS.location)
     return
   }
   if (kind === 'organization') {
@@ -152,10 +158,25 @@ function validateResourceMetadata(kind, raw) {
     return
   }
   if (kind === 'artifact' || kind === 'document') {
-    onlyKeys(metadata, new Set(), `metadata de ${kind}`)
+    const config = RESOURCE_DOSSIERS[kind]
+    onlyKeys(metadata, new Set([config.key]), `metadata de ${kind}`)
+    validateResourceDossier(metadata[config.key], config)
     return
   }
   throw new Error('El tipo de recurso no está permitido.')
+}
+
+function validateResourceDossier(raw, config) {
+  if (raw === undefined) return
+  const dossier = record(raw, config.key)
+  onlyKeys(dossier, new Set(['publicProfile', 'narrative', 'sharedFields']), config.key)
+  for (const [section, allowed] of [['publicProfile', config.public], ['narrative', config.narrative]]) {
+    if (dossier[section] === undefined) continue
+    const entries = record(dossier[section], `${config.key}.${section}`)
+    onlyKeys(entries, allowed, `${config.key}.${section}`)
+    for (const [field, value] of Object.entries(entries)) text(value, `${config.key}.${section}.${field}`, 5000, true)
+  }
+  if (dossier.sharedFields !== undefined && (!Array.isArray(dossier.sharedFields) || dossier.sharedFields.length > config.public.size || dossier.sharedFields.some(field => typeof field !== 'string' || !config.public.has(field)) || new Set(dossier.sharedFields).size !== dossier.sharedFields.length)) throw new Error(`${config.key}.sharedFields no es válido.`)
 }
 
 function validateCreateResource(proposal) {
@@ -169,6 +190,42 @@ function validateCreateResource(proposal) {
   if (fields.has('summary')) text(fields.get('summary'), 'summary', 5000, true)
   if (fields.has('narratorNotes')) text(fields.get('narratorNotes'), 'narratorNotes', 12000, true)
   if (fields.has('metadata')) validateResourceMetadata(kind, fields.get('metadata'))
+}
+
+function validateUpdateResource(proposal) {
+  const kind = proposal.target?.kind
+  if (!RESOURCE_KINDS.has(kind) || !proposal.target?.id) throw new Error('La actualización necesita el UUID de una localización, organización, artefacto o documento.')
+  const fields = changeMap(proposal)
+  const dossierConfig = RESOURCE_DOSSIERS[kind]
+  const allowedFields = new Set(['name', 'summary', 'narratorNotes'])
+  if (kind === 'location') allowedFields.add('metadata.parentLocationId')
+  if (dossierConfig) {
+    for (const field of [...dossierConfig.public]) allowedFields.add(`metadata.${dossierConfig.key}.publicProfile.${field}`)
+    for (const field of [...dossierConfig.narrative]) allowedFields.add(`metadata.${dossierConfig.key}.narrative.${field}`)
+    allowedFields.add(`metadata.${dossierConfig.key}.sharedFields`)
+  }
+  if (kind === 'organization') {
+    for (const section of ['publicProfile', 'narrative']) {
+      const allowed = section === 'publicProfile' ? ORG_PUBLIC_FIELDS : ORG_NARRATIVE_FIELDS
+      for (const field of [...allowed]) allowedFields.add(`metadata.organizationDossier.${section}.${field}`)
+    }
+    allowedFields.add('metadata.organizationDossier.sharedFields')
+  }
+  if ([...fields.keys()].some(field => !allowedFields.has(field))) throw new Error('La actualización contiene campos que no se pueden importar.')
+  if (fields.size === 0) throw new Error('La propuesta no contiene cambios.')
+  for (const [field, value] of fields) {
+    if (field === 'name') text(value, field, 160)
+    else if (field === 'summary') text(value, field, 5000, true)
+    else if (field === 'narratorNotes') text(value, field, 12000, true)
+    else if (field === 'metadata.parentLocationId' && value !== null && (typeof value !== 'string' || !UUID.test(value))) throw new Error('metadata.parentLocationId no es un UUID válido.')
+    else if (field.endsWith('.sharedFields')) {
+      const shared = kind === 'organization' ? ORG_PUBLIC_FIELDS : dossierConfig?.public
+      if (!Array.isArray(value) || !shared || value.length > shared.size || value.some(entry => typeof entry !== 'string' || !shared.has(entry)) || new Set(value).size !== value.length) throw new Error(`${field} no es válido.`)
+    } else if (field.startsWith('metadata.')) text(value, field, 5000, true)
+  }
+  validateExpectedFields(proposal)
+  const expected = new Set(proposal.expected.fields.map(item => item.field))
+  if (expected.size !== fields.size || [...expected].some(field => !fields.has(field))) throw new Error('Los valores esperados deben corresponder exactamente a los campos que cambian.')
 }
 
 function changeMap(proposal) { return new Map(proposal.changes.map(change => [change.field, change.value])) }
@@ -326,6 +383,7 @@ export function parseProposalDocument(source, chronicleId) {
     if (item.operation === 'link_resources') validateResourceLink(item)
     if (item.operation === 'create_npc') validateCreateNpc(item)
     if (item.operation === 'create_resource') validateCreateResource(item)
+    if (item.operation === 'update_resource') validateUpdateResource(item)
     if (item.operation === 'update_npc') validateNpcWrite(item)
     if (item.operation === 'update_npc_motivation') validateNpcWrite(item, true)
     if (item.operation === 'create_story') validateCreateStory(item)
@@ -333,7 +391,7 @@ export function parseProposalDocument(source, chronicleId) {
     if (item.operation === 'record_consequence') validateRecordConsequence(item)
     if (item.operation === 'resolve_clue') validateResolveClue(item)
     if (item.operation === 'update_relationship') validateUpdateRelationship(item)
-    return { ...item, supported: ['create_scene', 'update_story_milestone', 'link_resources', 'create_npc', 'create_resource', 'update_npc', 'update_npc_motivation', 'create_story', 'create_event', 'record_consequence', 'resolve_clue', 'update_relationship'].includes(item.operation) }
+    return { ...item, supported: ['create_scene', 'update_story_milestone', 'link_resources', 'create_npc', 'create_resource', 'update_resource', 'update_npc', 'update_npc_motivation', 'create_story', 'create_event', 'record_consequence', 'resolve_clue', 'update_relationship'].includes(item.operation) }
   })
   return { schema: root.schema, schemaVersion: root.schemaVersion, chronicleId: root.chronicleId, sourceExport, proposals }
 }

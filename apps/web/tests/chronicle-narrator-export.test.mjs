@@ -42,6 +42,27 @@ test('Markdown y JSON incluyen motivaciones y trasfondo solo en exportación pri
   assert.ok(!buildChronicleContext(data.shared).includes('MIEDO_PRIVADO'))
   assert.throws(() => buildNarratorJson({ ...data, viewerUserId: 'player' }), /Solo el narrador/)
 })
+test('private export includes typed resource dossiers and strips unknown metadata fields', () => {
+  const data = input()
+  const ids = ['location-id','artifact-id','document-id']
+  data.stories[0].narratorGuide.cards[0].resourceIds = ids
+  data.resources = [
+    { id:ids[0],name:'Estación',kind:'location',status:'active',inChronicle:true,summary:'Andén cerrado',narratorNotes:'Nota privada',metadata:{parentLocationId:'parent-id',locationDossier:{publicProfile:{knownHistory:'Cerró en 1998'},narrative:{trueHistory:'Refugio de sangre'},sharedFields:[],unexpectedSecret:'DROP'}} },
+    { id:ids[1],name:'Cáliz',kind:'artifact',status:'active',inChronicle:true,summary:'Plata antigua',narratorNotes:null,metadata:{artifactDossier:{publicProfile:{knownAppearance:'Grabados negros'},narrative:{trueOrigin:'Templo perdido'},sharedFields:[]},unrelated:'DROP'} },
+    { id:ids[2],name:'Expediente',kind:'document',status:'active',inChronicle:true,summary:'Carpeta',narratorNotes:null,metadata:{documentDossier:{publicProfile:{attributedAuthor:'A. Ferrer'},narrative:{trueAuthor:'El custodio'},sharedFields:[]}} },
+  ]
+  const json=JSON.parse(buildNarratorJson(data))
+  const markdown=buildNarratorContext(data)
+  assert.equal(json.resources[0].metadata.narrative.trueHistory,'Refugio de sangre')
+  assert.equal(json.resources[0].metadata.parentLocationId,'parent-id')
+  assert.equal(json.resources[1].metadata.narrative.trueOrigin,'Templo perdido')
+  assert.equal(json.resources[2].metadata.narrative.trueAuthor,'El custodio')
+  assert.ok(markdown.includes('Historia real'))
+  assert.ok(markdown.includes('Origen real'))
+  assert.ok(markdown.includes('Autor real'))
+  assert.ok(!JSON.stringify(json).includes('DROP'))
+  assert.ok(!buildChronicleContext(data.shared).includes('Refugio de sangre'))
+})
 test('versioned JSON includes private planning without treating pending scenes as events', () => {
   const data = input()
   data.shared.sessions = [{ id:'session-db-id', sessionNumber:1, title:'La noche', realDate:null, status:'preparation', summary:null, objective:null, plannedSummary:null, narratorNotes:null, narrativeContext:{ openingHook:'GANCHO_PRIVADO' } }]

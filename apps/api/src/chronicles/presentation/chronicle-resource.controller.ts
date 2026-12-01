@@ -1,9 +1,9 @@
-import { BadRequestException, Body, Controller, Delete, ForbiddenException, Get, Inject, NotFoundException, Param, Patch, Post, Query, Req, UnauthorizedException } from '@nestjs/common'
+import { BadRequestException, Body, ConflictException, Controller, Delete, ForbiddenException, Get, Inject, NotFoundException, Param, Patch, Post, Query, Req, UnauthorizedException } from '@nestjs/common'
 import { DatabaseService } from '../../database/database.service'
 import { CHRONICLE_PARTICIPANT_REPOSITORY } from '../application/chronicle-participant.repository'
 import type { ChronicleParticipantRepository } from '../application/chronicle-participant.repository'
 import { parseChronicleIdParam, parseChronicleNarratorId } from './chronicle.dto'
-import { validateNpcNarrativeMetadata } from './npc-narrative-validation'
+import { validateLibraryResourceMetadata } from './npc-narrative-validation'
 
 type Kind = 'npc' | 'location' | 'document' | 'artifact' | 'organization'
 type Visibility = 'narrator_only' | 'chronicle_participants' | 'selected_players'
@@ -27,7 +27,7 @@ function id(value: unknown): string {
   if (typeof value !== 'string' || !/^[0-9a-f-]{36}$/i.test(value)) throw new BadRequestException({ code: 'INVALID_CHRONICLE_RESOURCE_ID' })
   return value
 }
-function payload(value: unknown, partial = false) {
+function payload(value: unknown, partial = false, resourceKind?: Kind) {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) throw new BadRequestException({ code: 'INVALID_CHRONICLE_RESOURCE_REQUEST' })
   const input = value as Record<string, unknown>
   const allowed = ['kind', 'name', 'summary', 'narratorNotes', 'visibility', 'audienceUserIds', 'metadata']
@@ -46,7 +46,7 @@ function payload(value: unknown, partial = false) {
   }
   if (!partial || input.visibility !== undefined) output.visibility = visibility(input.visibility ?? 'narrator_only')
   if (input.audienceUserIds !== undefined) output.audienceUserIds = audienceIds(input.audienceUserIds)
-  if (input.metadata !== undefined) output.metadata = validateNpcNarrativeMetadata(input.metadata)
+  if (input.metadata !== undefined) output.metadata = validateLibraryResourceMetadata(resourceKind ?? String(output.kind ?? ''), input.metadata)
   return output as { kind?: Kind; name?: string; summary?: string | null; narratorNotes?: string | null; visibility?: Visibility; audienceUserIds?: string[]; metadata?: unknown }
 }
 function response(resource: any, binding: any) {
@@ -145,9 +145,28 @@ export class ChronicleResourceController {
   async update(@Req() req: any, @Param('chronicleId') rawChronicleId: unknown, @Param('resourceId') rawResourceId: unknown, @Body() body: unknown) {
     const { chronicleId, ownerId } = await this.access(req, rawChronicleId)
     const resourceId = id(rawResourceId)
-    const data = payload(body, true)
     const current = await this.linked(ownerId, chronicleId, resourceId)
     if (!current) throw new NotFoundException({ code: 'CHRONICLE_RESOURCE_NOT_FOUND' })
+    let expectedUpdatedAt: Date | undefined
+    let patchBody = body
+    if (typeof body === 'object' && body !== null && !Array.isArray(body) && Object.hasOwn(body, 'expectedUpdatedAt')) {
+      const input = body as Record<string, unknown>
+      if (typeof input.expectedUpdatedAt !== 'string' || Number.isNaN(Date.parse(input.expectedUpdatedAt)) || new Date(input.expectedUpdatedAt).toISOString() !== input.expectedUpdatedAt) {
+        throw new BadRequestException({ code: 'INVALID_CHRONICLE_RESOURCE_EXPECTED_REVISION' })
+      }
+      expectedUpdatedAt = new Date(input.expectedUpdatedAt)
+      patchBody = Object.fromEntries(Object.entries(input).filter(([key]) => key !== 'expectedUpdatedAt'))
+      if (current.updatedAt.toISOString() !== input.expectedUpdatedAt) throw new ConflictException({ code: 'CHRONICLE_RESOURCE_REVISION_CONFLICT' })
+    }
+    const data = payload(patchBody, true, String(current.kind).toLowerCase() as Kind)
+    const updatedMetadata = data.metadata && typeof data.metadata === 'object' ? data.metadata as Record<string, unknown> : null
+    if (String(current.kind).toLowerCase() === 'location' && typeof updatedMetadata?.parentLocationId === 'string') {
+      const parent = await this.db.libraryResource.findFirst({
+        where: { id: updatedMetadata.parentLocationId, ownerId, status: 'active', kind: 'location', bindings: { some: { chronicleId, status: 'attached' } } },
+        select: { id: true },
+      })
+      if (!parent || parent.id === resourceId) throw new BadRequestException({ code: 'INVALID_LOCATION_PARENT' })
+    }
     const currentBinding = current.bindings[0]
     const nextVisibility = data.visibility ?? (currentBinding?.visibility as Visibility ?? 'narrator_only')
     const currentAudience = Array.isArray(currentBinding?.audiences) ? currentBinding.audiences.map((item: any) => String(item.userId)) : []
@@ -157,7 +176,18 @@ export class ChronicleResourceController {
     delete globalData.visibility
     delete globalData.audienceUserIds
     const resource = await this.db.$transaction(async (transaction) => {
-      const updated = Object.keys(globalData).length > 0 ? await transaction.libraryResource.update({ where: { id: resourceId }, data: globalData }) : current
+      let updated: any = current
+      if (Object.keys(globalData).length > 0) {
+        if (expectedUpdatedAt) {
+          const result = await transaction.libraryResource.updateMany({
+            where: { id: resourceId, ownerId, status: 'active', updatedAt: expectedUpdatedAt, bindings: { some: { chronicleId, status: { in: ['attached', 'archived'] } } } },
+            data: globalData,
+          })
+          if (result.count !== 1) throw new ConflictException({ code: 'CHRONICLE_RESOURCE_REVISION_CONFLICT' })
+          updated = await transaction.libraryResource.findUnique({ where: { id: resourceId } })
+          if (!updated) throw new NotFoundException({ code: 'CHRONICLE_RESOURCE_NOT_FOUND' })
+        } else updated = await transaction.libraryResource.update({ where: { id: resourceId }, data: globalData })
+      }
       if (data.visibility !== undefined || data.audienceUserIds !== undefined) {
         const binding = await transaction.chronicleResourceBinding.update({ where: { chronicleId_resourceId: { chronicleId, resourceId } }, data: { visibility: nextVisibility, status: 'attached' } })
         await this.syncAudience(transaction, binding.id, nextVisibility, nextAudience)

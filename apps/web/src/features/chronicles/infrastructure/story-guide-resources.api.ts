@@ -6,6 +6,7 @@ export interface GuideResource {
   readonly narratorNotes: string | null
   readonly status: string
   readonly inChronicle: boolean
+  readonly metadata?: Record<string, unknown> | null
 }
 export async function readGuideResource<T>(chronicleId: string, path: string, signal: AbortSignal): Promise<T | null> {
   const response = await fetch('/api/chronicles/' + encodeURIComponent(chronicleId) + '/guide-resources' + path, { credentials: 'include', signal, cache: 'no-store' })

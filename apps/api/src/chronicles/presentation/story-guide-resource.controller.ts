@@ -15,8 +15,8 @@ export class StoryGuideResourceController {
     if (!membership || membership.role !== 'narrator') throw new ForbiddenException()
     return { ownerId, chronicleId }
   }
-  private output(row: any) {
-    return { id: row.id, name: row.name, kind: row.kind, summary: row.summary, narratorNotes: row.narratorNotes, status: row.status, inChronicle: row.bindings.length > 0 }
+  private output(row: any, includeMetadata = false) {
+    return { id: row.id, name: row.name, kind: row.kind, summary: row.summary, narratorNotes: row.narratorNotes, status: row.status, inChronicle: row.bindings.length > 0, ...(includeMetadata ? { metadata: row.metadata } : {}) }
   }
   @Get()
   async list(@Req() req: any, @Param('chronicleId') raw: unknown, @Query() query: any) {
@@ -31,6 +31,6 @@ export class StoryGuideResourceController {
     const resourceId = parseChronicleIdParam(resourceRaw)
     const row = await this.db.libraryResource.findFirst({ where: { id: resourceId, ownerId }, include: { bindings: { where: { chronicleId, status: 'attached' }, select: { id: true } } } })
     if (!row) throw new NotFoundException()
-    return this.output(row)
+    return this.output(row, true)
   }
 }
