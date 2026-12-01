@@ -12,7 +12,7 @@ test('public and narrator export siblings have distinct keys and still remount p
   assert.equal(new Set([context,narrator].map(k=>k.replace('${chronicle.id}',id))).size,2);
 });
 test('narrator export stays permission-gated and neither export is hidden to suppress the warning',()=>{
-  assert.match(source,/canManage \? <ChronicleNarratorExport/);
+  assert.match(source,/canManage \\? <div className="summary-narrative-tools">[\\s\\S]*?<ChronicleNarratorExport/);
   assert.match(source,/<ChronicleContextExport[^>]*chronicle=\{chronicle\} active=\{active\}/);
   assert.match(source,/<ChronicleNarratorExport[^>]*chronicle=\{chronicle\} active=\{active\}/);
   assert.doesNotMatch(source,/console\.(?:error|warn)\s*=/);
