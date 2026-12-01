@@ -52,17 +52,19 @@ export async function loadNarratorExport(chronicle: ChronicleApiSnapshot, signal
     offset = page.nextOffset
   }
   const shared = await loadChronicleExport(chronicle, signal)
-  // Este endpoint exige ser narrador y devuelve solo recursos vinculados de su biblioteca.
-  const narratorNpcs: NonNullable<NarratorExportSources['narratorNpcs']>[number][] = []
-  let npcOffset: number | null = 0
-  while (npcOffset !== null) {
-    const page: { items: NonNullable<NarratorExportSources['narratorNpcs']>[number][]; nextOffset: number | null } = await get(`/resources?kind=npc&limit=50&offset=${npcOffset}`)
-    if (!Array.isArray(page.items) || !(page.nextOffset === null || Number.isInteger(page.nextOffset) && page.nextOffset > npcOffset)) throw new Error('Paginación de PNJ inválida; no se genera un documento parcial.')
-    if (page.items.some(item => item.chronicleId !== chronicle.id || item.kind !== 'npc')) throw new Error('Recurso de otra crónica o tipo inesperado; exportación cancelada.')
-    narratorNpcs.push(...page.items)
-    if (narratorNpcs.length > 200 || narratorNpcs.length === 200 && page.nextOffset !== null) throw new Error('El límite es 200 PNJ; no se trunca el documento.')
-    npcOffset = page.nextOffset
+  // El endpoint exige rol de narrador y lista todos los recursos vinculados a esta crónica.
+  // Exportar solo PNJ aquí dejaba fuera las fichas independientes no citadas en guiones.
+  const linkedResources: (GuideResource & { readonly chronicleId: string; readonly metadata: unknown })[] = []
+  let resourceOffset: number | null = 0
+  while (resourceOffset !== null) {
+    const page: { items: (GuideResource & { readonly chronicleId: string; readonly metadata: unknown })[]; nextOffset: number | null } = await get(`/resources?limit=50&offset=${resourceOffset}`)
+    if (!Array.isArray(page.items) || !(page.nextOffset === null || Number.isInteger(page.nextOffset) && page.nextOffset > resourceOffset)) throw new Error('Paginación de recursos inválida; no se genera un documento parcial.')
+    if (page.items.some(item => item.chronicleId !== chronicle.id || !['npc', 'location', 'organization', 'artifact', 'document'].includes(item.kind))) throw new Error('Recurso de otra crónica o tipo inesperado; exportación cancelada.')
+    linkedResources.push(...page.items)
+    if (linkedResources.length > 200 || linkedResources.length === 200 && page.nextOffset !== null) throw new Error('El límite es 200 recursos vinculados; no se trunca el documento.')
+    resourceOffset = page.nextOffset
   }
+  const narratorNpcs = linkedResources.filter(item => item.kind === 'npc')
   const backdrop: BackdropSnapshot = await get<BackdropSnapshot>('/backdrop')
   const sessionWorkspaces: SessionWorkspaceSnapshot[] = []
   for (const session of shared.sessions) {
@@ -76,17 +78,17 @@ export async function loadNarratorExport(chronicle: ChronicleApiSnapshot, signal
     ...backdrop.state.notes.flatMap(note => note.worldMove?.actor && (note.worldMove.actor.kind === 'resource' || note.worldMove.actor.kind === 'library') ? [note.worldMove.actor.id] : []),
   ])]
   if (resourceIds.length > 200) throw new Error('La exportación supera 200 recursos relacionados; no se genera un documento parcial.')
-  const resources: GuideResource[] = []
-  let resourceBytes = 0
+  const resourcesById = new Map<string, GuideResource>(linkedResources.filter(item => item.kind !== 'npc').map(item => [item.id, item]))
   for (const id of resourceIds) {
     const resource = await readGuideResource<GuideResource>(chronicle.id, '/' + encodeURIComponent(id), signal)
     if (resource) {
-      resourceBytes += new TextEncoder().encode(JSON.stringify(resource)).length
-      if (resourceBytes > 8 * 1024 * 1024) throw new Error('Las fichas relacionadas superan 8 MiB.')
       if (resource.id !== id) throw new Error('Referencia de recurso inválida.')
-      resources.push(resource)
+      resourcesById.set(resource.id, resource)
     }
   }
+  const resources = [...resourcesById.values()]
+  const resourceBytes = resources.reduce((total, resource) => total + new TextEncoder().encode(JSON.stringify(resource)).length, 0)
+  if (resourceBytes > 8 * 1024 * 1024) throw new Error('Las fichas vinculadas superan 8 MiB.')
   signal.throwIfAborted()
   return { shared, stories, resources, narratorNpcs, backdrop: backdrop.state, sessionWorkspaces, privateRelationships, notes: notebook.items.filter(note => note.author.id === notebook.viewerUserId && note.visibility === 'PRIVATE'), narratorId: chronicle.narratorId, viewerUserId: notebook.viewerUserId }
 }

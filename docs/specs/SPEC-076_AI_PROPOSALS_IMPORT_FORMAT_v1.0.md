@@ -4,7 +4,7 @@
 
 Este documento define el formato de intercambio para propuestas narrativas. La aplicación valida, previsualiza y permite aprobar por separado las operaciones habilitadas; no se conecta a proveedores de IA. La IA propone datos; BloodKeeper conserva la autoridad canónica y el narrador decide qué se escribe.
 
-La entrada de referencia es la exportación privada `bloodkeeper.ai-narrative-context` 1.0.0 descrita en [BLOODKEEPER_AI_SCHEMA.md](../BLOODKEEPER_AI_SCHEMA.md). Sus identificadores de base de datos son referencias persistentes; `S1`, `GN1-T1` y otras etiquetas Markdown son solo referencias locales y no sirven para resolver entidades.
+La entrada de referencia es la exportación privada `bloodkeeper.ai-narrative-context` 1.0.0 descrita en [BLOODKEEPER_AI_SCHEMA.md](../BLOODKEEPER_AI_SCHEMA.md). Sus identificadores de base de datos son referencias persistentes; `S1`, `GN1-T1` y otras etiquetas Markdown son solo referencias locales y no sirven para resolver entidades. El JSON privado enumera en `resources[]` todas las fichas activas vinculadas a la crónica —PNJ, localizaciones, organizaciones, artefactos y documentos—, aunque no estén citadas en un guion o movimiento del mundo. Cada ficha conserva su UUID para permitir propuestas posteriores dirigidas a esa entidad; los PNJ también aparecen en `narratorNpcs[]` con el mismo UUID y su proyección narrativa permitida.
 
 ## Sobre de propuesta v1
 

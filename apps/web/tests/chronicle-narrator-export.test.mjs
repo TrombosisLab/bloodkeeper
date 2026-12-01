@@ -144,7 +144,13 @@ test('authorized load queries only the narrator own private map and never other 
     if (url.endsWith('/backdrop')) return Response.json({ state:{ version:1, notes:[], groups:[], links:[] }, revision:0 })
     if (url.includes('/stories?')) return Response.json({ items: input().stories, nextOffset: null })
     if (url.includes('/sessions?') || url.includes('/stories/shared?')) return Response.json({ items: [], nextOffset: null })
-    if (url.includes('/resources?kind=npc')) return Response.json({ items: [], nextOffset: null })
+    if (url.includes('/resources?limit=50&offset=0')) return Response.json({ items: [
+      { id:'npc-id', chronicleId:'c', kind:'npc', name:'PNJ QA', status:'active', inChronicle:true, summary:'', narratorNotes:null, metadata:{ npcDossier:{ narrative:{ fears:'MIEDO' } } } },
+      { id:'location-id', chronicleId:'c', kind:'location', name:'Lugar QA', status:'active', inChronicle:true, summary:'Lugar', narratorNotes:null, metadata:{ locationDossier:{ publicProfile:{}, narrative:{ trueHistory:'HISTORIA' }, sharedFields:[] } } },
+      { id:'organization-id', chronicleId:'c', kind:'organization', name:'Organización QA', status:'active', inChronicle:true, summary:'Grupo', narratorNotes:null, metadata:{ organizationDossier:{ publicProfile:{}, narrative:{ trueObjective:'OBJETIVO' }, sharedFields:[] } } },
+      { id:'artifact-id', chronicleId:'c', kind:'artifact', name:'Artefacto QA', status:'active', inChronicle:true, summary:'Objeto', narratorNotes:null, metadata:{ artifactDossier:{ publicProfile:{}, narrative:{ trueOrigin:'ORIGEN' }, sharedFields:[] } } },
+      { id:'document-id', chronicleId:'c', kind:'document', name:'Documento QA', status:'active', inChronicle:true, summary:'Texto', narratorNotes:null, metadata:{ documentDossier:{ publicProfile:{}, narrative:{ hiddenMeaning:'SIGNIFICADO' }, sharedFields:[] } } },
+    ], nextOffset: null })
     if (url.endsWith('/notebook/context')) return Response.json(shared().context)
     if (url.endsWith('/space-board')) return Response.json(shared().board)
     if (url.endsWith('/relationships/shared')) return Response.json([])
@@ -154,7 +160,13 @@ test('authorized load queries only the narrator own private map and never other 
     const loaded = await loadNarratorExport({ id: 'c', narratorId: 'n' }, new AbortController().signal)
     assert.equal(loaded.notes.length, 1)
     assert.equal(loaded.notes[0].author.id, 'n')
+    const exported = JSON.parse(buildNarratorJson(loaded))
+    assert.deepEqual(exported.resources.map(resource => resource.id).sort(), ['artifact-id', 'document-id', 'location-id', 'organization-id'])
+    assert.deepEqual(exported.narratorNpcs.map(npc => npc.id), ['npc-id'])
+    for (const id of ['location-id', 'organization-id', 'artifact-id', 'document-id']) assert.equal(exported.resources.find(resource => resource.id === id).inChronicle, true)
     assert.equal(paths.filter(path => path.endsWith('/relationships/me')).length, 1)
+    assert.ok(paths.some(path => path.includes('/resources?limit=50&offset=0')))
+    assert.ok(!paths.some(path => path.includes('/resources?kind=npc')))
     assert.ok(!paths.some(path => path.includes('/relationships/shared/') || path.includes('/private/')))
     assert.match(buildNarratorContext(loaded), /CONTIENE SECRETOS/)
   } finally { globalThis.fetch = original }
