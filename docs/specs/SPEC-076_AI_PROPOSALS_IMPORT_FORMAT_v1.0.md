@@ -2,7 +2,7 @@
 
 ## Alcance
 
-Este documento define **un formato de intercambio, no una función de importación**. BloodKeeper no recibe, valida, previsualiza ni aplica todavía este formato. El narrador continúa trasladando las propuestas manualmente y decide qué pasa a ser canon. No se añaden endpoints, tablas, permisos, credenciales ni llamadas a proveedores de IA.
+Este documento define el formato de intercambio y el alcance acotado del primer importador. La aplicación puede validar, previsualizar y aplicar, con aprobación expresa, tres operaciones: `create_scene`, `link_resources` y `update_story_milestone`. El resto del catálogo se reconoce como no disponible y no se ejecuta. No hay integración directa con proveedores de IA.
 
 La entrada de referencia es la exportación privada `bloodkeeper.ai-narrative-context` 1.0.0 descrita en [BLOODKEEPER_AI_SCHEMA.md](../BLOODKEEPER_AI_SCHEMA.md). Sus identificadores de base de datos son referencias persistentes; `S1`, `GN1-T1` y otras etiquetas Markdown son solo referencias locales y no sirven para resolver entidades.
 
@@ -47,11 +47,11 @@ Ejemplo **ilustrativo, no aceptado por la aplicación actual**:
 }
 ```
 
-Los UUID del ejemplo son ficticios. El texto es una **propuesta**, no un hecho confirmado ni una orden que BloodKeeper deba ejecutar.
+Los UUID del ejemplo son ficticios. El texto es una **propuesta**, no un hecho confirmado ni una orden que BloodKeeper deba ejecutar. El importador admite esta forma de propuesta cuando sus campos cumplen las reglas y la operación está habilitada.
 
 ## Catálogo inicial de operaciones
 
-`create_npc`, `update_npc`, `create_story`, `update_story_milestone`, `create_scene`, `link_resources`, `create_event`, `update_npc_motivation`, `record_consequence`, `resolve_clue` y `update_relationship` son nombres reservados para una futura versión. La existencia de un nombre no implica que la operación vaya a estar disponible en el primer importador. Antes de activar cada una habrá que fijar campos admitidos, permisos, reglas de vinculación, semántica del estado y pruebas de privacidad.
+`create_scene`, `link_resources` y `update_story_milestone` están habilitadas en el primer alcance implementado. `create_npc`, `update_npc`, `create_story`, `create_event`, `update_npc_motivation`, `record_consequence`, `resolve_clue` y `update_relationship` se reconocen en el formato, pero permanecen sin aplicación hasta definir sus campos admitidos, permisos, reglas de vinculación, semántica del estado y pruebas de privacidad.
 
 No se admiten operaciones genéricas de borrado, cambio de propietario, publicación, modificación de permisos, ejecución de migraciones ni sustitución completa de una entidad. Un cambio a un campo compartido requeriría una aprobación explícita que indique su audiencia. Los campos privados se proponen privados por defecto.
 
@@ -75,6 +75,20 @@ Una exportación privada puede contener información secreta. El archivo de prop
 - Los movimientos del mundo propuestos o planificados y las escenas pendientes no se convierten automáticamente en sucesos realizados.
 - `sourceExport.generatedAt` ayuda a advertir obsolescencia, pero la comparación de revisiones/valores actuales es obligatoria para evitar pisar cambios posteriores.
 - El catálogo y los límites deberán versionarse cuando exista un importador real. No se promete compatibilidad de ejecución con este borrador sin una revisión de seguridad y pruebas integradas.
+
+## Alcance implementado del primer importador
+
+La interfaz está disponible únicamente para el narrador desde el Resumen de la crónica. El archivo se lee localmente en el navegador; BloodKeeper no almacena el archivo ni lo envía a un servicio externo. El límite es 1 MiB y 50 propuestas. Cada propuesta comienza sin aprobar. La vista previa muestra el cambio y el motivo proporcionado, tratado siempre como texto no fiable.
+
+| Operación habilitada | Target | Campos admitidos en `changes` | Salvaguardas |
+| --- | --- | --- | --- |
+| `create_scene` | `null` | `sessionId`, `title`, `purpose`, `narrativePhase`, `intensity`, `narrativeContext` | Solo sesión de esta crónica en preparación; título duplicado en la sesión bloquea la propuesta; escena nueva queda pendiente. |
+| `link_resources` | `{ kind: "scene", id }` | `sessionId`, `resourceId`, `resourceKind` | Comprueba sesión y escena; requiere recurso activo vinculado a la crónica y evita vínculo duplicado. El servidor vuelve a validar propietario, pertenencia y estado al guardar. |
+| `update_story_milestone` | `{ kind: "story", id }` | `milestone.key`, `milestone.completed`, `milestone.note` | Exige revisión esperada del hito y comprueba valores esperados opcionales; usa el endpoint existente, que vuelve a validar narrador y revisión. No permite borrar una nota mediante `null`. |
+
+Los campos de escena usan los límites y la lista permitida del endpoint actual. Un recurso o entidad inaccesible se bloquea, no se crea ni se resuelve por nombre automáticamente. No se escribe nada al abrir o validar el archivo; solo las propuestas seleccionadas y aprobadas por el narrador se envían a los endpoints existentes. Si se seleccionan varias y alguna falla, cada resultado se informa por separado; los éxitos anteriores no se revierten automáticamente.
+
+**Pendiente de ampliar:** operaciones para crear/actualizar PNJ e historias, sucesos, consecuencias, pistas, relaciones y otras vinculaciones; auditoría consolidada del lote; mejor detección de duplicados por contenido; y una experiencia de revisión completa para propuestas no soportadas. Los endpoints usados conservan sus propios controles de autorización y revisión, pero esta primera fase no introduce un endpoint de importación ni un registro de auditoría específico del lote.
 
 ## Pruebas exigidas para la futura implementación
 
