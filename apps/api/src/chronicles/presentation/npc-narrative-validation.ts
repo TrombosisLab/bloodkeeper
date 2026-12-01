@@ -17,6 +17,18 @@ export const organizationNarrativeFields = [
   'vulnerabilities', 'nextMoves', 'projectedConsequences',
 ] as const
 
+const npcDossierFields = new Set([
+  'alias', 'clan', 'generation', 'sire', 'sect', 'title', 'territory', 'domain', 'faction',
+  'influence', 'resources', 'traits', 'disciplines', 'disciplineDetails', 'allies', 'rivals',
+  'history', 'attributes', 'skills', 'playerVisible', 'narrative',
+])
+const npcVisibleFields = new Set([
+  'alias', 'clan', 'generation', 'sire', 'sect', 'title', 'territory', 'domain', 'faction',
+  'traits', 'disciplines', 'allies', 'rivals', 'attributes', 'skills',
+])
+const npcAttributes = new Set(['Fuerza', 'Destreza', 'Resistencia', 'Carisma', 'Manipulación', 'Compostura', 'Inteligencia', 'Astucia', 'Resolución'])
+const npcSkills = new Set(['Atletismo', 'Pelea', 'Conducir', 'Armas de fuego', 'Sigilo', 'Supervivencia', 'Trato con animales', 'Etiqueta', 'Interpretación', 'Intimidación', 'Liderazgo', 'Perspicacia', 'Subterfugio', 'Artesanía', 'Investigación', 'Medicina', 'Ocultismo', 'Política', 'Ciencia', 'Tecnología'])
+
 const record = (value: unknown): value is Record<string, unknown> =>
   Boolean(value) && typeof value === 'object' && !Array.isArray(value)
 
@@ -46,6 +58,84 @@ function validateOrganizationDossier(value: unknown): void {
       new Set(sharedFields).size !== sharedFields.length)) {
     throw new BadRequestException({ code: 'INVALID_ORGANIZATION_NARRATIVE_DOSSIER', field: 'sharedFields' })
   }
+}
+
+function validateNpcDossier(value: unknown): void {
+  if (!record(value) || Object.keys(value).some((key) => !npcDossierFields.has(key))) {
+    throw new BadRequestException({ code: 'INVALID_NPC_DOSSIER' })
+  }
+  const dossier = value
+  for (const key of ['alias', 'clan', 'generation', 'sire', 'sect', 'title', 'territory', 'domain', 'faction', 'history'] as const) {
+    const text = dossier[key]
+    if (text !== undefined && text !== null && (typeof text !== 'string' || text.length > 5000)) {
+      throw new BadRequestException({ code: 'INVALID_NPC_DOSSIER', field: key })
+    }
+  }
+  for (const key of ['influence', 'resources'] as const) {
+    const rating = dossier[key]
+    if (rating !== undefined && (!Number.isInteger(rating) || (rating as number) < 0 || (rating as number) > 5)) {
+      throw new BadRequestException({ code: 'INVALID_NPC_DOSSIER', field: key })
+    }
+  }
+  for (const key of ['traits', 'disciplines', 'allies', 'rivals'] as const) {
+    const list = dossier[key]
+    if (list !== undefined && (!Array.isArray(list) || list.length > 100 || list.some((item) => typeof item !== 'string' || item.length > 160))) {
+      throw new BadRequestException({ code: 'INVALID_NPC_DOSSIER', field: key })
+    }
+  }
+  for (const [field, allowed] of [['attributes', npcAttributes], ['skills', npcSkills]] as const) {
+    const scores = dossier[field]
+    if (scores === undefined) continue
+    if (!record(scores) || Object.keys(scores).some((key) => !allowed.has(key)) ||
+        Object.values(scores).some((rating) => !Number.isInteger(rating) || (rating as number) < 0 || (rating as number) > 5)) {
+      throw new BadRequestException({ code: 'INVALID_NPC_DOSSIER', field })
+    }
+  }
+  const details = dossier.disciplineDetails
+  if (details !== undefined && (!Array.isArray(details) || details.length > 30 || details.some((item) => {
+    if (!record(item) || Object.keys(item).some((key) => !['name', 'rating', 'powers'].includes(key))) return true
+    return typeof item.name !== 'string' || item.name.length > 160 || !Number.isInteger(item.rating) ||
+      (item.rating as number) < 1 || (item.rating as number) > 5 || !Array.isArray(item.powers) ||
+      item.powers.length > 20 || item.powers.some((power) => typeof power !== 'string' || power.length > 240)
+  }))) throw new BadRequestException({ code: 'INVALID_NPC_DOSSIER', field: 'disciplineDetails' })
+  const visible = dossier.playerVisible
+  if (visible !== undefined && (!Array.isArray(visible) || visible.length > npcVisibleFields.size ||
+      visible.some((field) => typeof field !== 'string' || !npcVisibleFields.has(field)) || new Set(visible).size !== visible.length)) {
+    throw new BadRequestException({ code: 'INVALID_NPC_DOSSIER', field: 'playerVisible' })
+  }
+  validateNpcNarrativeMetadata({ npcDossier: dossier })
+}
+
+export function validateLibraryResourceMetadata(kind: string, value: unknown): Record<string, unknown> {
+  if (value === undefined || value === null) return {}
+  if (!record(value)) throw new BadRequestException({ code: 'INVALID_LIBRARY_RESOURCE_METADATA' })
+  if (kind === 'npc') {
+    if (Object.keys(value).some((key) => key !== 'npcDossier')) throw new BadRequestException({ code: 'INVALID_NPC_DOSSIER' })
+    if (value.npcDossier !== undefined) validateNpcDossier(value.npcDossier)
+    return { ...value, ...(value.npcDossier ? { npcDossier: { ...(value.npcDossier as Record<string, unknown>), playerVisible: Array.isArray((value.npcDossier as Record<string, unknown>).playerVisible) ? (value.npcDossier as Record<string, unknown>).playerVisible : [] } } : {}) }
+  }
+  if (kind === 'organization') {
+    if (Object.keys(value).some((key) => key !== 'organizationDossier')) throw new BadRequestException({ code: 'INVALID_ORGANIZATION_NARRATIVE_DOSSIER' })
+    if (value.organizationDossier !== undefined) validateOrganizationDossier(value.organizationDossier)
+    if (value.organizationDossier && record(value.organizationDossier)) {
+      const dossier = value.organizationDossier
+      return { ...value, organizationDossier: { ...dossier, sharedFields: Array.isArray(dossier.sharedFields) ? dossier.sharedFields : [] } }
+    }
+    return { ...value }
+  }
+  if (kind === 'location') {
+    if (Object.keys(value).some((key) => key !== 'parentLocationId')) throw new BadRequestException({ code: 'INVALID_LOCATION_METADATA' })
+    const parentId = value.parentLocationId
+    if (parentId !== undefined && parentId !== null && (typeof parentId !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(parentId))) {
+      throw new BadRequestException({ code: 'INVALID_LOCATION_METADATA', field: 'parentLocationId' })
+    }
+    return { ...value }
+  }
+  if (kind === 'artifact' || kind === 'document') {
+    if (Object.keys(value).length > 0) throw new BadRequestException({ code: 'INVALID_LIBRARY_RESOURCE_METADATA', kind })
+    return {}
+  }
+  throw new BadRequestException({ code: 'INVALID_LIBRARY_RESOURCE_KIND' })
 }
 
 export function validateNpcNarrativeMetadata(value: unknown): unknown {

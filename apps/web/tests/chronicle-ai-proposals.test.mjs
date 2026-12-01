@@ -58,6 +58,45 @@ test('validates canonical NPC create/update proposals and keeps motivations priv
   assert.equal(parse([update]).proposals[0].supported, true)
   assert.throws(() => parse([{ ...create, changes: [...create.changes, { field: 'legacyNpc.attributes', value: {} }] }]), /no permitidos/)
   assert.throws(() => parse([{ ...update, expected: null }]), /valores actuales esperados/)
+  assert.throws(() => parse([{ ...update, changes: [{ field: 'npcDossier', value: { alias: 'No' } }] }]), /solo se admite al crear/)
+})
+
+test('accepts complete narrator-only dossiers when creating every canonical resource kind', () => {
+  const npc = { clientId: 'npc-full', operation: 'create_npc', target: null, expected: null, changes: [
+    { field: 'name', value: 'Alba Varela' },
+    { field: 'npcDossier', value: {
+      alias: 'La Vigía', clan: 'Toreador', generation: '8.ª', influence: 3, resources: 2,
+      traits: ['Observadora'], disciplines: ['Auspex'],
+      disciplineDetails: [{ name: 'Auspex', rating: 2, powers: ['Sentir lo invisible'] }],
+      attributes: { Fuerza: 2, Inteligencia: 4 }, skills: { Investigación: 3 },
+      allies: ['Lorna'], rivals: ['Elías'], history: 'Llegó a la ciudad hace años.',
+      narrative: { currentPlan: 'Vigilar el puerto' }, playerVisible: [],
+    } },
+  ] }
+  const resources = [
+    { kind: 'location', name: 'Almacén 37', summary: 'Un almacén portuario.', metadata: { parentLocationId: resourceId } },
+    { kind: 'organization', name: 'Círculo de Sal', metadata: { organizationDossier: {
+      publicProfile: { publicObjective: 'Proteger el barrio' },
+      narrative: { trueObjective: 'Ocultar el cáliz', vulnerabilities: 'Desconfianza interna' },
+      sharedFields: [],
+    } } },
+    { kind: 'artifact', name: 'Cáliz de plata', summary: 'Grabados en el borde.' },
+    { kind: 'document', name: 'Expediente 37', narratorNotes: 'No mostrar a jugadores.' },
+  ].map((resource, index) => ({ clientId: `resource-${index}`, operation: 'create_resource', target: null, expected: null,
+    changes: Object.entries(resource).map(([field, value]) => ({ field, value })) }))
+
+  const result = parse([npc, ...resources])
+  assert.equal(result.proposals.length, 5)
+  assert.equal(result.proposals.every(item => item.supported), true)
+})
+
+test('rejects unknown structured fields and keeps organization sharing explicitly allowlisted', () => {
+  const proposal = (kind, metadata) => ({ clientId: `${kind}-test`, operation: 'create_resource', target: null, expected: null,
+    changes: [{ field: 'kind', value: kind }, { field: 'name', value: 'Recurso' }, { field: 'metadata', value: metadata }] })
+  assert.throws(() => parse([proposal('organization', { organizationDossier: { narrative: { secret: 'x' } } })]), /campos no permitidos/)
+  assert.throws(() => parse([proposal('organization', { organizationDossier: { sharedFields: ['trueObjective'] } })]), /sharedFields no es válido/)
+  assert.throws(() => parse([proposal('artifact', { hiddenField: 'x' })]), /campos no permitidos/)
+  assert.throws(() => parse([proposal('location', { parentLocationId: 'not-an-id' })]), /UUID válido/)
 })
 
 test('requires a revision and prior value before recording confirmed consequences', () => {
@@ -108,6 +147,9 @@ test('the narrator UI requires explicit selection and delegates writes to existi
   assert.match(component, /storyGateway\.milestone/)
   assert.match(component, /workspace\/scenes\/\$\{proposal\.target\.id\}\/resources/)
   assert.match(component, /library\/resources\/for-chronicle\/\$\{chronicle\.id\}/)
+  assert.match(component, /proposal\.operation === 'create_resource'/)
+  assert.match(component, /kind, name: String\(fields\.name\).*metadata/)
+  assert.match(component, /metadata\.organizationDossier = \{ \.\.\.dossier, sharedFields: Array\.isArray\(dossier\.sharedFields\) \? dossier\.sharedFields : \[\] \}/)
   assert.match(component, /visibility: 'narrator_only'/)
   assert.match(component, /storyGateway\.create/)
   assert.match(component, /chronicleGateway\.createEvent/)

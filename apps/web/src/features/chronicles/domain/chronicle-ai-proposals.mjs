@@ -6,7 +6,7 @@ export const MAX_PROPOSAL_BYTES = 1_048_576
 export const MAX_PROPOSALS = 50
 
 const OPERATIONS = new Set([
-  'create_npc', 'update_npc', 'create_story', 'update_story_milestone', 'create_scene',
+  'create_npc', 'create_resource', 'update_npc', 'create_story', 'update_story_milestone', 'create_scene',
   'link_resources', 'create_event', 'update_npc_motivation', 'record_consequence',
   'resolve_clue', 'update_relationship',
 ])
@@ -18,6 +18,17 @@ const NPC_NARRATIVE_FIELDS = new Set([
   'fears', 'loyalties', 'personalLimits', 'vulnerabilities', 'currentPlan', 'nextMove', 'actionConditions',
   'threatResponse', 'speakingStyle', 'mannerisms', 'attitudeToPlayers', 'canOffer', 'asksInReturn',
 ])
+const RESOURCE_KINDS = new Set(['location', 'organization', 'artifact', 'document'])
+const NPC_DOSSIER_FIELDS = new Set([
+  'alias', 'clan', 'generation', 'sire', 'sect', 'title', 'territory', 'domain', 'faction',
+  'influence', 'resources', 'traits', 'disciplines', 'disciplineDetails', 'allies', 'rivals',
+  'history', 'attributes', 'skills', 'playerVisible', 'narrative',
+])
+const NPC_PUBLIC_FIELDS = new Set(['alias', 'clan', 'generation', 'sire', 'sect', 'title', 'territory', 'domain', 'faction', 'traits', 'disciplines', 'allies', 'rivals', 'attributes', 'skills'])
+const NPC_ATTRIBUTES = new Set(['Fuerza', 'Destreza', 'Resistencia', 'Carisma', 'Manipulación', 'Compostura', 'Inteligencia', 'Astucia', 'Resolución'])
+const NPC_SKILLS = new Set(['Atletismo', 'Pelea', 'Conducir', 'Armas de fuego', 'Sigilo', 'Supervivencia', 'Trato con animales', 'Etiqueta', 'Interpretación', 'Intimidación', 'Liderazgo', 'Perspicacia', 'Subterfugio', 'Artesanía', 'Investigación', 'Medicina', 'Ocultismo', 'Política', 'Ciencia', 'Tecnología'])
+const ORG_PUBLIC_FIELDS = new Set(['publicObjective', 'ideologyPrinciples', 'publicLeadership', 'areasOfInfluence'])
+const ORG_NARRATIVE_FIELDS = new Set(['trueObjective', 'motivations', 'hiddenInterests', 'longTermAmbitions', 'currentPriorities', 'internalConflicts', 'resourcesAndCapabilities', 'operationsInProgress', 'perceivedThreats', 'vulnerabilities', 'nextMoves', 'projectedConsequences'])
 const STORY_CONTEXT_FIELDS = new Set([
   'apparentObjective', 'hiddenTruth', 'conflictOrigin', 'conflictMotivation', 'opposingInterests',
   'hiddenIntentions', 'beneficiaries', 'atRisk', 'inactionConsequences', 'pendingRevelations',
@@ -87,20 +98,96 @@ function validateResourceLink(proposal) {
   if (!['npc', 'location', 'organization', 'artifact', 'document'].includes(fields.get('resourceKind'))) throw new Error('El tipo del recurso no está permitido.')
 }
 
+function validateNpcDossier(value) {
+  const dossier = record(value, 'El dossier del PNJ')
+  onlyKeys(dossier, NPC_DOSSIER_FIELDS, 'El dossier del PNJ')
+  for (const field of ['alias', 'clan', 'generation', 'sire', 'sect', 'title', 'territory', 'domain', 'faction', 'history']) {
+    if (dossier[field] !== undefined && dossier[field] !== null) text(dossier[field], `npcDossier.${field}`, 5000, true)
+  }
+  for (const field of ['influence', 'resources']) if (dossier[field] !== undefined && (!Number.isInteger(dossier[field]) || dossier[field] < 0 || dossier[field] > 5)) throw new Error(`npcDossier.${field} debe estar entre 0 y 5.`)
+  for (const field of ['traits', 'disciplines', 'allies', 'rivals']) {
+    const list = dossier[field]
+    if (list !== undefined && (!Array.isArray(list) || list.length > 100 || list.some(item => typeof item !== 'string' || item.length > 160))) throw new Error(`npcDossier.${field} no es válido.`)
+  }
+  for (const [field, allowed] of [['attributes', NPC_ATTRIBUTES], ['skills', NPC_SKILLS]]) {
+    const scores = dossier[field]
+    if (scores === undefined) continue
+    record(scores, `npcDossier.${field}`)
+    onlyKeys(scores, allowed, `npcDossier.${field}`)
+    if (Object.values(scores).some(value => !Number.isInteger(value) || value < 0 || value > 5)) throw new Error(`npcDossier.${field} debe contener puntuaciones de 0 a 5.`)
+  }
+  if (dossier.disciplineDetails !== undefined && (!Array.isArray(dossier.disciplineDetails) || dossier.disciplineDetails.length > 30 || dossier.disciplineDetails.some(item => {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) return true
+    onlyKeys(item, new Set(['name', 'rating', 'powers']), 'npcDossier.disciplineDetails')
+    return typeof item.name !== 'string' || item.name.length > 160 || !Number.isInteger(item.rating) || item.rating < 1 || item.rating > 5 || !Array.isArray(item.powers) || item.powers.length > 20 || item.powers.some(power => typeof power !== 'string' || power.length > 240)
+  }))) throw new Error('npcDossier.disciplineDetails no es válido.')
+  if (dossier.playerVisible !== undefined && (!Array.isArray(dossier.playerVisible) || dossier.playerVisible.length > NPC_PUBLIC_FIELDS.size || dossier.playerVisible.some(field => typeof field !== 'string' || !NPC_PUBLIC_FIELDS.has(field)) || new Set(dossier.playerVisible).size !== dossier.playerVisible.length)) throw new Error('npcDossier.playerVisible contiene campos públicos no permitidos.')
+  if (dossier.narrative !== undefined) {
+    const narrative = record(dossier.narrative, 'npcDossier.narrative')
+    onlyKeys(narrative, NPC_NARRATIVE_FIELDS, 'npcDossier.narrative')
+    for (const [field, value] of Object.entries(narrative)) text(value, `npcDossier.narrative.${field}`, 5000, true)
+  }
+}
+
+function validateResourceMetadata(kind, raw) {
+  if (raw === undefined || raw === null) return
+  const metadata = record(raw, 'metadata')
+  if (kind === 'location') {
+    onlyKeys(metadata, new Set(['parentLocationId']), 'metadata de localización')
+    if (metadata.parentLocationId !== undefined && metadata.parentLocationId !== null && (typeof metadata.parentLocationId !== 'string' || !UUID.test(metadata.parentLocationId))) throw new Error('metadata.parentLocationId no es un UUID válido.')
+    return
+  }
+  if (kind === 'organization') {
+    onlyKeys(metadata, new Set(['organizationDossier']), 'metadata de organización')
+    if (metadata.organizationDossier === undefined) return
+    const dossier = record(metadata.organizationDossier, 'organizationDossier')
+    onlyKeys(dossier, new Set(['publicProfile', 'narrative', 'sharedFields']), 'organizationDossier')
+    for (const [section, allowed] of [['publicProfile', ORG_PUBLIC_FIELDS], ['narrative', ORG_NARRATIVE_FIELDS]]) {
+      if (dossier[section] === undefined) continue
+      const entries = record(dossier[section], `organizationDossier.${section}`)
+      onlyKeys(entries, allowed, `organizationDossier.${section}`)
+      for (const [field, value] of Object.entries(entries)) text(value, `organizationDossier.${section}.${field}`, 5000, true)
+    }
+    if (dossier.sharedFields !== undefined && (!Array.isArray(dossier.sharedFields) || dossier.sharedFields.length > ORG_PUBLIC_FIELDS.size || dossier.sharedFields.some(field => typeof field !== 'string' || !ORG_PUBLIC_FIELDS.has(field)) || new Set(dossier.sharedFields).size !== dossier.sharedFields.length)) throw new Error('organizationDossier.sharedFields no es válido.')
+    return
+  }
+  if (kind === 'artifact' || kind === 'document') {
+    onlyKeys(metadata, new Set(), `metadata de ${kind}`)
+    return
+  }
+  throw new Error('El tipo de recurso no está permitido.')
+}
+
+function validateCreateResource(proposal) {
+  if (proposal.target !== null || proposal.expected !== null) throw new Error('Crear recurso no admite target ni expected.')
+  const fields = changeMap(proposal)
+  const allowed = new Set(['kind', 'name', 'summary', 'narratorNotes', 'metadata'])
+  if ([...fields.keys()].some(field => !allowed.has(field))) throw new Error('El recurso contiene campos no permitidos.')
+  const kind = fields.get('kind')
+  if (!RESOURCE_KINDS.has(kind)) throw new Error('create_resource admite localización, organización, artefacto o documento; usa create_npc para PNJ.')
+  text(fields.get('name'), 'name', 160)
+  if (fields.has('summary')) text(fields.get('summary'), 'summary', 5000, true)
+  if (fields.has('narratorNotes')) text(fields.get('narratorNotes'), 'narratorNotes', 12000, true)
+  if (fields.has('metadata')) validateResourceMetadata(kind, fields.get('metadata'))
+}
+
 function changeMap(proposal) { return new Map(proposal.changes.map(change => [change.field, change.value])) }
 function validateNpcFields(fields, { creation = false, motivationOnly = false } = {}) {
   const allowedBase = new Set(['name', 'summary', 'narratorNotes'])
   const narrative = [...fields.keys()].filter(field => field.startsWith('narrative.'))
   if (narrative.some(field => !NPC_NARRATIVE_FIELDS.has(field.slice('narrative.'.length)))) throw new Error('La propuesta contiene un campo narrativo de PNJ no permitido.')
-  if ([...fields.keys()].some(field => !allowedBase.has(field) && !field.startsWith('narrative.'))) throw new Error('La propuesta de PNJ contiene cambios no permitidos.')
+  if (fields.has('npcDossier') && !creation) throw new Error('npcDossier completo solo se admite al crear un PNJ.')
+  if ([...fields.keys()].some(field => !allowedBase.has(field) && field !== 'npcDossier' && !field.startsWith('narrative.'))) throw new Error('La propuesta de PNJ contiene cambios no permitidos.')
   if (motivationOnly && [...fields.keys()].some(field => !field.startsWith('narrative.'))) throw new Error('La motivación solo puede cambiar campos narrativos privados del PNJ.')
   if (creation && (!fields.has('name') || typeof fields.get('name') !== 'string' || !fields.get('name').trim())) throw new Error('Crear PNJ requiere un nombre.')
+  if (fields.has('npcDossier')) validateNpcDossier(fields.get('npcDossier'))
   for (const [field, value] of fields) {
     if (field === 'name') text(value, field, 160)
     else if (field === 'summary') text(value, field, 5000, true)
     else if (field === 'narratorNotes') text(value, field, 12000, true)
-    else text(value, field, 5000, true)
+    else if (field.startsWith('narrative.')) text(value, field, 5000, true)
   }
+  if (fields.has('npcDossier') && [...fields.keys()].some(field => field.startsWith('narrative.') && Object.hasOwn(fields.get('npcDossier')?.narrative ?? {}, field.slice('narrative.'.length)))) throw new Error('No repitas un campo narrativo dentro y fuera de npcDossier.')
 }
 function validateExpectedFields(proposal) {
   if (!proposal.expected || !Array.isArray(proposal.expected.fields)) throw new Error('La actualización necesita los valores actuales esperados para detectar conflictos.')
@@ -238,6 +325,7 @@ export function parseProposalDocument(source, chronicleId) {
     if (item.operation === 'update_story_milestone') validateMilestone(item)
     if (item.operation === 'link_resources') validateResourceLink(item)
     if (item.operation === 'create_npc') validateCreateNpc(item)
+    if (item.operation === 'create_resource') validateCreateResource(item)
     if (item.operation === 'update_npc') validateNpcWrite(item)
     if (item.operation === 'update_npc_motivation') validateNpcWrite(item, true)
     if (item.operation === 'create_story') validateCreateStory(item)
@@ -245,7 +333,7 @@ export function parseProposalDocument(source, chronicleId) {
     if (item.operation === 'record_consequence') validateRecordConsequence(item)
     if (item.operation === 'resolve_clue') validateResolveClue(item)
     if (item.operation === 'update_relationship') validateUpdateRelationship(item)
-    return { ...item, supported: ['create_scene', 'update_story_milestone', 'link_resources', 'create_npc', 'update_npc', 'update_npc_motivation', 'create_story', 'create_event', 'record_consequence', 'resolve_clue', 'update_relationship'].includes(item.operation) }
+    return { ...item, supported: ['create_scene', 'update_story_milestone', 'link_resources', 'create_npc', 'create_resource', 'update_npc', 'update_npc_motivation', 'create_story', 'create_event', 'record_consequence', 'resolve_clue', 'update_relationship'].includes(item.operation) }
   })
   return { schema: root.schema, schemaVersion: root.schemaVersion, chronicleId: root.chronicleId, sourceExport, proposals }
 }

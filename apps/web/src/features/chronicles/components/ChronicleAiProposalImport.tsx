@@ -14,7 +14,7 @@ import './chronicle-ai-proposal-import.css'
 const chronicleGateway = createChronicleGateway()
 const storyGateway = createChronicleStoryGateway()
 const operationLabels: Record<string, string> = {
-  create_npc: 'Crear PNJ', update_npc: 'Actualizar PNJ', create_story: 'Crear historia',
+  create_npc: 'Crear PNJ', create_resource: 'Crear recurso', update_npc: 'Actualizar PNJ', create_story: 'Crear historia',
   update_story_milestone: 'Actualizar hito de historia', create_scene: 'Crear escena',
   link_resources: 'Vincular recursos', create_event: 'Crear suceso',
   update_npc_motivation: 'Actualizar motivación de PNJ', record_consequence: 'Registrar consecuencia',
@@ -27,7 +27,8 @@ const fieldLabels: Record<string, string> = {
   sessionId: 'Sesión', title: 'Título', purpose: 'Objetivo narrativo', narrativePhase: 'Fase narrativa',
   intensity: 'Intensidad', narrativeContext: 'Detalles de escena', 'milestone.key': 'Hito',
   'milestone.completed': 'Alcanzado', 'milestone.note': 'Descripción del hito',
-  name: 'Nombre', summary: 'Resumen', narratorNotes: 'Notas privadas del narrador', type: 'Tipo',
+  name: 'Nombre', summary: 'Resumen', narratorNotes: 'Notas privadas del narrador', type: 'Tipo', kind: 'Tipo de recurso',
+  metadata: 'Ficha estructurada', npcDossier: 'Dossier completo del PNJ',
   premise: 'Premisa', stakes: 'Lo que está en juego', description: 'Descripción confirmada',
   narrativeTimeLabel: 'Fecha narrativa', realDate: 'Fecha real', confirmed: 'Suceso confirmado',
   consequence: 'Consecuencia confirmada', state: 'Estado', 'card.id': 'Tarjeta', label: 'Etiqueta',
@@ -36,6 +37,7 @@ const fieldLabels: Record<string, string> = {
 type WorkspaceBySession = Record<string, Awaited<ReturnType<typeof sessionWorkspaceApi.load>>>
 type LinkedResourcesByScene = Record<string, readonly { readonly id: string; readonly name: string }[] | null>
 type NpcResource = { readonly id: string; readonly name: string; readonly summary: string | null; readonly narratorNotes: string | null; readonly metadata: Record<string, unknown>; readonly status: string }
+type ResourceReference = { readonly name: string; readonly kind: string }
 type ReviewResult = { readonly level: 'ready' | 'blocked' | 'unsupported'; readonly message: string; readonly before?: string; readonly after?: string }
 type AppliedState = Record<string, 'done' | 'failed'>
 
@@ -54,7 +56,7 @@ function inspectProposal(
   stories: readonly ChronicleStoryApiSnapshot[],
   workspaces: WorkspaceBySession,
   linkedResources: LinkedResourcesByScene,
-  resources: ReadonlyMap<string, string>,
+  resources: ReadonlyMap<string, ResourceReference>,
   npcResources: ReadonlyMap<string, NpcResource>,
   events: Awaited<ReturnType<typeof chronicleGateway.events>>,
   relationSnapshot: RelationSnapshot | null,
@@ -99,16 +101,28 @@ function inspectProposal(
     if (!scene) return { level: 'blocked', message: 'La escena no existe en la preparación actual de esta sesión.' }
     if (linkedResources[scene.id] === null || linkedResources[scene.id] === undefined) return { level: 'blocked', message: 'No se pudo consultar si el recurso ya está vinculado.' }
     const resourceId = String(changes.resourceId)
-    const resourceName = resources.get(resourceId)
-    if (!resourceName) return { level: 'blocked', message: 'No se pudo confirmar que el recurso esté activo y vinculado a esta crónica.' }
+    const resource = resources.get(resourceId)
+    if (!resource) return { level: 'blocked', message: 'No se pudo confirmar que el recurso esté activo y vinculado a esta crónica.' }
     if ((linkedResources[scene.id] ?? []).some(item => item.id === resourceId)) return { level: 'blocked', message: 'Ese recurso ya está vinculado a la escena.' }
-    return { level: 'ready', message: `Se vinculará «${resourceName}» con la escena «${scene.title}».`, before: 'Sin vínculo en esta escena', after: resourceName }
+    if (resource.kind !== changes.resourceKind) return { level: 'blocked', message: 'El tipo del recurso no coincide con la propuesta.' }
+    return { level: 'ready', message: `Se vinculará «${resource.name}» con la escena «${scene.title}».`, before: 'Sin vínculo en esta escena', after: resource.name }
   }
   if (proposal.operation === 'create_npc') {
     const name = String(changes.name).trim()
     if (npcResources.size >= 100) return { level: 'blocked', message: 'El catálogo de PNJ alcanza el límite consultable; no se puede descartar un duplicado con seguridad.' }
     if ([...npcResources.values()].some(item => item.name.trim().toLocaleLowerCase() === name.toLocaleLowerCase())) return { level: 'blocked', message: 'Ya existe un PNJ con ese nombre en esta crónica. Vincula el recurso existente en lugar de duplicarlo.' }
     return { level: 'ready', message: 'Se creará un PNJ en la biblioteca canónica y se vinculará a esta crónica como privado del narrador.', before: 'No existe', after: name }
+  }
+  if (proposal.operation === 'create_resource') {
+    const kind = String(changes.kind)
+    const name = String(changes.name).trim()
+    const candidates = [...resources.values()].filter(item => item.kind === kind)
+    if (candidates.length >= 100) return { level: 'blocked', message: 'El catálogo de este tipo alcanza el límite consultable; no se puede descartar un duplicado con seguridad.' }
+    if (candidates.some(item => item.name.trim().toLocaleLowerCase() === name.toLocaleLowerCase())) return { level: 'blocked', message: `Ya existe un recurso ${kind} con ese nombre en esta crónica.` }
+    const metadata = changes.metadata && typeof changes.metadata === 'object' ? changes.metadata as Record<string, unknown> : {}
+    const parentId = kind === 'location' && typeof metadata.parentLocationId === 'string' ? metadata.parentLocationId : null
+    if (parentId && resources.get(parentId)?.kind !== 'location') return { level: 'blocked', message: 'La localización superior no está activa y vinculada a esta crónica.' }
+    return { level: 'ready', message: `Se creará «${name}» en la biblioteca y se vinculará a esta crónica como Solo Narrador.`, before: 'No existe', after: name }
   }
   if ((proposal.operation === 'update_npc' || proposal.operation === 'update_npc_motivation') && proposal.target) {
     const npc = npcResources.get(proposal.target.id)
@@ -170,7 +184,7 @@ function inspectProposal(
 function reviewProposals(
   proposals: readonly ChronicleAiProposal[], sessions: readonly ChronicleSessionApiSnapshot[],
   stories: readonly ChronicleStoryApiSnapshot[], workspaces: WorkspaceBySession,
-  linkedResources: LinkedResourcesByScene, resources: ReadonlyMap<string, string>,
+  linkedResources: LinkedResourcesByScene, resources: ReadonlyMap<string, ResourceReference>,
   npcResources: ReadonlyMap<string, NpcResource>, events: Awaited<ReturnType<typeof chronicleGateway.events>>,
   relationSnapshot: RelationSnapshot | null,
 ): Map<string, ReviewResult> {
@@ -187,7 +201,8 @@ function reviewProposals(
           ? `milestone:${proposal.target?.id}:${String(fields['milestone.key'])}`
           : proposal.operation === 'create_story' ? `story:${String(fields.title).trim().toLocaleLowerCase()}`
             : proposal.operation === 'create_event' ? `event:${String(fields.title).trim().toLocaleLowerCase()}`
-              : proposal.operation === 'create_npc' ? `npc:${String(fields.name).trim().toLocaleLowerCase()}`
+        : proposal.operation === 'create_npc' ? `npc:${String(fields.name).trim().toLocaleLowerCase()}`
+          : proposal.operation === 'create_resource' ? `resource:${String(fields.kind)}:${String(fields.name).trim().toLocaleLowerCase()}`
                 : proposal.operation === 'update_npc' || proposal.operation === 'update_npc_motivation' ? `npc:${proposal.target?.id}`
                   : proposal.operation === 'record_consequence' ? `consequence:${proposal.target?.id}`
                     : proposal.operation === 'resolve_clue' ? `clue:${proposal.target?.id}:${String(proposal.expected?.fields?.find(item => item.field === 'card.id')?.value)}`
@@ -209,7 +224,7 @@ export function ChronicleAiProposalImport({ chronicle }: { readonly chronicle: C
   const [events, setEvents] = useState<Awaited<ReturnType<typeof chronicleGateway.events>>>([])
   const [workspaces, setWorkspaces] = useState<WorkspaceBySession>({})
   const [linkedResources, setLinkedResources] = useState<LinkedResourcesByScene>({})
-  const [resources, setResources] = useState<ReadonlyMap<string, string>>(new Map())
+  const [resources, setResources] = useState<ReadonlyMap<string, ResourceReference>>(new Map())
   const [npcResources, setNpcResources] = useState<ReadonlyMap<string, NpcResource>>(new Map())
   const [relationSnapshot, setRelationSnapshot] = useState<RelationSnapshot | null>(null)
   const [selected, setSelected] = useState<ReadonlySet<string>>(() => new Set())
@@ -272,14 +287,14 @@ export function ChronicleAiProposalImport({ chronicle }: { readonly chronicle: C
         return [sceneId, value.filter(item => item && typeof item.id === 'string' && typeof item.name === 'string').map(item => ({ id: item.id as string, name: item.name as string }))] as const
       }))
       const linkedByScene = Object.fromEntries(linkedEntries)
-      const resourceKinds = [...new Set([...linkItems.map(item => String(changesOf(item).resourceKind)), ...(needsNpcs ? ['npc'] : [])])]
+      const resourceKinds = [...new Set([...linkItems.map(item => String(changesOf(item).resourceKind)), ...parsed.proposals.filter(item => item.operation === 'create_resource').map(item => String(changesOf(item).kind)), ...(needsNpcs ? ['npc'] : [])])]
       const resourcePages = await Promise.all(resourceKinds.map(async kind => {
         const response = await fetch(`/api/library/resources/for-chronicle/${chronicle.id}?kind=${encodeURIComponent(kind)}`, { credentials: 'include', headers: { Accept: 'application/json' } })
         if (!response.ok) return []
         const value = await response.json().catch(() => null)
-        return Array.isArray(value?.items) ? value.items.filter((item: unknown) => item && typeof item === 'object' && typeof (item as { id?: unknown }).id === 'string' && typeof (item as { name?: unknown }).name === 'string') as { id: string; name: string }[] : []
+        return Array.isArray(value?.items) ? value.items.filter((item: unknown): item is { id: string; name: string } => Boolean(item) && typeof item === 'object' && typeof (item as { id?: unknown }).id === 'string' && typeof (item as { name?: unknown }).name === 'string').map((item: { id: string; name: string }) => ({ ...item, kind })) : []
       }))
-      setDocument(parsed); setSessions(sessionItems); setStories(storyPage.items); setEvents(eventItems); setWorkspaces(loadedWorkspaces); setLinkedResources(linkedByScene); setResources(new Map<string, string>(resourcePages.flat().map(item => [item.id, item.name] as const))); setNpcResources(new Map<string, NpcResource>(npcItems.map(item => [item.id, item] as const))); setRelationSnapshot(relationData)
+      setDocument(parsed); setSessions(sessionItems); setStories(storyPage.items); setEvents(eventItems); setWorkspaces(loadedWorkspaces); setLinkedResources(linkedByScene); setResources(new Map<string, ResourceReference>(resourcePages.flat().map(item => [item.id, { name: item.name, kind: item.kind }] as const))); setNpcResources(new Map<string, NpcResource>(npcItems.map(item => [item.id, item] as const))); setRelationSnapshot(relationData)
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'No se pudo leer el archivo de propuestas.')
     } finally { setBusy(false); if (input.current) input.current.value = '' }
@@ -309,9 +324,24 @@ export function ChronicleAiProposalImport({ chronicle }: { readonly chronicle: C
           const currentPayload = await currentResponse.json()
           if (!Array.isArray(currentPayload?.items) || currentPayload.items.length >= 100) throw new Error('El catálogo de PNJ alcanzó el límite consultable; no se creó nada.')
           if (currentPayload.items.some((item: NpcResource) => item.name.trim().toLocaleLowerCase() === String(fields.name).trim().toLocaleLowerCase())) throw new Error('Ya existe un PNJ con ese nombre; no se creó un duplicado.')
-          const narrative = Object.fromEntries(proposal.changes.filter(change => change.field.startsWith('narrative.')).map(change => [change.field.slice('narrative.'.length), change.value]))
-          const createdResponse = await fetch(`/api/library/resources/for-chronicle/${chronicle.id}`, { method: 'POST', credentials: 'include', headers: { Accept: 'application/json', 'Content-Type': 'application/json' }, body: JSON.stringify({ kind: 'npc', name: String(fields.name), summary: typeof fields.summary === 'string' ? fields.summary : null, narratorNotes: typeof fields.narratorNotes === 'string' ? fields.narratorNotes : null, metadata: { npcDossier: { narrative } } }) })
+          const dossier = fields.npcDossier && typeof fields.npcDossier === 'object' ? fields.npcDossier as Record<string, unknown> : {}
+          const narrative = { ...(dossier.narrative && typeof dossier.narrative === 'object' ? dossier.narrative as Record<string, unknown> : {}), ...Object.fromEntries(proposal.changes.filter(change => change.field.startsWith('narrative.')).map(change => [change.field.slice('narrative.'.length), change.value])) }
+          const createdResponse = await fetch(`/api/library/resources/for-chronicle/${chronicle.id}`, { method: 'POST', credentials: 'include', headers: { Accept: 'application/json', 'Content-Type': 'application/json' }, body: JSON.stringify({ kind: 'npc', name: String(fields.name), summary: typeof fields.summary === 'string' ? fields.summary : null, narratorNotes: typeof fields.narratorNotes === 'string' ? fields.narratorNotes : null, metadata: { npcDossier: { ...dossier, narrative, playerVisible: Array.isArray(dossier.playerVisible) ? dossier.playerVisible : [] } } }) })
           if (!createdResponse.ok) throw new Error(`No se pudo crear y vincular el PNJ de forma segura (HTTP ${createdResponse.status}).`)
+        } else if (proposal.operation === 'create_resource') {
+          const kind = String(fields.kind)
+          const currentResponse = await fetch(`/api/library/resources/for-chronicle/${chronicle.id}?kind=${encodeURIComponent(kind)}`, { credentials: 'include', headers: { Accept: 'application/json' } })
+          if (!currentResponse.ok) throw new Error(`No se pudo volver a validar el catálogo de ${kind}.`)
+          const currentPayload = await currentResponse.json()
+          if (!Array.isArray(currentPayload?.items) || currentPayload.items.length >= 100) throw new Error(`El catálogo de ${kind} alcanzó el límite consultable; no se creó nada.`)
+          if (currentPayload.items.some((item: { name?: unknown }) => typeof item.name === 'string' && item.name.trim().toLocaleLowerCase() === String(fields.name).trim().toLocaleLowerCase())) throw new Error(`Ya existe un recurso ${kind} con ese nombre; no se creó un duplicado.`)
+          const metadata = fields.metadata && typeof fields.metadata === 'object' ? { ...(fields.metadata as Record<string, unknown>) } : {}
+          if (kind === 'organization' && metadata.organizationDossier && typeof metadata.organizationDossier === 'object') {
+            const dossier = metadata.organizationDossier as Record<string, unknown>
+            metadata.organizationDossier = { ...dossier, sharedFields: Array.isArray(dossier.sharedFields) ? dossier.sharedFields : [] }
+          }
+          const createdResponse = await fetch(`/api/library/resources/for-chronicle/${chronicle.id}`, { method: 'POST', credentials: 'include', headers: { Accept: 'application/json', 'Content-Type': 'application/json' }, body: JSON.stringify({ kind, name: String(fields.name), summary: typeof fields.summary === 'string' ? fields.summary : null, narratorNotes: typeof fields.narratorNotes === 'string' ? fields.narratorNotes : null, metadata }) })
+          if (!createdResponse.ok) throw new Error(`No se pudo crear y vincular el recurso de forma segura (HTTP ${createdResponse.status}).`)
         } else if ((proposal.operation === 'update_npc' || proposal.operation === 'update_npc_motivation') && proposal.target) {
           const npc = npcResources.get(proposal.target.id)
           if (!npc) throw new Error('El PNJ dejó de estar disponible en la crónica.')
@@ -423,7 +453,7 @@ export function ChronicleAiProposalImport({ chronicle }: { readonly chronicle: C
                 <p>{review.message}</p>
                 {proposal.reason ? <details><summary>Motivo indicado por la IA</summary><p>{proposal.reason}</p></details> : null}
                 {proposal.sourceRefs?.length ? <small>Referencias de origen: {proposal.sourceRefs.map(item => `${item.kind} · ${item.id}`).join(' / ')}</small> : null}
-                {review.level === 'ready' && ['create_scene', 'create_npc', 'update_npc', 'update_npc_motivation', 'create_story', 'create_event'].includes(proposal.operation) ? <details><summary>Campos propuestos</summary><dl>{proposal.changes.filter(change => change.field !== 'sessionId').map(change => <div key={change.field}><dt>{fieldLabels[change.field] ?? change.field}</dt><dd><pre>{valueLabel(change.value)}</pre></dd></div>)}</dl></details> : null}
+                {review.level === 'ready' && ['create_scene', 'create_npc', 'create_resource', 'update_npc', 'update_npc_motivation', 'create_story', 'create_event'].includes(proposal.operation) ? <details><summary>Campos propuestos</summary><dl>{proposal.changes.filter(change => change.field !== 'sessionId').map(change => <div key={change.field}><dt>{fieldLabels[change.field] ?? change.field}</dt><dd><pre>{valueLabel(change.value)}</pre></dd></div>)}</dl></details> : null}
               </li>
             })}
           </ul>

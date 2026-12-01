@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { validateNpcNarrativeMetadata } from '../dist/chronicles/presentation/npc-narrative-validation.js'
+import { validateLibraryResourceMetadata, validateNpcNarrativeMetadata } from '../dist/chronicles/presentation/npc-narrative-validation.js'
 import { toChronicleNpcResponse } from '../dist/chronicles/presentation/chronicle-npc.dto.js'
 
 test('accepts narrative motivations while preserving existing resource metadata', () => {
@@ -44,4 +44,21 @@ test('returns empty motivations for old deep dossiers without changing their sto
   assert.equal(result.deepProfile.narrative.ambition, null)
   assert.equal(result.deepProfile.narrative.currentDesire, null)
   assert.equal(legacy.deepProfile.narrative, undefined)
+})
+
+test('validates full metadata for every canonical resource type and defaults privacy allowlists closed', () => {
+  const npc = validateLibraryResourceMetadata('npc', { npcDossier: { alias: 'La Vigía', attributes: { Inteligencia: 4 } } })
+  assert.deepEqual(npc.npcDossier.playerVisible, [])
+  const organization = validateLibraryResourceMetadata('organization', { organizationDossier: { narrative: { trueObjective: 'Ocultar el cáliz' } } })
+  assert.deepEqual(organization.organizationDossier.sharedFields, [])
+  assert.deepEqual(validateLibraryResourceMetadata('location', { parentLocationId: null }), { parentLocationId: null })
+  assert.deepEqual(validateLibraryResourceMetadata('artifact', undefined), {})
+  assert.deepEqual(validateLibraryResourceMetadata('document', {}), {})
+})
+
+test('rejects metadata fields that do not belong to the resource kind', () => {
+  assert.throws(() => validateLibraryResourceMetadata('location', { organizationDossier: {} }))
+  assert.throws(() => validateLibraryResourceMetadata('artifact', { extra: 'x' }))
+  assert.throws(() => validateLibraryResourceMetadata('npc', { npcDossier: { unexpected: 'x' } }))
+  assert.throws(() => validateLibraryResourceMetadata('organization', { organizationDossier: { sharedFields: ['trueObjective'] } }))
 })
