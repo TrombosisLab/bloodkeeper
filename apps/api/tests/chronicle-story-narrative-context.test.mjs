@@ -31,3 +31,13 @@ test('private narrative is narrator-only, references linked actors and uses an a
   assert.match(migration, /ADD COLUMN "narrativeContext" JSONB/)
   assert.doesNotMatch(migration, /UPDATE|DROP|NOT NULL|DEFAULT/i)
 })
+
+test('new stories can persist private narrative context in the same create request', async () => {
+  const create = dtoSource.slice(dtoSource.indexOf('export function parseCreateChronicleStoryRequest'), dtoSource.indexOf('export function parseUpdateChronicleStoryRequest'))
+  assert.match(create, /'narrativeContext'/)
+  assert.match(create, /parseStoryNarrativeContext\(value\.narrativeContext\)/)
+  assert.match(useCases.slice(useCases.indexOf('export interface CreateChronicleStoryCommand'), useCases.indexOf('@Injectable()', useCases.indexOf('export interface CreateChronicleStoryCommand'))), /narrativeContext\?/)
+  const repo = await readFile(resolve(root, 'src/chronicles/infrastructure/prisma-chronicle-story.repository.ts'), 'utf8')
+  const createRepo = repo.slice(repo.indexOf('async create('), repo.indexOf('async update('))
+  assert.match(createRepo, /narrativeContext: data\.narrativeContext/)
+})

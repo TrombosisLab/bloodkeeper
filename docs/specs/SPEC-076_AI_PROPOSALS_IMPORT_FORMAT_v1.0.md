@@ -1,8 +1,8 @@
-# SPEC-076 — Formato de propuestas para una futura importación desde IA
+# SPEC-076 — Formato y revisión de propuestas narrativas de IA
 
 ## Alcance
 
-Este documento define el formato de intercambio y el alcance acotado del primer importador. La aplicación puede validar, previsualizar y aplicar, con aprobación expresa, tres operaciones: `create_scene`, `link_resources` y `update_story_milestone`. El resto del catálogo se reconoce como no disponible y no se ejecuta. No hay integración directa con proveedores de IA.
+Este documento define el formato de intercambio para propuestas narrativas. La aplicación valida, previsualiza y permite aprobar por separado las operaciones habilitadas; no se conecta a proveedores de IA. La IA propone datos; BloodKeeper conserva la autoridad canónica y el narrador decide qué se escribe.
 
 La entrada de referencia es la exportación privada `bloodkeeper.ai-narrative-context` 1.0.0 descrita en [BLOODKEEPER_AI_SCHEMA.md](../BLOODKEEPER_AI_SCHEMA.md). Sus identificadores de base de datos son referencias persistentes; `S1`, `GN1-T1` y otras etiquetas Markdown son solo referencias locales y no sirven para resolver entidades.
 
@@ -23,7 +23,7 @@ Un documento futuro usaría `schema: "bloodkeeper.ai-proposals"` y `schemaVersio
 | `proposals[].reason` | texto opcional | Justificación para revisión humana; nunca se ejecuta como instrucción. |
 | `proposals[].sourceRefs` | lista opcional | IDs persistentes de entidades que fundamentan la propuesta. |
 
-Ejemplo **ilustrativo, no aceptado por la aplicación actual**:
+Ejemplo **ilustrativo**:
 
 ```json
 {
@@ -49,13 +49,13 @@ Ejemplo **ilustrativo, no aceptado por la aplicación actual**:
 
 Los UUID del ejemplo son ficticios. El texto es una **propuesta**, no un hecho confirmado ni una orden que BloodKeeper deba ejecutar. El importador admite esta forma de propuesta cuando sus campos cumplen las reglas y la operación está habilitada.
 
-## Catálogo inicial de operaciones
+## Catálogo de operaciones
 
-`create_scene`, `link_resources` y `update_story_milestone` están habilitadas en el primer alcance implementado. `create_npc`, `update_npc`, `create_story`, `create_event`, `update_npc_motivation`, `record_consequence`, `resolve_clue` y `update_relationship` se reconocen en el formato, pero permanecen sin aplicación hasta definir sus campos admitidos, permisos, reglas de vinculación, semántica del estado y pruebas de privacidad.
+Están implementadas las operaciones de la tabla de alcance al final de este documento. El parser rechaza claves desconocidas y valida cada operación contra una lista explícita de campos. Una operación futura no debe marcarse como soportada antes de definir sus permisos, semántica y pruebas de privacidad.
 
 No se admiten operaciones genéricas de borrado, cambio de propietario, publicación, modificación de permisos, ejecución de migraciones ni sustitución completa de una entidad. Un cambio a un campo compartido requeriría una aprobación explícita que indique su audiencia. Los campos privados se proponen privados por defecto.
 
-## Flujo de revisión requerido antes de implementar escritura
+## Salvaguardas de la implementación
 
 1. Analizar el archivo como **datos no fiables**. Rechazar esquema o versión desconocidos, tamaño excesivo, operaciones repetidas y claves no permitidas; nunca interpretar texto narrativo como instrucciones.
 2. Autenticar al narrador y comprobar en el servidor que puede editar la crónica y cada entidad referenciada. El `chronicleId` y los IDs de origen no conceden permisos.
@@ -63,8 +63,8 @@ No se admiten operaciones genéricas de borrado, cambio de propietario, publicac
 4. Validar por operación y por campo con las reglas existentes de la API. No basta con validar que el JSON tenga la forma correcta.
 5. Mostrar una vista previa **campo por campo**: valor actual, valor propuesto, procedencia, privacidad prevista y conflictos. Distinguir creación de actualización y planificación de hechos confirmados.
 6. Permitir aprobar o rechazar cada propuesta individualmente. Ninguna se aplica al abrir el archivo ni al aprobar otra. Una aprobación conjunta debe enumerar exactamente las propuestas que se van a aplicar.
-7. Volver a validar permisos, revisiones, conflictos y referencias justo antes de escribir. Ejecutar cambios aprobados con transacción cuando afecten a varias entidades; fallar sin sobrescritura silenciosa.
-8. Registrar quién aprobó, cuándo, qué campos cambiaron y el resultado, sin copiar secretos a registros accesibles a jugadores. Definir antes de desarrollar cómo revertir cambios recuperables.
+7. Volver a validar permisos, revisiones, conflictos y referencias justo antes de escribir. Usar escrituras atómicas en operaciones que creen varias filas; fallar sin sobrescritura silenciosa.
+8. Mostrar el resultado por propuesta en la interfaz. Las escrituras confirmadas antes de un fallo posterior no se revierten automáticamente; el narrador debe revisar el estado indicado antes de reintentar.
 
 Una exportación privada puede contener información secreta. El archivo de propuestas y la vista previa deben tratarse como privados del narrador; nunca se entregan a endpoints ni exportaciones de jugadores. No hay envío automático a terceros.
 
@@ -76,7 +76,7 @@ Una exportación privada puede contener información secreta. El archivo de prop
 - `sourceExport.generatedAt` ayuda a advertir obsolescencia, pero la comparación de revisiones/valores actuales es obligatoria para evitar pisar cambios posteriores.
 - El catálogo y los límites deberán versionarse cuando exista un importador real. No se promete compatibilidad de ejecución con este borrador sin una revisión de seguridad y pruebas integradas.
 
-## Alcance implementado del primer importador
+## Alcance implementado del importador
 
 La interfaz está disponible únicamente para el narrador desde el Resumen de la crónica. El archivo se lee localmente en el navegador; BloodKeeper no almacena el archivo ni lo envía a un servicio externo. El límite es 1 MiB y 50 propuestas. Cada propuesta comienza sin aprobar. La vista previa muestra el cambio y el motivo proporcionado, tratado siempre como texto no fiable.
 
@@ -85,11 +85,23 @@ La interfaz está disponible únicamente para el narrador desde el Resumen de la
 | `create_scene` | `null` | `sessionId`, `title`, `purpose`, `narrativePhase`, `intensity`, `narrativeContext` | Solo sesión de esta crónica en preparación; título duplicado en la sesión bloquea la propuesta; escena nueva queda pendiente. |
 | `link_resources` | `{ kind: "scene", id }` | `sessionId`, `resourceId`, `resourceKind` | Comprueba sesión y escena; requiere recurso activo vinculado a la crónica y evita vínculo duplicado. El servidor vuelve a validar propietario, pertenencia y estado al guardar. |
 | `update_story_milestone` | `{ kind: "story", id }` | `milestone.key`, `milestone.completed`, `milestone.note` | Exige revisión esperada del hito y comprueba valores esperados opcionales; usa el endpoint existente, que vuelve a validar narrador y revisión. No permite borrar una nota mediante `null`. |
+| `create_npc` | `null` | `name`, `summary`, `narratorNotes`, `narrative.<campo>` | Crea el recurso canónico y el vínculo privado en una transacción; solo narrador; detecta nombre duplicado; sin modelo PNJ antiguo. |
+| `update_npc` | `{ kind: "npc", id }` | nombre, resumen, notas privadas y campos narrativos permitidos | Requiere valores esperados; resuelve un PNJ activo vinculado a la crónica y actualiza su recurso canónico. |
+| `update_npc_motivation` | `{ kind: "npc", id }` | solo `narrative.<campo>` | Igual que la actualización anterior; limita el cambio a narrativa privada del PNJ. |
+| `create_story` | `null` | `title`, `type`, `premise`, `stakes`, `narratorNotes`, `narrativeContext` | Crea historia `planned`, privada del narrador, con contexto en la misma escritura; detecta título duplicado. |
+| `create_event` | `null` | `title`, `description`, `narratorNotes`, `narrativeTimeLabel`, `realDate`, `confirmed` | Exige `confirmed: true`; detecta título duplicado. No convierte planificación en cronología. |
+| `record_consequence` | `{ kind: "story", id }` | `consequence` | Añade al campo de consecuencias confirmadas solo si coinciden revisión y contenido anterior; no sobrescribe la historia completa. |
+| `resolve_clue` | `{ kind: "story", id }` | `state: "resolved"` | Exige tarjeta identificada y en estado `discovered`; preserva el resto del guion y comprueba revisión de la historia. |
+| `update_relationship` | `{ kind: "relationship", id }` | `label`, `relationType`, `direction`, `narrative.<campo>` | Escribe únicamente en el mapa privado del narrador y exige revisión más valores anteriores por campo. |
+
+Los campos narrativos de PNJ admitidos son `personality`, `valuesPrinciples`, `knownInformation`, `falseBeliefs`, `unknownInformation`, `ambition`, `currentDesire`, `deeperMotivation`, `internalConflict`, `interests`, `hiddenInterests`, `fears`, `loyalties`, `personalLimits`, `vulnerabilities`, `currentPlan`, `nextMove`, `actionConditions`, `threatResponse`, `speakingStyle`, `mannerisms`, `attitudeToPlayers`, `canOffer` y `asksInReturn`. Son datos del dossier privado y no se incluyen en proyecciones de jugador.
+
+`record_consequence`, `resolve_clue` y `update_relationship` requieren `expected.revision` y `expected.fields`; una revisión obsoleta bloquea la propuesta. `update_relationship` solo modifica el mapa privado propio, nunca publica una tarjeta o relación. Los cambios de mapa que comparten revisión deben aplicarse y revisarse de uno en uno.
 
 Los campos de escena usan los límites y la lista permitida del endpoint actual. Un recurso o entidad inaccesible se bloquea, no se crea ni se resuelve por nombre automáticamente. No se escribe nada al abrir o validar el archivo; solo las propuestas seleccionadas y aprobadas por el narrador se envían a los endpoints existentes. Si se seleccionan varias y alguna falla, cada resultado se informa por separado; los éxitos anteriores no se revierten automáticamente.
 
-**Pendiente de ampliar:** operaciones para crear/actualizar PNJ e historias, sucesos, consecuencias, pistas, relaciones y otras vinculaciones; auditoría consolidada del lote; mejor detección de duplicados por contenido; y una experiencia de revisión completa para propuestas no soportadas. Los endpoints usados conservan sus propios controles de autorización y revisión, pero esta primera fase no introduce un endpoint de importación ni un registro de auditoría específico del lote.
+**Fuera del alcance actual:** auditoría persistente del lote y reversión automática. La interfaz mantiene un resultado por propuesta mientras está abierta y avisa de fallos parciales; no promete rollback. Tampoco se fusionan propuestas por nombre ni se crean recursos no solicitados al vincular: referencias ausentes o ambiguas se bloquean. La resolución semántica de quién conoce una pista continúa siendo texto explícito, sin inferir estados de personajes.
 
 ## Pruebas exigidas para la futura implementación
 
-Casos mínimos: narrador autorizado y jugador rechazado; crónica y entidad ajenas rechazadas; secreto nunca proyectado a jugadores; versión desconocida; claves extra; campos no permitidos; IDs inexistentes; duplicados; exportación obsoleta; conflicto de revisión; aprobación parcial; operación múltiple que falla a mitad; reintento idempotente; archivos grandes; texto con instrucciones maliciosas; ninguna escritura antes de la aprobación; auditoría y recuperación. Se comprobará en base existente, escritorio y móvil.
+Casos mínimos: narrador autorizado y jugador rechazado; crónica y entidad ajenas rechazadas; secreto nunca proyectado a jugadores; versión desconocida; claves extra; campos no permitidos; IDs inexistentes; duplicados; exportación obsoleta; conflicto de revisión; aprobación parcial; operación múltiple que falla a mitad; reintento idempotente; archivos grandes; texto con instrucciones maliciosas; ninguna escritura antes de la aprobación. La auditoría persistente y recuperación quedan como trabajo explícitamente pendiente. Se comprobará en base existente, escritorio y móvil.

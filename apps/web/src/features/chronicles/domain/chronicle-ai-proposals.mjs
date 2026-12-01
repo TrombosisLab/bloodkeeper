@@ -12,6 +12,21 @@ const OPERATIONS = new Set([
 ])
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
 const MILESTONES = new Set(['hook', 'first_turn', 'revelation', 'climax', 'resolution'])
+const NPC_NARRATIVE_FIELDS = new Set([
+  'personality', 'valuesPrinciples', 'knownInformation', 'falseBeliefs', 'unknownInformation',
+  'ambition', 'currentDesire', 'deeperMotivation', 'internalConflict', 'interests', 'hiddenInterests',
+  'fears', 'loyalties', 'personalLimits', 'vulnerabilities', 'currentPlan', 'nextMove', 'actionConditions',
+  'threatResponse', 'speakingStyle', 'mannerisms', 'attitudeToPlayers', 'canOffer', 'asksInReturn',
+])
+const STORY_CONTEXT_FIELDS = new Set([
+  'apparentObjective', 'hiddenTruth', 'conflictOrigin', 'conflictMotivation', 'opposingInterests',
+  'hiddenIntentions', 'beneficiaries', 'atRisk', 'inactionConsequences', 'pendingRevelations',
+  'resolutionConditions', 'currentState', 'plannedNextMoves', 'confirmedConsequences',
+])
+const RELATION_NARRATIVE_FIELDS = new Set([
+  'origin', 'reason', 'currentState', 'sharedInterests', 'conflictingInterests', 'trustLevel',
+  'debtsAndFavors', 'commitments', 'dependencies', 'sharedSecrets', 'pendingConflicts', 'privateNotes',
+])
 const SCENE_FIELDS = new Set([
   'activationCondition', 'sensoryReferences', 'interactiveElements', 'clueAvailability',
   'suggestedRolls', 'successConsequences', 'failureConsequences', 'complications',
@@ -70,6 +85,97 @@ function validateResourceLink(proposal) {
   if ([...fields.keys()].some(field => !['sessionId', 'resourceId', 'resourceKind'].includes(field))) throw new Error('El vínculo contiene cambios no permitidos.')
   if (typeof fields.get('sessionId') !== 'string' || !UUID.test(fields.get('sessionId')) || typeof fields.get('resourceId') !== 'string' || !UUID.test(fields.get('resourceId'))) throw new Error('El vínculo debe identificar la sesión y el recurso.')
   if (!['npc', 'location', 'organization', 'artifact', 'document'].includes(fields.get('resourceKind'))) throw new Error('El tipo del recurso no está permitido.')
+}
+
+function changeMap(proposal) { return new Map(proposal.changes.map(change => [change.field, change.value])) }
+function validateNpcFields(fields, { creation = false, motivationOnly = false } = {}) {
+  const allowedBase = new Set(['name', 'summary', 'narratorNotes'])
+  const narrative = [...fields.keys()].filter(field => field.startsWith('narrative.'))
+  if (narrative.some(field => !NPC_NARRATIVE_FIELDS.has(field.slice('narrative.'.length)))) throw new Error('La propuesta contiene un campo narrativo de PNJ no permitido.')
+  if ([...fields.keys()].some(field => !allowedBase.has(field) && !field.startsWith('narrative.'))) throw new Error('La propuesta de PNJ contiene cambios no permitidos.')
+  if (motivationOnly && [...fields.keys()].some(field => !field.startsWith('narrative.'))) throw new Error('La motivación solo puede cambiar campos narrativos privados del PNJ.')
+  if (creation && (!fields.has('name') || typeof fields.get('name') !== 'string' || !fields.get('name').trim())) throw new Error('Crear PNJ requiere un nombre.')
+  for (const [field, value] of fields) {
+    if (field === 'name') text(value, field, 160)
+    else if (field === 'summary') text(value, field, 5000, true)
+    else if (field === 'narratorNotes') text(value, field, 12000, true)
+    else text(value, field, 5000, true)
+  }
+}
+function validateExpectedFields(proposal) {
+  if (!proposal.expected || !Array.isArray(proposal.expected.fields)) throw new Error('La actualización necesita los valores actuales esperados para detectar conflictos.')
+  const expected = new Set(proposal.expected.fields.map(item => item.field))
+  for (const change of proposal.changes) if (!expected.has(change.field)) throw new Error(`Falta el valor esperado de ${change.field}.`)
+}
+function validateNpcWrite(proposal, motivationOnly = false) {
+  if (!proposal.target || proposal.target.kind !== 'npc') throw new Error('La actualización necesita un PNJ canónico como destino.')
+  const fields = changeMap(proposal)
+  validateNpcFields(fields, { motivationOnly })
+  validateExpectedFields(proposal)
+}
+function validateCreateNpc(proposal) {
+  if (proposal.target !== null || proposal.expected !== null) throw new Error('Crear PNJ no admite target ni expected.')
+  validateNpcFields(changeMap(proposal), { creation: true })
+}
+function validateCreateStory(proposal) {
+  if (proposal.target !== null || proposal.expected !== null) throw new Error('Crear historia no admite target ni expected.')
+  const fields = changeMap(proposal)
+  const allowed = new Set(['title', 'type', 'premise', 'stakes', 'narratorNotes', 'narrativeContext'])
+  if ([...fields.keys()].some(field => !allowed.has(field))) throw new Error('La historia contiene cambios no permitidos.')
+  text(fields.get('title'), 'title', 160)
+  if (fields.has('type') && !['main_arc', 'secondary_arc', 'personal_arc'].includes(fields.get('type'))) throw new Error('El tipo de historia no es válido.')
+  for (const field of ['premise', 'stakes']) if (fields.has(field)) text(fields.get(field), field, 4000, true)
+  if (fields.has('narratorNotes')) text(fields.get('narratorNotes'), 'narratorNotes', 12000, true)
+  if (fields.has('narrativeContext')) {
+    const context = record(fields.get('narrativeContext'), 'El contexto de historia')
+    onlyKeys(context, STORY_CONTEXT_FIELDS, 'El contexto de historia')
+    for (const [key, value] of Object.entries(context)) text(value, `narrativeContext.${key}`, 4000, true)
+  }
+}
+function validateCreateEvent(proposal) {
+  if (proposal.target !== null || proposal.expected !== null) throw new Error('Registrar suceso no admite target ni expected.')
+  const fields = changeMap(proposal)
+  const allowed = new Set(['title', 'description', 'narratorNotes', 'narrativeTimeLabel', 'realDate', 'confirmed'])
+  if ([...fields.keys()].some(field => !allowed.has(field))) throw new Error('El suceso contiene cambios no permitidos.')
+  text(fields.get('title'), 'title', 160)
+  if (fields.get('confirmed') !== true) throw new Error('Solo se puede registrar un suceso confirmado; la planificación debe permanecer en sesiones, escenas o movimientos del mundo.')
+  for (const field of ['description', 'narratorNotes', 'narrativeTimeLabel']) if (fields.has(field)) text(fields.get(field), field, field === 'narratorNotes' ? 12000 : 4000, true)
+  if (fields.has('realDate') && fields.get('realDate') !== null && (typeof fields.get('realDate') !== 'string' || Number.isNaN(Date.parse(fields.get('realDate'))))) throw new Error('La fecha del suceso no es válida.')
+}
+function requireRevisionTarget(proposal, kind) {
+  if (!proposal.target || proposal.target.kind !== kind || !proposal.expected || !Number.isInteger(proposal.expected.revision) || proposal.expected.revision < 1) throw new Error(`La operación necesita un destino ${kind} y su revisión actual.`)
+}
+function validateRecordConsequence(proposal) {
+  requireRevisionTarget(proposal, 'story')
+  const fields = changeMap(proposal)
+  if ([...fields.keys()].some(field => field !== 'consequence')) throw new Error('La consecuencia contiene campos no permitidos.')
+  text(fields.get('consequence'), 'La consecuencia', 4000)
+  if (!Array.isArray(proposal.expected.fields)) throw new Error('La consecuencia necesita el valor esperado actual.')
+  if (!proposal.expected.fields.some(item => item.field === 'confirmedConsequences')) throw new Error('Falta el valor esperado de las consecuencias confirmadas.')
+}
+function validateResolveClue(proposal) {
+  requireRevisionTarget(proposal, 'story')
+  const fields = changeMap(proposal)
+  if (fields.size !== 1 || fields.get('state') !== 'resolved') throw new Error('Resolver una pista solo permite pasarla al estado resolved.')
+  if (!Array.isArray(proposal.expected.fields)) throw new Error('La resolución necesita la tarjeta y el estado esperado.')
+  if (!proposal.expected.fields.some(item => item.field === 'card.state' && item.value === 'discovered')) throw new Error('Solo se puede resolver una pista que conste como descubierta.')
+  if (!proposal.expected.fields.some(item => item.field === 'card.id')) throw new Error('Falta el identificador de la tarjeta esperada.')
+}
+function validateUpdateRelationship(proposal) {
+  requireRevisionTarget(proposal, 'relationship')
+  const fields = changeMap(proposal)
+  const allowed = new Set(['label', 'relationType', 'direction', ...[...RELATION_NARRATIVE_FIELDS].map(field => `narrative.${field}`)])
+  if ([...fields.keys()].some(field => !allowed.has(field))) throw new Error('La propuesta de relación contiene campos no permitidos.')
+  if (!fields.size) throw new Error('La propuesta de relación no contiene cambios.')
+  if (fields.has('label')) text(fields.get('label'), 'La etiqueta', 120, true)
+  if (fields.has('relationType') && !['family','sire','mentor','friendship','alliance','love','rivalry','enemy','authority','debt','blood','manipulation','suspicion','custom'].includes(fields.get('relationType'))) throw new Error('El tipo de relación no es válido.')
+  if (fields.has('direction') && !['forward','both','none'].includes(fields.get('direction'))) throw new Error('La dirección de relación no es válida.')
+  for (const [field, value] of fields) if (field.startsWith('narrative.')) {
+    if (field === 'narrative.trustLevel') {
+      if (value !== null && (!Number.isInteger(value) || value < 0 || value > 5)) throw new Error('La confianza debe estar entre 0 y 5 o ser null.')
+    } else text(value, field, 4000, true)
+  }
+  validateExpectedFields(proposal)
 }
 
 /** Parse and validate the exchange envelope. Unsupported catalog operations remain visible but cannot be applied. */
@@ -131,7 +237,15 @@ export function parseProposalDocument(source, chronicleId) {
     if (item.operation === 'create_scene') validateCreateScene(item)
     if (item.operation === 'update_story_milestone') validateMilestone(item)
     if (item.operation === 'link_resources') validateResourceLink(item)
-    return { ...item, supported: ['create_scene', 'update_story_milestone', 'link_resources'].includes(item.operation) }
+    if (item.operation === 'create_npc') validateCreateNpc(item)
+    if (item.operation === 'update_npc') validateNpcWrite(item)
+    if (item.operation === 'update_npc_motivation') validateNpcWrite(item, true)
+    if (item.operation === 'create_story') validateCreateStory(item)
+    if (item.operation === 'create_event') validateCreateEvent(item)
+    if (item.operation === 'record_consequence') validateRecordConsequence(item)
+    if (item.operation === 'resolve_clue') validateResolveClue(item)
+    if (item.operation === 'update_relationship') validateUpdateRelationship(item)
+    return { ...item, supported: ['create_scene', 'update_story_milestone', 'link_resources', 'create_npc', 'update_npc', 'update_npc_motivation', 'create_story', 'create_event', 'record_consequence', 'resolve_clue', 'update_relationship'].includes(item.operation) }
   })
   return { schema: root.schema, schemaVersion: root.schemaVersion, chronicleId: root.chronicleId, sourceExport, proposals }
 }

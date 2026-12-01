@@ -526,6 +526,13 @@ export class PrismaChronicleStoryRepository
               stakes: data.stakes,
               narratorNotes:
                 data.narratorNotes,
+              ...(data.narrativeContext === undefined
+                ? {}
+                : {
+                    narrativeContext: data.narrativeContext === null
+                      ? Prisma.DbNull
+                      : data.narrativeContext as unknown as Prisma.InputJsonValue,
+                  }),
               sharedSummary:
                 data.sharedSummary,
               visibility:

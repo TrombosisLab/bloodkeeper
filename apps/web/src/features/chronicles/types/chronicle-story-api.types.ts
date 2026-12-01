@@ -230,6 +230,7 @@ export interface CreateChronicleStoryApiRequest {
   readonly premise: string | null
   readonly stakes: string | null
   readonly narratorNotes: string | null
+  readonly narrativeContext?: ChronicleStoryNarrativeContext | null
   readonly sharedSummary: string | null
   readonly visibility: ChronicleStoryApiVisibility
 }

@@ -13,8 +13,17 @@ test('accepts narrative motivations while preserving existing resource metadata'
   assert.equal(metadata.npcDossier.narrative.ambition, 'Controlar el puerto')
 })
 
+test('accepts the complete requested knowledge and personality profile in narrator metadata', () => {
+  const metadata = { npcDossier: { narrative: {
+    personality: 'Reservada', valuesPrinciples: 'La deuda se paga', knownInformation: 'El guardia cambió de turno',
+    falseBeliefs: 'Cree que Juan huyó', unknownInformation: 'No sabe que la siguen',
+  } } }
+  assert.equal(validateNpcNarrativeMetadata(metadata), metadata)
+})
+
 test('rejects invalid narrative fields and oversized text', () => {
   assert.throws(() => validateNpcNarrativeMetadata({ npcDossier: { narrative: { surpriseField: 'x' } } }))
+  assert.throws(() => validateNpcNarrativeMetadata({ npcDossier: { narrative: { knowledgeForPlayers: 'secreto' } } }))
   assert.throws(() => validateNpcNarrativeMetadata({ npcDossier: { narrative: { ambition: 42 } } }))
   assert.throws(() => validateNpcNarrativeMetadata({ npcDossier: { narrative: { ambition: 'x'.repeat(5001) } } }))
 })

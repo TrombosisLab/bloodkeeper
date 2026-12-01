@@ -586,6 +586,7 @@ export function parseCreateChronicleStoryRequest(
     'premise',
     'stakes',
     'narratorNotes',
+    'narrativeContext',
     'sharedSummary',
     'visibility',
   ])
@@ -625,6 +626,9 @@ export function parseCreateChronicleStoryRequest(
             'body.narratorNotes',
             12000,
           ),
+    ...(value.narrativeContext === undefined
+      ? {}
+      : { narrativeContext: parseStoryNarrativeContext(value.narrativeContext) }),
     sharedSummary:
       value.sharedSummary === undefined
         ? null

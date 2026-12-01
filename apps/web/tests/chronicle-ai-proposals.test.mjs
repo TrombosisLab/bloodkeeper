@@ -48,9 +48,50 @@ test('rejects invalid scene fields and unknown milestone keys', () => {
   assert.throws(() => parse([{ ...scene, changes: [...scene.changes, { field: 'completed', value: true }] }]), /cambios no permitidos/)
   assert.throws(() => parse([{ ...milestone, changes: [{ field: 'milestone.key', value: 'made_up' }, { field: 'milestone.completed', value: true }] }]), /hito indicado no existe/)
 })
-test('recognizes catalog operations but keeps operations outside the first slice unsupported', () => {
-  const npc = { clientId: 'npc-1', operation: 'create_npc', target: null, expected: null, changes: [{ field: 'name', value: 'A propuesta' }] }
-  assert.equal(parse([npc]).proposals[0].supported, false)
+test('validates canonical NPC create/update proposals and keeps motivations private', () => {
+  const create = { clientId: 'npc-create', operation: 'create_npc', target: null, expected: null,
+    changes: [{ field: 'name', value: 'La testigo' }, { field: 'narrative.currentPlan', value: 'Ocultar la carta' }] }
+  const update = { clientId: 'npc-update', operation: 'update_npc_motivation', target: { kind: 'npc', id: resourceId },
+    expected: { fields: [{ field: 'narrative.currentPlan', value: null }] },
+    changes: [{ field: 'narrative.currentPlan', value: 'Buscar a Lorna' }] }
+  assert.equal(parse([create]).proposals[0].supported, true)
+  assert.equal(parse([update]).proposals[0].supported, true)
+  assert.throws(() => parse([{ ...create, changes: [...create.changes, { field: 'legacyNpc.attributes', value: {} }] }]), /no permitidos/)
+  assert.throws(() => parse([{ ...update, expected: null }]), /valores actuales esperados/)
+})
+
+test('requires a revision and prior value before recording confirmed consequences', () => {
+  const proposal = { clientId: 'consequence-1', operation: 'record_consequence', target: { kind: 'story', id: storyId },
+    expected: { revision: 4, fields: [{ field: 'confirmedConsequences', value: null }] },
+    changes: [{ field: 'consequence', value: 'El archivo quedó destruido.' }] }
+  assert.equal(parse([proposal]).proposals[0].supported, true)
+  assert.throws(() => parse([{ ...proposal, expected: { revision: 4, fields: [] } }]), /valor esperado/)
+})
+
+test('clue resolution is restricted to a discovered clue and a revision-bound story', () => {
+  const proposal = { clientId: 'clue-1', operation: 'resolve_clue', target: { kind: 'story', id: storyId },
+    expected: { revision: 5, fields: [{ field: 'card.id', value: resourceId }, { field: 'card.state', value: 'discovered' }] },
+    changes: [{ field: 'state', value: 'resolved' }] }
+  assert.equal(parse([proposal]).proposals[0].supported, true)
+  assert.throws(() => parse([{ ...proposal, expected: { ...proposal.expected, fields: proposal.expected.fields.map(item => item.field === 'card.state' ? { ...item, value: 'hidden' } : item) } }]), /descubierta/)
+})
+
+test('relationship edits are revision-bound and allow only private narrative fields', () => {
+  const proposal = { clientId: 'relation-1', operation: 'update_relationship', target: { kind: 'relationship', id: sceneId },
+    expected: { revision: 2, fields: [{ field: 'narrative.privateNotes', value: null }] },
+    changes: [{ field: 'narrative.privateNotes', value: 'No confía en ella.' }] }
+  assert.equal(parse([proposal]).proposals[0].supported, true)
+  assert.throws(() => parse([{ ...proposal, changes: [{ field: 'narrative.sharedSecrets', value: 'Secreto' }] }]), /valor esperado/)
+  assert.throws(() => parse([{ ...proposal, changes: [{ field: 'ownerId', value: chronicleId }] }]), /campos no permitidos/)
+})
+
+test('accepts narrator-only story creation and requires explicit confirmation for registered events', () => {
+  const story = { clientId: 'story-create', operation: 'create_story', target: null, expected: null,
+    changes: [{ field: 'title', value: 'La deuda' }, { field: 'narrativeContext', value: { hiddenTruth: 'La deuda nunca fue saldada.' } }] }
+  const event = { clientId: 'event-create', operation: 'create_event', target: null, expected: null,
+    changes: [{ field: 'title', value: 'El archivo desapareció' }, { field: 'confirmed', value: true }] }
+  assert.equal(parse([story, event]).proposals.every(item => item.supported), true)
+  assert.throws(() => parse([{ ...event, changes: event.changes.map(change => change.field === 'confirmed' ? { ...change, value: false } : change) }]), /Solo se puede registrar un suceso confirmado/)
 })
 test('rejects an unknown operation, repeated fields and untrusted extra fields', () => {
   assert.throws(() => parse([{ ...scene, operation: 'run_shell' }]), /Operación desconocida/)
@@ -66,6 +107,13 @@ test('the narrator UI requires explicit selection and delegates writes to existi
   assert.match(component, /sessionWorkspaceApi\.createScene/)
   assert.match(component, /storyGateway\.milestone/)
   assert.match(component, /workspace\/scenes\/\$\{proposal\.target\.id\}\/resources/)
+  assert.match(component, /library\/resources\/for-chronicle\/\$\{chronicle\.id\}/)
+  assert.match(component, /visibility: 'narrator_only'/)
+  assert.match(component, /storyGateway\.create/)
+  assert.match(component, /chronicleGateway\.createEvent/)
+  assert.match(component, /storyGateway\.update\(chronicle\.id, story\.id, \{ expectedRevision: story\.revision, narratorGuide: guide \}\)/)
+  assert.match(component, /relationshipMapApi\.save\(chronicle\.id, 'private'/)
+  assert.match(component, /confirmedConsequences/)
 })
 
 test('proposal review requests sessions using the API pagination limit', () => {

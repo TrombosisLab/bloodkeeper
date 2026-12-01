@@ -30,10 +30,14 @@ test('Markdown y JSON incluyen motivaciones y trasfondo solo en exportación pri
   const data = input()
   data.stories[0].narrativeContext = { hiddenTruth: 'SECRETO_HISTORIA', plannedNextMoves: 'PLAN_NO_REALIZADO', participants: [{ id:'actor-id', kind:'npc', motivation:'MOTIVO_ACTOR' }] }
   data.narratorNpcs = [{ id:'npc-id', chronicleId:'c', kind:'npc', name:'PNJ', metadata:{ npcDossier:{ narrative:{ fears:'MIEDO_PRIVADO', notAllowed:'NO_EXPORTAR' } } } }]
+  data.narratorNpcs[0].metadata.npcDossier.narrative.knownInformation = 'SABE_QUIEN_ROBO_EL_EXPEDIENTE'
+  data.narratorNpcs[0].metadata.npcDossier.narrative.falseBeliefs = 'CREE_QUE_EL_TESTIGO_MURIO'
   const markdown = buildNarratorContext(data)
   const json = JSON.parse(buildNarratorJson(data))
-  for (const value of ['SECRETO_HISTORIA','PLAN_NO_REALIZADO','MOTIVO_ACTOR','MIEDO_PRIVADO']) assert.ok(markdown.includes(safeExportText(value)))
+  for (const value of ['SECRETO_HISTORIA','PLAN_NO_REALIZADO','MOTIVO_ACTOR','MIEDO_PRIVADO','SABE_QUIEN_ROBO_EL_EXPEDIENTE','CREE_QUE_EL_TESTIGO_MURIO']) assert.ok(markdown.includes(safeExportText(value)))
   assert.equal(json.narratorNpcs[0].narrative.fears, 'MIEDO_PRIVADO')
+  assert.equal(json.narratorNpcs[0].narrative.knownInformation, 'SABE_QUIEN_ROBO_EL_EXPEDIENTE')
+  assert.equal(json.narratorNpcs[0].narrative.falseBeliefs, 'CREE_QUE_EL_TESTIGO_MURIO')
   assert.ok(!JSON.stringify(json).includes('NO_EXPORTAR'))
   assert.ok(!buildChronicleContext(data.shared).includes('MIEDO_PRIVADO'))
   assert.throws(() => buildNarratorJson({ ...data, viewerUserId: 'player' }), /Solo el narrador/)

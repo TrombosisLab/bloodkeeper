@@ -1,6 +1,7 @@
 import { BadRequestException } from '@nestjs/common'
 
 export const npcNarrativeFields = [
+  'personality', 'valuesPrinciples', 'knownInformation', 'falseBeliefs', 'unknownInformation',
   'ambition', 'currentDesire', 'deeperMotivation', 'internalConflict', 'interests', 'hiddenInterests',
   'fears', 'loyalties', 'personalLimits', 'vulnerabilities', 'currentPlan', 'nextMove', 'actionConditions',
   'threatResponse', 'speakingStyle', 'mannerisms', 'attitudeToPlayers', 'canOffer', 'asksInReturn',
