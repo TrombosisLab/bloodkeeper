@@ -25,8 +25,20 @@ test('accepts a same-chronicle scene proposal as reviewable and supported', () =
   assert.equal(result.proposals[0].supported, true)
   assert.equal(result.proposals[0].changes[1].value, 'La cámara')
 })
+test('accepts proposals based on the additive narrator export schema 1.1.0', () => {
+  const document = { ...base, sourceExport: { ...base.sourceExport, schemaVersion: '1.1.0' }, proposals: [scene] }
+  assert.equal(parseProposalDocument(JSON.stringify(document), chronicleId).proposals[0].supported, true)
+})
 test('accepts a revision-bound story milestone proposal', () => {
   assert.equal(parse([milestone]).proposals[0].operation, 'update_story_milestone')
+})
+test('accepts explicit milestone states and rejects invalid or conflicting states', () => {
+  for (const status of ['planned', 'achieved', 'discarded', 'modified']) {
+    const proposal = { ...milestone, changes: [{ field: 'milestone.key', value: 'revelation' }, { field: 'milestone.status', value: status }] }
+    assert.equal(parse([proposal]).proposals[0].supported, true)
+  }
+  assert.throws(() => parse([{ ...milestone, changes: [{ field: 'milestone.key', value: 'revelation' }, { field: 'milestone.status', value: 'discarded' }, { field: 'milestone.completed', value: true }] }]), /no ambos/)
+  assert.throws(() => parse([{ ...milestone, changes: [{ field: 'milestone.key', value: 'revelation' }, { field: 'milestone.status', value: 'maybe' }] }]), /estado narrativo/)
 })
 test('accepts an existing-resource link scoped to a scene and session', () => {
   assert.equal(parse([resourceLink]).proposals[0].supported, true)

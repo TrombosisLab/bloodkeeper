@@ -23,5 +23,8 @@ test('planning is distinguished from confirmed consequences and linked actor per
   assert.match(workspace, /Qué sabe/)
   assert.match(workspace, /Qué oculta/)
   assert.match(types, /ChronicleStoryNarrativeContext/)
+  assert.match(types, /ChronicleStoryNarrativeParticipantKind = 'character' \| 'npc' \| 'organization'/)
+  assert.match(workspace, /selected\.organizations[\s\S]*kind: 'organization'/)
+  assert.match(workspace, /ContextGroup title="Organizaciones"/)
   assert.match(css, /@media \(max-width: 560px\)[\s\S]*\.story-narrative__fields \{ grid-template-columns: 1fr; \}/)
 })

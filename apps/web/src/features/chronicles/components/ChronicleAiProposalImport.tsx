@@ -23,10 +23,14 @@ const operationLabels: Record<string, string> = {
 const milestoneLabels: Record<ChronicleStoryMilestoneApiKey, string> = {
   hook: 'Gancho', first_turn: 'Primer giro', revelation: 'Revelación', climax: 'Clímax', resolution: 'Resolución',
 }
+const milestoneStatusLabels: Record<'planned' | 'achieved' | 'discarded' | 'modified', string> = {
+  planned: 'Planificado', achieved: 'Alcanzado', discarded: 'Descartado', modified: 'Modificado',
+}
 const fieldLabels: Record<string, string> = {
   sessionId: 'Sesión', title: 'Título', purpose: 'Objetivo narrativo', narrativePhase: 'Fase narrativa',
   intensity: 'Intensidad', narrativeContext: 'Detalles de escena', 'milestone.key': 'Hito',
   'milestone.completed': 'Alcanzado', 'milestone.note': 'Descripción del hito',
+  'milestone.status': 'Estado narrativo',
   name: 'Nombre', summary: 'Resumen', narratorNotes: 'Notas privadas del narrador', type: 'Tipo', kind: 'Tipo de recurso',
   metadata: 'Ficha estructurada', npcDossier: 'Dossier completo del PNJ',
   premise: 'Premisa', stakes: 'Lo que está en juego', description: 'Descripción confirmada',
@@ -133,17 +137,17 @@ function inspectProposal(
     const key = changes['milestone.key'] as ChronicleStoryMilestoneApiKey
     const milestone = story.milestones.find(item => item.key === key)
     if (!milestone) return { level: 'blocked', message: 'No se encontró el hito en la historia.' }
-    if (milestone.revision !== proposal.expected?.revision) return { level: 'blocked', message: 'La revisión del hito cambió desde que se preparó la propuesta. Exporta el contexto de nuevo y revísala.' }
+    if (story.revision !== proposal.expected?.revision) return { level: 'blocked', message: 'La revisión de la historia cambió desde que se preparó la propuesta. Exporta el contexto de nuevo y revísala.' }
     for (const expected of proposal.expected?.fields ?? []) {
-      const current = expected.field === 'milestone.note' ? milestone.note : expected.field === 'milestone.completed' ? milestone.completed : expected.field === 'milestone.revision' ? milestone.revision : undefined
+      const current = expected.field === 'milestone.note' ? milestone.note : expected.field === 'milestone.completed' ? milestone.completed : expected.field === 'milestone.status' ? milestone.status : expected.field === 'milestone.revision' ? milestone.revision : undefined
       if (current !== expected.value) return { level: 'blocked', message: `El valor actual de ${expected.field} ya no coincide con el esperado.` }
     }
-    const nextCompleted = typeof changes['milestone.completed'] === 'boolean' ? changes['milestone.completed'] : milestone.completed
+    const nextStatus = typeof changes['milestone.status'] === 'string' ? changes['milestone.status'] : typeof changes['milestone.completed'] === 'boolean' ? (changes['milestone.completed'] ? 'achieved' : 'planned') : milestone.status
     const nextNote = typeof changes['milestone.note'] === 'string' ? changes['milestone.note'] : milestone.note
     return {
       level: 'ready', message: `Se actualizará el hito «${milestoneLabels[key]}» de «${story.title}».`,
-      before: `${milestone.completed ? 'Alcanzado' : 'Pendiente'} · ${milestone.note ?? 'Sin descripción'}`,
-      after: `${nextCompleted ? 'Alcanzado' : 'Pendiente'} · ${nextNote ?? 'Sin descripción'}`,
+      before: `${milestoneStatusLabels[milestone.status]} · ${milestone.note ?? 'Sin descripción'}`,
+      after: `${milestoneStatusLabels[nextStatus as keyof typeof milestoneStatusLabels] ?? 'Estado no reconocido'} · ${nextNote ?? 'Sin descripción'}`,
     }
   }
   if (proposal.operation === 'link_resources' && proposal.target) {
@@ -504,10 +508,12 @@ export function ChronicleAiProposalImport({ chronicle }: { readonly chronicle: C
           const story = currentStories.items.find(item => item.id === proposal.target?.id)
           const key = fields['milestone.key'] as ChronicleStoryMilestoneApiKey
           const milestone = story?.milestones.find(item => item.key === key)
-          if (!milestone || milestone.revision !== proposal.expected?.revision) throw new Error('El hito cambió; vuelve a cargar y revisar esta propuesta.')
+          if (!story || !milestone || story.revision !== proposal.expected?.revision) throw new Error('La historia cambió; vuelve a cargar y revisar esta propuesta.')
           await storyGateway.milestone(chronicle.id, proposal.target.id, key, {
-            expectedRevision: milestone.revision,
-            completed: typeof fields['milestone.completed'] === 'boolean' ? fields['milestone.completed'] : milestone.completed,
+            expectedRevision: story.revision,
+            ...(typeof fields['milestone.status'] === 'string'
+              ? { status: fields['milestone.status'] as 'planned' | 'achieved' | 'discarded' | 'modified' }
+              : { completed: typeof fields['milestone.completed'] === 'boolean' ? fields['milestone.completed'] : milestone.completed }),
             ...(typeof fields['milestone.note'] === 'string' ? { note: fields['milestone.note'] } : {}),
           })
         } else if (proposal.operation === 'link_resources' && proposal.target) {

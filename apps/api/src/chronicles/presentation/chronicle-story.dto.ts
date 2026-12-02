@@ -58,6 +58,7 @@ export interface ChronicleStoryResponseDto {
     readonly key: ChronicleStoryMilestoneKey
     readonly sortOrder: number
     readonly note: string | null
+    readonly status: 'planned' | 'achieved' | 'discarded' | 'modified'
     readonly completed: boolean
     readonly completedAt: string | null
     readonly completedById: string | null
@@ -102,12 +103,14 @@ export interface ChronicleStoryResponseDto {
     readonly category: string | null
     readonly parentLocationId: string | null
   }[]
+  readonly organizations?: readonly { readonly id: string; readonly name: string; readonly status: string }[]
   readonly counts: {
     readonly sessions: number
     readonly events: number
     readonly characters: number
     readonly npcs: number
     readonly locations: number
+    readonly organizations?: number
   }
   readonly closure: {
     readonly hasEligibleSession: boolean
@@ -434,7 +437,7 @@ function parseStoryNarrativeContext(value: unknown): ChronicleStoryNarrativeCont
   const participants: ChronicleStoryNarrativeParticipant[] = participantsInput.map((item, index) => {
     const participant = record(item)
     supportedKeys(participant, ['kind', 'id', ...participantNarrativeFields])
-    if (participant.kind !== 'character' && participant.kind !== 'npc') {
+    if (participant.kind !== 'character' && participant.kind !== 'npc' && participant.kind !== 'organization') {
       throw new InvalidChronicleStoryRequestError(`narrativeContext.participants[${index}].kind is invalid`)
     }
     const id = uuid(participant.id, `narrativeContext.participants[${index}].id`)
@@ -786,24 +789,35 @@ export function parseUpdateStoryMilestoneRequest(
   body: unknown,
 ): {
   readonly expectedRevision: number
-  readonly completed: boolean
+  readonly completed?: boolean
+  readonly status?: 'planned' | 'achieved' | 'discarded' | 'modified'
   readonly note?: string | null
 } {
   const value = record(body)
   supportedKeys(value, [
     'expectedRevision',
     'completed',
+    'status',
     'note',
   ])
-  if (typeof value.completed !== 'boolean') {
+  const statuses = ['planned', 'achieved', 'discarded', 'modified'] as const
+  if (value.status !== undefined && !statuses.includes(value.status as typeof statuses[number])) {
+    throw new InvalidChronicleStoryRequestError('body.status is invalid')
+  }
+  if (value.status !== undefined && value.completed !== undefined) {
+    throw new InvalidChronicleStoryRequestError('body must contain status or completed, not both')
+  }
+  if (value.completed !== undefined && typeof value.completed !== 'boolean') {
     throw new InvalidChronicleStoryRequestError(
       'body.completed must be boolean',
     )
   }
+  if (value.status === undefined && value.completed === undefined) throw new InvalidChronicleStoryRequestError('body must contain status or completed')
   return {
     expectedRevision:
       revision(value.expectedRevision),
-    completed: value.completed,
+    ...(value.completed === undefined ? {} : { completed: value.completed }),
+    ...(value.status === undefined ? {} : { status: value.status as typeof statuses[number] }),
     ...(value.note === undefined
       ? {}
       : {
@@ -894,6 +908,7 @@ export function parseReplaceStoryContextRequest(
   readonly characterIds: readonly string[]
   readonly npcIds: readonly string[]
   readonly locationIds: readonly string[]
+  readonly organizationIds: readonly string[]
 } {
   const value = record(body)
   supportedKeys(value, [
@@ -903,6 +918,7 @@ export function parseReplaceStoryContextRequest(
     'characterIds',
     'npcIds',
     'locationIds',
+    'organizationIds',
   ])
   return {
     expectedRevision: revision(value.expectedRevision),
@@ -911,6 +927,7 @@ export function parseReplaceStoryContextRequest(
     characterIds: uuidArray(value.characterIds, 'body.characterIds'),
     npcIds: uuidArray(value.npcIds, 'body.npcIds'),
     locationIds: uuidArray(value.locationIds, 'body.locationIds'),
+    organizationIds: value.organizationIds === undefined ? [] : uuidArray(value.organizationIds, 'body.organizationIds'),
   }
 }
 
@@ -972,6 +989,7 @@ export function toChronicleStoryResponse(
           sortOrder:
             milestone.sortOrder,
           note: milestone.note,
+          status: milestone.status,
           completed:
             milestone.completedAt !== null,
           completedAt:
@@ -1013,12 +1031,14 @@ export function toChronicleStoryResponse(
     characters: story.characters,
     npcs: story.npcs,
     locations: story.locations,
+    organizations: story.organizations ?? [],
     counts: {
       sessions: story.sessions.length,
       events: story.events.length,
       characters: story.characters.length,
       npcs: story.npcs.length,
       locations: story.locations.length,
+      organizations: (story.organizations ?? []).length,
     },
     closure: {
       ...story.closure,

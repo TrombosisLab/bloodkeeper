@@ -20,6 +20,8 @@ export type ChronicleStoryMilestoneKey =
   | 'climax'
   | 'resolution'
 
+export type ChronicleStoryMilestoneStatus = 'planned' | 'achieved' | 'discarded' | 'modified'
+
 export type ChronicleStoryGuideCardKind =
   | 'clue'
   | 'npc'
@@ -90,6 +92,7 @@ export interface ChronicleStoryMilestoneSnapshot {
   readonly key: ChronicleStoryMilestoneKey
   readonly sortOrder: number
   readonly note: string | null
+  readonly status: ChronicleStoryMilestoneStatus
   readonly completedAt: Date | null
   readonly completedById: string | null
   readonly revision: number
@@ -131,7 +134,7 @@ export interface ChronicleStoryCharacterSnapshot {
   readonly id: string
 }
 
-export type ChronicleStoryNarrativeParticipantKind = 'character' | 'npc'
+export type ChronicleStoryNarrativeParticipantKind = 'character' | 'npc' | 'organization'
 
 export interface ChronicleStoryNarrativeParticipant {
   readonly kind: ChronicleStoryNarrativeParticipantKind
@@ -231,6 +234,7 @@ export interface ChronicleStorySnapshot {
   readonly characters: readonly ChronicleStoryCharacterSnapshot[]
   readonly npcs: readonly ChronicleStoryNpcSnapshot[]
   readonly locations: readonly ChronicleStoryLocationSnapshot[]
+  readonly organizations?: readonly { readonly id: string; readonly name: string; readonly status: string }[]
   readonly closure: ChronicleStoryClosureSnapshot
 }
 
@@ -282,7 +286,8 @@ export interface UpdateChronicleStoryMilestoneData {
   readonly key: ChronicleStoryMilestoneKey
   readonly expectedRevision: number
   readonly actorUserId: string
-  readonly completed: boolean
+  readonly completed?: boolean
+  readonly status?: ChronicleStoryMilestoneStatus
   readonly note?: string | null
 }
 
@@ -319,6 +324,7 @@ export interface ReplaceChronicleStoryContextData {
   readonly characterIds: readonly string[]
   readonly npcIds: readonly string[]
   readonly locationIds: readonly string[]
+  readonly organizationIds?: readonly string[]
 }
 
 export interface UpdateChronicleStorySessionProgressData {

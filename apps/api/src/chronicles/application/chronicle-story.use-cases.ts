@@ -271,10 +271,12 @@ export class UpdateChronicleStoryUseCase
     for (const participant of command.narrativeContext?.participants ?? []) {
       const linked = participant.kind === 'character'
         ? currentStory.characters.some((item) => item.id === participant.id)
-        : currentStory.npcs.some((item) => item.id === participant.id)
+        : participant.kind === 'npc'
+          ? currentStory.npcs.some((item) => item.id === participant.id)
+          : (currentStory.organizations ?? []).some((item) => item.id === participant.id)
       if (!linked) {
         throw new ChronicleStoryContextReferenceError(
-          participant.kind === 'character' ? 'character participant' : 'NPC participant',
+          participant.kind === 'character' ? 'character participant' : `${participant.kind} participant`,
           participant.id,
         )
       }
@@ -411,7 +413,8 @@ export class UpdateChronicleStoryMilestoneUseCase
       readonly storyId: string
       readonly key: ChronicleStoryMilestoneKey
       readonly expectedRevision: number
-      readonly completed: boolean
+      readonly completed?: boolean
+      readonly status?: 'planned' | 'achieved' | 'discarded' | 'modified'
       readonly note?: string | null
     },
   ): Promise<ChronicleStorySnapshot> {
@@ -533,6 +536,7 @@ export interface ReplaceChronicleStoryContextCommand {
   readonly characterIds: readonly string[]
   readonly npcIds: readonly string[]
   readonly locationIds: readonly string[]
+  readonly organizationIds?: readonly string[]
 }
 
 @Injectable()

@@ -225,6 +225,7 @@ function milestoneToDomain(
     key: milestoneFromPrisma[row.key],
     sortOrder: row.sortOrder,
     note: row.note,
+    status: row.status as ChronicleStoryMilestoneSnapshot['status'],
     completedAt:
       row.completedAt === null
         ? null
@@ -342,6 +343,7 @@ function toDomain(
       ...row.locationLinks.map((link) => ({ id: link.location.id, name: link.location.name, status: link.location.status.toLowerCase(), category: link.location.category, parentLocationId: link.location.parentLocationId })),
       ...row.resourceLinks.filter((link) => link.resource.kind.toLowerCase() === 'location').map((link) => ({ id: link.resource.id, name: link.resource.name, status: link.resource.status.toLowerCase(), category: null, parentLocationId: null })),
     ],
+    organizations: row.resourceLinks.filter((link) => link.resource.kind.toLowerCase() === 'organization').map((link) => ({ id: link.resource.id, name: link.resource.name, status: link.resource.status.toLowerCase() })),
     closure: {
       hasEligibleSession: row.sessionLinks.some((link) =>
         link.session.status === PrismaSessionStatus.COMPLETED ||
@@ -698,26 +700,29 @@ export class PrismaChronicleStoryRepository
           data.expectedRevision,
         )
 
+        const key = milestoneToPrisma[data.key]
+        const current = await transaction.chronicleStoryMilestone.findFirst({
+          where: { storyId: data.storyId, chronicleId: data.chronicleId, key },
+        })
+        if (!current) throw new ChronicleStoryWriteConflictError(data.storyId)
+        const nextStatus = data.status ?? (data.completed === undefined
+          ? current.status
+          : data.completed ? 'achieved' : 'planned')
+
         const updated =
           await transaction.chronicleStoryMilestone.updateMany({
             where: {
               storyId: data.storyId,
               chronicleId: data.chronicleId,
-              key:
-                milestoneToPrisma[data.key],
+              key,
             },
             data: {
               ...(data.note === undefined
                 ? {}
                 : { note: data.note }),
-              completedAt:
-                data.completed
-                  ? new Date()
-                  : null,
-              completedById:
-                data.completed
-                  ? data.actorUserId
-                  : null,
+              status: nextStatus,
+              completedAt: nextStatus === 'achieved' ? current.completedAt ?? new Date() : null,
+              completedById: nextStatus === 'achieved' ? current.completedById ?? data.actorUserId : null,
               revision: {
                 increment: 1,
               },
@@ -955,9 +960,9 @@ export class PrismaChronicleStoryRepository
                 locationId,
               })),
             }),
-        contextReferences.libraryNpcIds.length + contextReferences.libraryLocationIds.length === 0
+        contextReferences.libraryNpcIds.length + contextReferences.libraryLocationIds.length + contextReferences.organizationIds.length === 0
           ? Promise.resolve()
-          : transaction.chronicleStoryResource.createMany({ data: [...contextReferences.libraryNpcIds, ...contextReferences.libraryLocationIds].map((resourceId) => ({ storyId: data.storyId, chronicleId: data.chronicleId, resourceId })) }),
+          : transaction.chronicleStoryResource.createMany({ data: [...contextReferences.libraryNpcIds, ...contextReferences.libraryLocationIds, ...contextReferences.organizationIds].map((resourceId) => ({ storyId: data.storyId, chronicleId: data.chronicleId, resourceId })) }),
       ])
 
       return toDomain(await this.requiredStoryInTransaction(
@@ -1163,8 +1168,8 @@ export class PrismaChronicleStoryRepository
     return story
   }
 
-  private async assertContextReferences(transaction: Prisma.TransactionClient, data: ReplaceChronicleStoryContextData): Promise<{ readonly legacyNpcIds: readonly string[]; readonly libraryNpcIds: readonly string[]; readonly legacyLocationIds: readonly string[]; readonly libraryLocationIds: readonly string[] }> {
-    const [sessions, events, characters, npcs, locations, libraryNpcs, libraryLocations] = await Promise.all([
+  private async assertContextReferences(transaction: Prisma.TransactionClient, data: ReplaceChronicleStoryContextData): Promise<{ readonly legacyNpcIds: readonly string[]; readonly libraryNpcIds: readonly string[]; readonly legacyLocationIds: readonly string[]; readonly libraryLocationIds: readonly string[]; readonly organizationIds: readonly string[] }> {
+    const [sessions, events, characters, npcs, locations, libraryNpcs, libraryLocations, organizations] = await Promise.all([
       transaction.chronicleSession.findMany({ where: { id: { in: [...data.sessionIds] }, chronicleId: data.chronicleId }, select: { id: true } }),
       transaction.chronicleEvent.findMany({ where: { id: { in: [...data.eventIds] }, chronicleId: data.chronicleId }, select: { id: true } }),
       transaction.character.findMany({ where: { id: { in: [...data.characterIds] }, chronicleId: data.chronicleId }, select: { id: true } }),
@@ -1172,16 +1177,18 @@ export class PrismaChronicleStoryRepository
       transaction.chronicleLocation.findMany({ where: { id: { in: [...data.locationIds] }, chronicleId: data.chronicleId }, select: { id: true } }),
       transaction.libraryResource.findMany({ where: { id: { in: [...data.npcIds] }, ownerId: data.actorUserId, kind: 'npc', status: 'active', bindings: { some: { chronicleId: data.chronicleId, status: 'attached' } } }, select: { id: true } }),
       transaction.libraryResource.findMany({ where: { id: { in: [...data.locationIds] }, ownerId: data.actorUserId, kind: 'location', status: 'active', bindings: { some: { chronicleId: data.chronicleId, status: 'attached' } } }, select: { id: true } }),
+      transaction.libraryResource.findMany({ where: { id: { in: [...(data.organizationIds ?? [])] }, ownerId: data.actorUserId, kind: 'organization', status: 'active', bindings: { some: { chronicleId: data.chronicleId, status: 'attached' } } }, select: { id: true } }),
     ])
     this.assertAllFound('session', data.sessionIds, sessions)
     this.assertAllFound('event', data.eventIds, events)
     this.assertAllFound('character', data.characterIds, characters)
     this.assertAllFound('npc', data.npcIds, [...npcs, ...libraryNpcs])
     this.assertAllFound('location', data.locationIds, [...locations, ...libraryLocations])
+    this.assertAllFound('organization', data.organizationIds ?? [], organizations)
     const libraryNpcIds = new Set(libraryNpcs.map((row) => row.id))
     const legacyNpcIds = new Set(npcs.filter((row) => !libraryNpcIds.has(row.id)).map((row) => row.id))
     const legacyLocationIds = new Set(locations.map((row) => row.id))
-    return { legacyNpcIds: data.npcIds.filter((id) => legacyNpcIds.has(id)), libraryNpcIds: data.npcIds.filter((id) => !legacyNpcIds.has(id)), legacyLocationIds: data.locationIds.filter((id) => legacyLocationIds.has(id)), libraryLocationIds: data.locationIds.filter((id) => !legacyLocationIds.has(id)) }
+    return { legacyNpcIds: data.npcIds.filter((id) => legacyNpcIds.has(id)), libraryNpcIds: data.npcIds.filter((id) => !legacyNpcIds.has(id)), legacyLocationIds: data.locationIds.filter((id) => legacyLocationIds.has(id)), libraryLocationIds: data.locationIds.filter((id) => !legacyLocationIds.has(id)), organizationIds: data.organizationIds ?? [] }
   }
 
   private assertAllFound(

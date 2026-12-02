@@ -1,7 +1,7 @@
 const PROPOSAL_SCHEMA = 'bloodkeeper.ai-proposals'
 const PROPOSAL_VERSION = '1.0.0'
 const EXPORT_SCHEMA = 'bloodkeeper.ai-narrative-context'
-const EXPORT_VERSION = '1.0.0'
+const EXPORT_VERSIONS = new Set(['1.0.0', '1.1.0'])
 export const MAX_PROPOSAL_BYTES = 1_048_576
 export const MAX_PROPOSALS = 50
 
@@ -85,14 +85,16 @@ function validateCreateScene(proposal) {
 function validateMilestone(proposal) {
   if (!proposal.target || proposal.target.kind !== 'story' || proposal.expected === null || !Number.isInteger(proposal.expected.revision) || proposal.expected.revision < 1) throw new Error('La actualización de hito necesita una historia y su revisión esperada.')
   const fields = new Map(proposal.changes.map(change => [change.field, change.value]))
-  if ([...fields.keys()].some(field => !['milestone.key', 'milestone.completed', 'milestone.note'].includes(field))) throw new Error('El hito contiene cambios no permitidos.')
+  if ([...fields.keys()].some(field => !['milestone.key', 'milestone.completed', 'milestone.status', 'milestone.note'].includes(field))) throw new Error('El hito contiene cambios no permitidos.')
   if (!MILESTONES.has(fields.get('milestone.key'))) throw new Error('El hito indicado no existe.')
   if (fields.has('milestone.completed') && typeof fields.get('milestone.completed') !== 'boolean') throw new Error('El estado del hito no es válido.')
+  if (fields.has('milestone.status') && !['planned', 'achieved', 'discarded', 'modified'].includes(fields.get('milestone.status'))) throw new Error('El estado narrativo del hito no es válido.')
+  if (fields.has('milestone.status') && fields.has('milestone.completed')) throw new Error('Usa milestone.status o milestone.completed, no ambos.')
   if (fields.has('milestone.note')) {
     if (fields.get('milestone.note') === null) throw new Error('La propuesta no puede borrar la nota actual del hito.')
     text(fields.get('milestone.note'), 'La nota del hito', 2000, true)
   }
-  if (!fields.has('milestone.completed') && !fields.has('milestone.note')) throw new Error('La propuesta no cambia ningún dato del hito.')
+  if (!fields.has('milestone.completed') && !fields.has('milestone.status') && !fields.has('milestone.note')) throw new Error('La propuesta no cambia ningún dato del hito.')
 }
 
 function validateResourceLink(proposal) {
@@ -333,7 +335,7 @@ export function parseProposalDocument(source, chronicleId) {
   if (!UUID.test(root.chronicleId) || root.chronicleId !== chronicleId) throw new Error('La propuesta no pertenece a esta crónica.')
   const sourceExport = record(root.sourceExport, 'sourceExport')
   onlyKeys(sourceExport, new Set(['schema', 'schemaVersion', 'generatedAt']), 'sourceExport')
-  if (sourceExport.schema !== EXPORT_SCHEMA || sourceExport.schemaVersion !== EXPORT_VERSION || typeof sourceExport.generatedAt !== 'string' || Number.isNaN(Date.parse(sourceExport.generatedAt))) throw new Error('La exportación de origen no es compatible.')
+  if (sourceExport.schema !== EXPORT_SCHEMA || !EXPORT_VERSIONS.has(sourceExport.schemaVersion) || typeof sourceExport.generatedAt !== 'string' || Number.isNaN(Date.parse(sourceExport.generatedAt))) throw new Error('La exportación de origen no es compatible.')
   if (!Array.isArray(root.proposals) || root.proposals.length < 1 || root.proposals.length > MAX_PROPOSALS) throw new Error(`El documento debe contener entre 1 y ${MAX_PROPOSALS} propuestas.`)
   const clientIds = new Set()
   const proposals = root.proposals.map((raw, index) => {

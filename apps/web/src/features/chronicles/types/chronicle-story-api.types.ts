@@ -13,7 +13,7 @@ export type ChronicleStoryApiVisibility =
   | 'narrator_only'
   | 'chronicle_participants'
 
-export type ChronicleStoryNarrativeParticipantKind = 'character' | 'npc'
+export type ChronicleStoryNarrativeParticipantKind = 'character' | 'npc' | 'organization'
 
 export type ChronicleStoryNarrativeField =
   | 'apparentObjective'
@@ -64,6 +64,8 @@ export type ChronicleStoryMilestoneApiKey =
   | 'revelation'
   | 'climax'
   | 'resolution'
+
+export type ChronicleStoryMilestoneApiStatus = 'planned' | 'achieved' | 'discarded' | 'modified'
 
 export type ChronicleStoryGuideCardKind =
   | 'clue' | 'npc' | 'location' | 'document' | 'event' | 'decision' | 'outcome'
@@ -135,12 +137,14 @@ export interface ChronicleStoryApiSnapshot {
   readonly characters: readonly { readonly id: string }[]
   readonly npcs: readonly ChronicleStoryNpcApiSnapshot[]
   readonly locations: readonly ChronicleStoryLocationApiSnapshot[]
+  readonly organizations?: readonly { readonly id: string; readonly name: string; readonly status: string }[]
   readonly counts: {
     readonly sessions: number
     readonly events: number
     readonly characters: number
     readonly npcs: number
     readonly locations: number
+    readonly organizations?: number
   }
   readonly closure: {
     readonly hasEligibleSession: boolean
@@ -170,6 +174,7 @@ export interface ChronicleStoryMilestoneApiSnapshot {
   readonly key: ChronicleStoryMilestoneApiKey
   readonly sortOrder: number
   readonly note: string | null
+  readonly status: ChronicleStoryMilestoneApiStatus
   readonly completed: boolean
   readonly completedAt: string | null
   readonly completedById: string | null
@@ -255,6 +260,7 @@ export interface ReplaceChronicleStoryContextApiRequest {
   readonly characterIds: readonly string[]
   readonly npcIds: readonly string[]
   readonly locationIds: readonly string[]
+  readonly organizationIds: readonly string[]
 }
 
 export interface CompleteChronicleStoryApiRequest {

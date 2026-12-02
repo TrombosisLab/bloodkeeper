@@ -12,6 +12,7 @@ import type {
   ChronicleStoryApiType,
   ChronicleStoryApiVisibility,
   ChronicleStoryMilestoneApiKey,
+  ChronicleStoryMilestoneApiStatus,
   ChronicleStoryMilestoneApiSnapshot,
   ChronicleStoryGuide,
   ChronicleStoryNarrativeContext,
@@ -38,6 +39,9 @@ const milestoneLabels: Readonly<Record<ChronicleStoryMilestoneApiKey, string>> =
   revelation: 'Revelación',
   climax: 'Clímax',
   resolution: 'Resolución',
+}
+const milestoneStatusLabels: Readonly<Record<ChronicleStoryMilestoneApiStatus, string>> = {
+  planned: 'Planificado', achieved: 'Alcanzado', discarded: 'Descartado', modified: 'Modificado',
 }
 
 const statusLabels: Readonly<Record<ChronicleStoryApiStatus, string>> = {
@@ -114,6 +118,7 @@ interface ContextSelection {
   readonly characterIds: readonly string[]
   readonly npcIds: readonly string[]
   readonly locationIds: readonly string[]
+  readonly organizationIds: readonly string[]
 }
 
 type ContextFocus = 'sessions' | 'events' | 'cast' | 'locations' | 'all'
@@ -126,6 +131,7 @@ const emptyContext: ContextSelection = {
   characterIds: [],
   npcIds: [],
   locationIds: [],
+  organizationIds: [],
 }
 
 function storyError(error: unknown): string {
@@ -164,7 +170,7 @@ async function loadAllOffsetItems<T>(
   return items
 }
 
-async function loadStoryResources(chronicleId: string, kind: 'npc' | 'location'): Promise<readonly StoryResourceOption[]> {
+async function loadStoryResources(chronicleId: string, kind: 'npc' | 'location' | 'organization'): Promise<readonly StoryResourceOption[]> {
   const items: StoryResourceOption[] = []
   let offset = 0
   while (true) {
@@ -212,6 +218,7 @@ export function ChronicleStoryWorkspace({ chronicleId, associatedCharacters, cre
   const [events, setEvents] = useState<readonly ChronicleEventApiSnapshot[]>([])
   const [npcs, setNpcs] = useState<readonly StoryResourceOption[]>([])
   const [locations, setLocations] = useState<readonly StoryResourceOption[]>([])
+  const [organizations, setOrganizations] = useState<readonly StoryResourceOption[]>([])
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState('')
   const [loading, setLoading] = useState(true)
@@ -251,6 +258,7 @@ export function ChronicleStoryWorkspace({ chronicleId, associatedCharacters, cre
       return { kind: 'character' as const, id: link.id, name: character?.name || 'Personaje sin nombre' }
     }),
     ...selected.npcs.map((npc) => ({ kind: 'npc' as const, id: npc.id, name: npc.name })),
+    ...(selected.organizations ?? []).map((organization) => ({ kind: 'organization' as const, id: organization.id, name: organization.name })),
   ]
   const narrativeContextToSave: ChronicleStoryNarrativeContext = {
     ...narrativeDraft,
@@ -285,12 +293,14 @@ export function ChronicleStoryWorkspace({ chronicleId, associatedCharacters, cre
     if (focus !== 'cast' && focus !== 'locations' && focus !== 'all') return
     setContextCatalogLoading(true)
     try {
-      const [loadedNpcs, loadedLocations] = await Promise.all([
+      const [loadedNpcs, loadedLocations, loadedOrganizations] = await Promise.all([
         focus === 'cast' || focus === 'all' ? loadStoryResources(chronicleId, 'npc') : Promise.resolve(npcs),
         focus === 'locations' || focus === 'all' ? loadStoryResources(chronicleId, 'location') : Promise.resolve(locations),
+        focus === 'cast' || focus === 'all' ? loadStoryResources(chronicleId, 'organization') : Promise.resolve(organizations),
       ])
       setNpcs(loadedNpcs)
       setLocations(loadedLocations)
+      setOrganizations(loadedOrganizations)
     } catch {
       setContextCatalogError('No se pudieron cargar los recursos de la crónica. Revisa el catálogo de Recursos e inténtalo de nuevo.')
     } finally {
@@ -302,18 +312,20 @@ export function ChronicleStoryWorkspace({ chronicleId, associatedCharacters, cre
     setLoading(true)
     setError(null)
     try {
-      const [storyPage, sessionPage, loadedEvents, loadedNpcs, loadedLocations] = await Promise.all([
+      const [storyPage, sessionPage, loadedEvents, loadedNpcs, loadedLocations, loadedOrganizations] = await Promise.all([
         storyGateway.list(chronicleId),
         loadAllOffsetItems((offset) => chronicleGateway.sessions(chronicleId, { limit: 50, offset })),
         chronicleGateway.events(chronicleId),
         loadStoryResources(chronicleId, 'npc'),
         loadStoryResources(chronicleId, 'location'),
+        loadStoryResources(chronicleId, 'organization'),
       ])
       setStories(storyPage.items)
       setSessions(sessionPage)
       setEvents(loadedEvents)
       setNpcs(loadedNpcs)
       setLocations(loadedLocations)
+      setOrganizations(loadedOrganizations)
       setSelectedId((current) => storyPage.items.some((story) => story.id === current) ? current : storyPage.items[0]?.id ?? null)
     } catch (loadError: unknown) {
       setError(storyError(loadError))
@@ -363,6 +375,7 @@ export function ChronicleStoryWorkspace({ chronicleId, associatedCharacters, cre
       characterIds: selected.characters.map((item) => item.id),
       npcIds: selected.npcs.map((item) => item.id),
       locationIds: selected.locations.map((item) => item.id),
+      organizationIds: (selected.organizations ?? []).map((item) => item.id),
     })
   }, [selectedId, selected?.revision])
 
@@ -403,7 +416,7 @@ export function ChronicleStoryWorkspace({ chronicleId, associatedCharacters, cre
     const note = milestoneNoteDrafts[milestone.key]?.trim() || null
     void perform('milestone-note:' + milestone.key, () => storyGateway.milestone(chronicleId, selected.id, milestone.key, {
       expectedRevision: selected.revision,
-      completed: milestone.completed,
+      status: milestone.status,
       note,
     }))
   }
@@ -530,7 +543,7 @@ export function ChronicleStoryWorkspace({ chronicleId, associatedCharacters, cre
                   {narrativeCast.length === 0 ? <p className="story-empty">Vincula PJ o PNJ al reparto para definir su papel en esta historia.</p> : <div className="story-narrative__cast">{narrativeCast.map((actor) => {
                     const actorDraft = narrativeDraft.participants.find((item) => item.kind === actor.kind && item.id === actor.id) ?? emptyStoryNarrativeParticipant(actor.kind, actor.id)
                     return <details className="story-narrative__actor" key={`${actor.kind}:${actor.id}`}>
-                      <summary><span>{actor.name}</span><small>{actor.kind === 'character' ? 'PJ' : 'PNJ'}</small></summary>
+                      <summary><span>{actor.name}</span><small>{actor.kind === 'character' ? 'PJ' : actor.kind === 'npc' ? 'PNJ' : 'Organización'}</small></summary>
                       <div className="story-narrative__fields">{participantNarrativeFields.map((field) => <label key={field.key}><span>{field.label}</span><textarea value={actorDraft[field.key] ?? ''} disabled={readOnly} maxLength={4000} onChange={(event) => updateNarrativeParticipant(actor.kind, actor.id, field.key, event.target.value)} /></label>)}</div>
                     </details>
                   })}</div>}
@@ -555,7 +568,7 @@ export function ChronicleStoryWorkspace({ chronicleId, associatedCharacters, cre
                       aria-pressed={milestone.completed}
                       onClick={() => void perform('milestone:' + milestone.key, () => storyGateway.milestone(chronicleId, selected.id, milestone.key, {
                         expectedRevision: selected.revision,
-                        completed: !milestone.completed,
+                        status: milestone.completed ? 'planned' : 'achieved',
                         note: milestoneNoteDrafts[milestone.key]?.trim() || null,
                       }))}
                     >
@@ -570,7 +583,7 @@ export function ChronicleStoryWorkspace({ chronicleId, associatedCharacters, cre
                     >
                       <strong>{milestoneLabels[milestone.key]}</strong>
                     </button>
-                    <small>{milestone.completed ? 'Completado' : 'Pendiente'}</small>
+                    <small>{milestoneStatusLabels[milestone.status]}</small>
                   </article>
                 )
               })}
@@ -578,6 +591,7 @@ export function ChronicleStoryWorkspace({ chronicleId, associatedCharacters, cre
             {selectedMilestone !== null ? (
               <div className="story-milestone-editor" aria-label={'Editar ' + milestoneLabels[selectedMilestone.key]}>
                 <div className="story-milestone-editor__heading"><div><span>Descripción del hito</span><strong>{milestoneLabels[selectedMilestone.key]}</strong></div><button type="button" aria-label="Cerrar edición del hito" onClick={() => setSelectedMilestoneKey(null)}>×</button></div>
+                <label className="story-milestone-editor__status"><span>Estado narrativo</span><select value={selectedMilestone.status} disabled={readOnly || operation !== null} onChange={(event) => void perform('milestone-status:' + selectedMilestone.key, () => storyGateway.milestone(chronicleId, selected.id, selectedMilestone.key, { expectedRevision: selected.revision, status: event.target.value as ChronicleStoryMilestoneApiStatus, note: milestoneNoteDrafts[selectedMilestone.key]?.trim() || null }))}><option value="planned">Planificado</option><option value="achieved">Alcanzado</option><option value="discarded">Descartado</option><option value="modified">Modificado</option></select><small>Solo «Alcanzado» se registra como hito cumplido; los demás estados no afirman que ocurriera.</small></label>
                 <textarea
                   value={milestoneNoteDrafts[selectedMilestone.key] ?? ''}
                   disabled={readOnly}
@@ -614,6 +628,7 @@ export function ChronicleStoryWorkspace({ chronicleId, associatedCharacters, cre
         {contextFocus === 'events' || contextFocus === 'all' ? <ContextGroup title="Sucesos" items={events.map((item) => ({ id: item.id, label: item.title }))} selected={context.eventIds} onToggle={(id) => setContext((current) => ({ ...current, eventIds: toggleId(current.eventIds, id) }))} /> : null}
         {contextFocus === 'cast' || contextFocus === 'all' ? <ContextGroup title="Personajes jugadores" items={associatedCharacters.map((item) => ({ id: item.characterId, label: item.name || 'Personaje sin nombre' }))} selected={context.characterIds} onToggle={(id) => setContext((current) => ({ ...current, characterIds: toggleId(current.characterIds, id) }))} /> : null}
         {contextFocus === 'cast' || contextFocus === 'all' ? <ContextGroup title="PNJ" items={npcs.map((item) => ({ id: item.id, label: `${item.name} · ${resourceVisibilityLabel(item)}` }))} selected={context.npcIds} onToggle={(id) => setContext((current) => ({ ...current, npcIds: toggleId(current.npcIds, id) }))} loading={contextCatalogLoading} error={contextCatalogError} /> : null}
+        {contextFocus === 'cast' || contextFocus === 'all' ? <ContextGroup title="Organizaciones" items={organizations.map((item) => ({ id: item.id, label: `${item.name} · ${resourceVisibilityLabel(item)}` }))} selected={context.organizationIds} onToggle={(id) => setContext((current) => ({ ...current, organizationIds: toggleId(current.organizationIds, id) }))} loading={contextCatalogLoading} error={contextCatalogError} /> : null}
         {contextFocus === 'locations' || contextFocus === 'all' ? <ContextGroup title="Localizaciones" items={locations.map((item) => ({ id: item.id, label: `${item.name} · ${resourceVisibilityLabel(item)}` }))} selected={context.locationIds} onToggle={(id) => setContext((current) => ({ ...current, locationIds: toggleId(current.locationIds, id) }))} loading={contextCatalogLoading} error={contextCatalogError} /> : null}
       </div><footer><button type="button" onClick={() => setShowContext(false)}>Cancelar</button><button type="button" className="story-primary" disabled={operation !== null} onClick={() => void perform('context', () => storyGateway.replaceContext(chronicleId, selected.id, { expectedRevision: selected.revision, ...context })).then(() => setShowContext(false))}>Guardar relaciones</button></footer></div></div> : null}
     </section>

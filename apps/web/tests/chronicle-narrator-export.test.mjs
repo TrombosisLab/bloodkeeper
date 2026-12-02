@@ -28,7 +28,8 @@ test('includes narrator secrets but never other players private notes', () => {
 })
 test('Markdown y JSON incluyen motivaciones y trasfondo solo en exportación privada', () => {
   const data = input()
-  data.stories[0].narrativeContext = { hiddenTruth: 'SECRETO_HISTORIA', plannedNextMoves: 'PLAN_NO_REALIZADO', participants: [{ id:'actor-id', kind:'npc', motivation:'MOTIVO_ACTOR' }] }
+  data.stories[0].organizations = [{ id:'organization-story-id', name:'Círculo del Puerto', status:'active' }]
+  data.stories[0].narrativeContext = { hiddenTruth: 'SECRETO_HISTORIA', plannedNextMoves: 'PLAN_NO_REALIZADO', participants: [{ id:'actor-id', kind:'npc', motivation:'MOTIVO_ACTOR' }, { id:'organization-story-id', kind:'organization', motivation:'Busca controlar el muelle' }] }
   data.narratorNpcs = [{ id:'npc-id', chronicleId:'c', kind:'npc', name:'PNJ', metadata:{ npcDossier:{ narrative:{ fears:'MIEDO_PRIVADO', notAllowed:'NO_EXPORTAR' } } } }]
   data.narratorNpcs[0].metadata.npcDossier.narrative.knownInformation = 'SABE_QUIEN_ROBO_EL_EXPEDIENTE'
   data.narratorNpcs[0].metadata.npcDossier.narrative.falseBeliefs = 'CREE_QUE_EL_TESTIGO_MURIO'
@@ -38,9 +39,35 @@ test('Markdown y JSON incluyen motivaciones y trasfondo solo en exportación pri
   assert.equal(json.narratorNpcs[0].narrative.fears, 'MIEDO_PRIVADO')
   assert.equal(json.narratorNpcs[0].narrative.knownInformation, 'SABE_QUIEN_ROBO_EL_EXPEDIENTE')
   assert.equal(json.narratorNpcs[0].narrative.falseBeliefs, 'CREE_QUE_EL_TESTIGO_MURIO')
+  assert.deepEqual(json.stories[0].organizationIds, ['organization-story-id'])
+  assert.equal(json.stories[0].narrativeContext.participants[1].id, 'organization-story-id')
   assert.ok(!JSON.stringify(json).includes('NO_EXPORTAR'))
   assert.ok(!buildChronicleContext(data.shared).includes('MIEDO_PRIVADO'))
   assert.throws(() => buildNarratorJson({ ...data, viewerUserId: 'player' }), /Solo el narrador/)
+})
+test('la exportación privada incluye capacidades mecánicas de PNJ y excluye claves no válidas', () => {
+  const data = input()
+  data.narratorNpcs = [{ id:'npc-mechanics-id', chronicleId:'c', kind:'npc', name:'Guardia', metadata:{ npcDossier:{
+    alias:'El Vigía', clan:'Nosferatu', generation:'8.ª', faction:'Círculo del puerto', influence:3, resources:2,
+    attributes:{ Fuerza:4, Destreza:3, Intrusa:5 }, skills:{ Pelea:4, Sigilo:5, Hackear:5 },
+    traits:['Olfato agudo'], disciplines:['Ofuscación'], disciplineDetails:[{ name:'Ofuscación', rating:3, powers:['Manto de sombras'] }, { name:'Inválida', rating:9, powers:['Ignorar límites'] }],
+    narrative:{ currentPlan:'Vigila el muelle' }, playerVisible:[], unexpectedSecret:'NO_EXPORTAR',
+  } } }]
+  const json = JSON.parse(buildNarratorJson(data))
+  const npc = json.narratorNpcs[0]
+  assert.equal(json.schemaVersion, '1.1.0')
+  assert.equal(npc.identity.clan, 'Nosferatu')
+  assert.deepEqual(npc.capabilities.attributes, { Fuerza:4, Destreza:3 })
+  assert.deepEqual(npc.capabilities.skills, { Pelea:4, Sigilo:5 })
+  assert.deepEqual(npc.capabilities.disciplineDetails, [{ name:'Ofuscación', rating:3, powers:['Manto de sombras'] }])
+  assert.equal(npc.narrative.currentPlan, 'Vigila el muelle')
+  assert.ok(!JSON.stringify(json).includes('NO_EXPORTAR'))
+  const markdown = buildNarratorContext(data)
+  assert.match(markdown, /Capacidades mecánicas de PNJ/)
+  assert.match(markdown, /Fuerza: 4\/5/)
+  assert.match(markdown, /Ofuscación 3\/5 — Manto de sombras/)
+  assert.ok(!buildChronicleContext(data.shared).includes('Nosferatu'))
+  assert.ok(!buildChronicleContext(data.shared).includes('Manto de sombras'))
 })
 test('private export includes typed resource dossiers and strips unknown metadata fields', () => {
   const data = input()
@@ -70,7 +97,7 @@ test('versioned JSON includes private planning without treating pending scenes a
   data.backdrop = { version:1, groups:[], links:[], notes:[{ id:'move-db-id', title:'La policía avanza', references:[], worldMove:{ actor:null, objective:'Objetivo', motivation:'Motivo', plannedAction:'Acción', activationCondition:'Condición', trigger:'Mañana', potentialConsequences:'Riesgo', status:'planned', clock:{label:'Alerta',current:1,total:4} } }] }
   data.privateRelationships = { ownerId:'n', privateMap:{ cards:[], connections:[{ id:'edge-db-id', from:'a', to:'b', direction:'forward', relationType:'alliance', label:'', narrative:{ origin:'favor antiguo', trustLevel:2 } }] } }
   const json = JSON.parse(buildNarratorJson(data, '2026-11-30T00:00:00.000Z'))
-  assert.equal(json.schemaVersion, '1.0.0')
+  assert.equal(json.schemaVersion, '1.1.0')
   assert.equal(json.sessions[0].narrativeContext.openingHook, 'GANCHO_PRIVADO')
   assert.equal(json.sessions[0].scenes[0].status, 'pending')
   assert.equal(json.worldMoves[0].status, 'planned')
@@ -181,9 +208,13 @@ test('private scope explicitly applies exclusions only to shared block', () => {
 })
 test('all private milestone keys are rendered in Spanish', () => {
   const data = input()
-  data.stories[0].milestones = ['hook', 'first_turn', 'revelation', 'climax', 'resolution'].map(key => ({ key, completed: false, note: '' }))
+  data.stories[0].revision = 9
+  data.stories[0].milestones = ['hook', 'first_turn', 'revelation', 'climax', 'resolution'].map((key, index) => ({ key, status: ['planned', 'achieved', 'discarded', 'modified', 'planned'][index], completed: index === 1, note: '' }))
   const result = buildNarratorContext(data)
-  for (const label of ['Inicio / gancho', 'Primer giro', 'Revelación', 'Clímax', 'Resolución']) assert.ok(result.includes('Hito ' + label + ' — Pendiente'))
+  for (const [label, status] of [['Inicio / gancho', 'Planificado'], ['Primer giro', 'Alcanzado'], ['Revelación', 'Descartado'], ['Clímax', 'Modificado'], ['Resolución', 'Planificado']]) assert.ok(result.includes('Hito ' + label + ' — ' + status))
+  const exported = JSON.parse(buildNarratorJson(data))
+  assert.equal(exported.stories[0].revision, 9)
+  assert.deepEqual(exported.stories[0].milestones.map(({ status }) => status), ['planned', 'achieved', 'discarded', 'modified', 'planned'])
   assert.doesNotMatch(result, /Hito hook|Hito first/)
 })
 test('session notes have Spanish states and preserve unknown values safely', () => {

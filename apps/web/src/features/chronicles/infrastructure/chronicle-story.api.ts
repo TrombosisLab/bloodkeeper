@@ -5,6 +5,7 @@ import type {
   ChronicleStoryApiSnapshot,
   ChronicleStoryGuide,
   ChronicleStoryMilestoneApiKey,
+  ChronicleStoryMilestoneApiStatus,
   CreateChronicleStoryApiRequest,
   CompleteChronicleStoryApiRequest,
   ReplaceChronicleStoryContextApiRequest,
@@ -135,7 +136,7 @@ export interface ChronicleStoryGateway {
   update(chronicleId: string, storyId: string, body: UpdateChronicleStoryApiRequest): Promise<ChronicleStoryApiSnapshot>
   activate(chronicleId: string, storyId: string, expectedRevision: number): Promise<ChronicleStoryApiSnapshot>
   archive(chronicleId: string, storyId: string, expectedRevision: number): Promise<ChronicleStoryApiSnapshot>
-  milestone(chronicleId: string, storyId: string, key: ChronicleStoryMilestoneApiKey, body: { readonly expectedRevision: number; readonly completed: boolean; readonly note?: string | null }): Promise<ChronicleStoryApiSnapshot>
+  milestone(chronicleId: string, storyId: string, key: ChronicleStoryMilestoneApiKey, body: { readonly expectedRevision: number; readonly completed?: boolean; readonly status?: ChronicleStoryMilestoneApiStatus; readonly note?: string | null }): Promise<ChronicleStoryApiSnapshot>
   addReminder(chronicleId: string, storyId: string, body: { readonly expectedRevision: number; readonly text: string }): Promise<ChronicleStoryApiSnapshot>
   updateReminder(chronicleId: string, storyId: string, reminderId: string, body: { readonly expectedRevision: number; readonly text?: string; readonly resolved?: boolean }): Promise<ChronicleStoryApiSnapshot>
   removeReminder(chronicleId: string, storyId: string, reminderId: string, expectedRevision: number): Promise<ChronicleStoryApiSnapshot>
