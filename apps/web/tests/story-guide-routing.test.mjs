@@ -44,11 +44,11 @@ test('labels avoid each other on a spacious fan-out and retain complete text', (
   assert.ok(a.x+a.w<=b.x || b.x+b.w<=a.x || a.y+a.h<=b.y || b.y+b.h<=a.y)
   for(const e of edges) assert.equal(routes.get(e.id).labelLines.join(' '),e.label)
 })
-test('selection only changes presentation; blank canvas clears focus and muted arrows remain visible', () => {
+test('selection only changes presentation; Escape clears focus and muted arrows remain visible', () => {
   const ui=readFileSync(new URL('../src/features/chronicles/components/ChronicleStoryGuideWorkspace.tsx',import.meta.url),'utf8')
   const css=readFileSync(new URL('../src/features/chronicles/components/chronicle-story-guide-workspace.css',import.meta.url),'utf8')
   assert.match(ui,/selectedId === connection.from \|\| selectedId === connection.to/)
-  assert.match(ui,/closest\('\.story-guide-card'\)\) setSelectedId\(null\)/)
+  assert.match(ui,/onKeyDown=\{\(event\) => \{ if \(event\.target !== event\.currentTarget\) return; if \(event\.key === 'Escape'\) \{ setSelectedId\(null\); return/)
   assert.match(css,/g\.is-muted \{ opacity: \.32;/)
 })
 test('dense laboratory labels never overlap cards or previously placed labels', () => {

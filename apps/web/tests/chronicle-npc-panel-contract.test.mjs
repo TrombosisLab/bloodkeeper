@@ -57,7 +57,7 @@ test(
     )
     assert.match(
       workspace,
-      /canManageNpcs \? \([\s\S]*<ChronicleNpcPanel/,
+      /section\.id !== 'npc' \|\| canManageNpcs/,
     )
   },
 )

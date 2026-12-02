@@ -353,7 +353,7 @@ export function ChronicleStoryGuideWorkspace({ chronicleId, guide, readOnly, sav
               <div className="story-guide__empty"><span>✦</span><h3>Empieza con una pista</h3><p>Añade lo que la coterie encuentra primero. Después conecta esa pista con personas, lugares, documentos o decisiones.</p></div>
             ) : (
               <div className="story-guide__canvas-scale" style={{ width: canvasWidth * zoom, height: canvasHeight * zoom }}>
-                <div ref={canvasRef} className="story-guide__canvas" onClick={(event) => { if (!(event.target as HTMLElement).closest('.story-guide-card')) setSelectedId(null) }} style={{ width: canvasWidth, height: canvasHeight, transform: `scale(${zoom})` }}>
+                <div ref={canvasRef} className="story-guide__canvas" style={{ width: canvasWidth, height: canvasHeight, transform: `scale(${zoom})` }}>
                   <svg className="story-guide__edges" width={canvasWidth} height={canvasHeight} aria-label="Conexiones entre tarjetas">
                     <defs>{colors.map((color) => <marker key={color.value} id={`story-guide-arrow-${color.value}`} markerWidth="9" markerHeight="9" refX="7" refY="4.5" orient="auto"><path d="M0 0L9 4.5L0 9Z" /></marker>)}</defs>
                     {visibleConnections.map((connection) => {
@@ -379,7 +379,7 @@ export function ChronicleStoryGuideWorkspace({ chronicleId, guide, readOnly, sav
                     aria-pressed={selectedId === card.id}
                     onClick={() => setSelectedId(card.id)}
                     onDoubleClick={() => openEditor(card.id)}
-                    onKeyDown={(event) => { if (event.target === event.currentTarget && (event.key === 'Enter' || event.key === ' ')) { event.preventDefault(); openEditor(card.id) } }}
+                    onKeyDown={(event) => { if (event.target !== event.currentTarget) return; if (event.key === 'Escape') { setSelectedId(null); return } if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); openEditor(card.id) } }}
                     onPointerDown={(event) => onCardPointerDown(event, card)}
                     onPointerMove={(event) => onCardPointerMove(event, card)}
                     onPointerUp={(event) => { if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId) }}

@@ -57,7 +57,7 @@ test(
     )
     assert.match(
       workspace,
-      /canManageLocations \? \([\s\S]*<ChronicleLocationPanel/,
+      /section\.id !== 'location' \|\| canManageLocations/,
     )
   },
 )

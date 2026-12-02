@@ -13,7 +13,7 @@ const dashboardStyles = await readFile(
 
 test('Inicio móvil prioriza la crónica elegida y pliega las demás', () => {
   assert.match(dashboardSource, /dashboard-mobile-chronicles/)
-  assert.match(dashboardSource, /renderChronicleCard\(selectedChronicle, true\)/)
+  assert.match(dashboardSource, /typeof selectedChronicle\?\.id === 'string'[\s\S]{0,100}typeof selectedChronicle\.name === 'string'[\s\S]{0,120}renderChronicleCard\([\s\S]{0,120}selectedChronicle\.id[\s\S]{0,100}selectedChronicle\.name[\s\S]{0,100}true,/)
   assert.match(dashboardSource, /Ver mis otras \{otherChronicles\.length\} crónicas/)
   assert.match(dashboardSource, /otherChronicles\.map\(\(chronicle\) => renderChronicleCard\(chronicle\)\)/)
 })

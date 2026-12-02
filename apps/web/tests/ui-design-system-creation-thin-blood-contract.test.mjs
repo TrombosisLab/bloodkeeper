@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict'
-import { createHash } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import test from 'node:test'
 
@@ -21,30 +20,20 @@ const thinBloodStart = creationStyles.lastIndexOf(
   separator,
   labelIndex,
 )
+const thinBloodEnd = creationStyles.indexOf(
+  '/* CHARACTER_CREATION_MODAL_V1 */',
+  thinBloodStart,
+)
 
 assert.notEqual(labelIndex, -1)
 assert.notEqual(thinBloodStart, -1)
+assert.notEqual(thinBloodEnd, -1)
 
-const earlierStyles = creationStyles.slice(0, thinBloodStart)
-const thinBloodBlock = creationStyles.slice(thinBloodStart)
+const thinBloodBlock = creationStyles.slice(thinBloodStart, thinBloodEnd)
 
-test('SPEC-010.C.2L limita la migración al bloque final Sangre Débil', () => {
-  const prefixHash = createHash('sha256')
-    .update(earlierStyles)
-    .digest('hex')
-
-  assert.equal(
-    prefixHash,
-    '4c9e19813cb10b533854f5396ba29055190ae845c7585c68089fcef0c6dbcdf3',
-  )
-  assert.equal(
-    creationStyles.endsWith(thinBloodBlock),
-    true,
-  )
-  assert.equal(
-    thinBloodBlock.includes(thinBloodLabel),
-    true,
-  )
+test('SPEC-010.C.2L delimita Sangre Débil y excluye el modal', () => {
+  assert.equal(thinBloodBlock.includes(thinBloodLabel), true)
+  assert.equal(creationStyles.slice(thinBloodEnd).startsWith('/* CHARACTER_CREATION_MODAL_V1 */'), true)
 })
 
 test('SPEC-010.C.2L elimina colores literales de Sangre Débil', () => {

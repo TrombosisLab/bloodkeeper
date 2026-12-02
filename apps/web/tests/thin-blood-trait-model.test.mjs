@@ -20,6 +20,14 @@ const EXPECTED_FLAWS = [
   'Marcado por la Camarilla',
   'Rechazado por los Anarquistas',
   'Temperamento Bestial',
+  'Heliofobia',
+  'Terrores Nocturnos',
+  'Portadores de la Plaga',
+  'Bebedor Torpe',
+  'Desvaído por el Sol',
+  'Delator Sobrenatural',
+  'Presencia Crepuscular',
+  'Ansia Sin Fin',
 ]
 
 const EXPECTED_MERITS = [
@@ -31,6 +39,12 @@ const EXPECTED_MERITS = [
   'Resiliencia Vampírica',
   'Sangre Vinculante',
   'Vívido',
+  'Sangre Abominable',
+  'A Prueba de Fe',
+  'Poco Apetito',
+  'Sueño Lúcido',
+  'Semblante de Mortalidad',
+  'Bebedor Rápido',
 ]
 
 test(
@@ -46,17 +60,17 @@ test(
 )
 
 test(
-  'el catálogo CORE contiene exactamente 16 rasgos de Sangre Débil',
+  'el catálogo CORE contiene los 30 rasgos de Sangre Débil aprobados',
   () => {
     assert.equal(
       thinBloodTraitDefinitions.length,
-      16,
+      30,
     )
   },
 )
 
 test(
-  'el catálogo CORE contiene exactamente 8 Méritos y 8 Defectos',
+  'el catálogo CORE contiene exactamente 14 Méritos y 16 Defectos',
   () => {
     const merits =
       getThinBloodTraitDefinitionsByCategory(
@@ -70,12 +84,12 @@ test(
 
     assert.equal(
       merits.length,
-      8,
+      14,
     )
 
     assert.equal(
       flaws.length,
-      8,
+      16,
     )
 
     assert.deepEqual(

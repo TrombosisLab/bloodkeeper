@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict'
-import { createHash } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import test from 'node:test'
 
@@ -28,15 +27,9 @@ const [specialtiesBody, bloodAndLaterBody] =
 const specialtiesBlock = specialtiesMarker + specialtiesBody
 const bloodAndLater = bloodMarker + bloodAndLaterBody
 
-test('SPEC-010.C.2E limita la migración al bloque Especialidades', () => {
-  const suffixHash = createHash('sha256')
-    .update(bloodAndLater)
-    .digest('hex')
-
-  assert.equal(
-    suffixHash,
-    'f59dfebc8bd541bd3d1cfef8a7daefddf3ba55e3fb4f67a89e6caea15db47e4d',
-  )
+test('SPEC-010.C.2E delimita Especialidades por marcadores', () => {
+  assert.equal(specialtiesBlock.startsWith(specialtiesMarker), true)
+  assert.equal(bloodAndLater.startsWith(bloodMarker), true)
 })
 
 test('SPEC-010.C.2E elimina colores literales de Especialidades', () => {

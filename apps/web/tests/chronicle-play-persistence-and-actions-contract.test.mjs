@@ -9,15 +9,16 @@ const dossier = await readFile(new URL('../src/features/chronicles/components/Ch
 test('Jugar persiste notas y abre la ficha real', () => {
   assert.match(play, /chronicleSessionParticipantNotesApi\.load/)
   assert.match(play, /chronicleSessionParticipantNotesApi\.update/)
-  assert.match(play, /onOpenCharacter\(characterId\)/)
+  assert.match(play, /onOpenCharacter\(characterId,\s*chronicleId\)/)
   assert.doesNotMatch(play, /setSavedPrivate\(true\)/)
   assert.doesNotMatch(play, /La ficha completa se abrirá desde Personajes/)
 })
 
 test('Jugar no conserva botones decorativos sin acción', () => {
-  assert.match(play, /setShowAllSessions/)
+  assert.match(play, /value=\{session\?\.id \?\? ''\}/)
+  assert.match(play, /sessions\.map\(/)
   assert.doesNotMatch(play, /<button type="button" disabled=\{!session\}>Abrir sesión<\/button>/)
-  assert.match(detail, /onOpenCharacter=\{onOpenCharacter\}/)
+  assert.match(detail, /onOpenCharacter=\{\(characterId\) =>\s*onOpenCharacter\?\.\(characterId, chronicleId\)\}/)
 })
 
 test('el alta contextual solo aparece al desplegarse', () => {

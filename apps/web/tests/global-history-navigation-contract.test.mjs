@@ -46,7 +46,8 @@ test('Historia es una sección global con ruta propia', () => {
 
 test('el archivo histórico permite ordenar, publicar y relacionar sin encerrar la entrada en una crónica', () => {
   assert.doesNotMatch(page, /global-history__intro/)
-  assert.match(page, /Categorías históricas/)
+  assert.match(page, /aria-label="Archivo de Historia"/)
+  assert.match(page, /<span>Orden<\/span>/)
   assert.match(page, /Año inicial/)
   assert.match(page, /Periodo mostrado/)
   assert.match(page, /Visibilidad/)
@@ -55,8 +56,8 @@ test('el archivo histórico permite ordenar, publicar y relacionar sin encerrar 
 })
 
 test('el detalle respeta los filtros y el editor bloquea el desplazamiento del fondo', () => {
-  assert.match(page, /const selected =\s*filtered\.find/)
-  assert.match(page, /filtered\[0\] \?\? null/)
+  assert.match(page, /const selected =\s*pageEntries\.find/)
+  assert.match(page, /pageEntries\[0\] \?\? null/)
   assert.match(page, /selected\?\.id === entry\.id/)
   assert.match(page, /Sin resultados/)
   assert.match(page, /document\.body\.style\.overflow = 'hidden'/)

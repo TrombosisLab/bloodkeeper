@@ -4,7 +4,10 @@ import assert from 'node:assert/strict';
 const source = readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8');
 const marker = '/* BLOODKEEPER_INVESTIGATION_TABS_MOBILE_V1 */';
 assert.ok(source.includes(marker));
-const css = source.slice(source.indexOf(marker));
+const sectionMarker = /\/\* [A-Z][A-Z0-9_-]*_V\d+[^*]*\*\//g;
+sectionMarker.lastIndex = source.indexOf(marker) + marker.length;
+const nextMarker = sectionMarker.exec(source);
+const css = source.slice(source.indexOf(marker), nextMarker?.index ?? source.length);
 test('dos columnas solo en móvil', () => {
   assert.match(css, /@media \(max-width: 720px\)/);
   assert.match(css, /grid-template-columns: repeat\(2, minmax\(0, 1fr\)\)/);

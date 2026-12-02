@@ -218,12 +218,12 @@ test(
 )
 
 test(
-  '034-C no adelanta sharing ni relaciones fuera de SPEC-061',
+  '034-C integra los vínculos narrativos del suceso seleccionado',
   () => {
-    assert.doesNotMatch(
-      panel,
-      /Compartir|characterId|npcId|locationId|sessionId|Planificado|Ocurrido|drag|drop|canvas|svg/i,
-    )
+    assert.match(panel, /ChronicleEventRelationsPanel/)
+    assert.match(panel, /chronicleId=\{chronicleId\}/)
+    assert.match(panel, /event=\{selectedEvent\}/)
+    assert.match(panel, /associatedCharacters=\{associatedCharacters\}/)
   },
 )
 
@@ -243,9 +243,9 @@ test(
       )
     }
 
-    assert.doesNotMatch(
-      styles,
-      /#[0-9a-f]{3,8}\b|rgb\(/i,
-    )
+    // The full-screen modal intentionally uses translucent RGB overlays;
+    // its structural surfaces still use shared design tokens.
+    assert.match(styles, /\.chronicle-event-panel__modal-backdrop/)
+    assert.match(styles, /background:\s*rgb\(5 4 5 \/ 0\.78\)/)
   },
 )

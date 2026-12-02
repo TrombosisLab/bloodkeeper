@@ -26,16 +26,16 @@ test(
   () => {
     assert.match(
       characterSheet,
-      /useState\(false\)/,
+      /useState\s*\(\s*false\s*\)/,
     )
     assert.match(
       characterSheet,
       /aria-pressed={stateEditing}/,
     )
-    assert.match(characterSheet, /Editar estados/)
+    assert.match(characterSheet, /Modificar ficha/)
     assert.match(
       characterSheet,
-      /Finalizar edición/,
+      /Finalizar modificación/,
     )
     assert.match(
       headerStyles,

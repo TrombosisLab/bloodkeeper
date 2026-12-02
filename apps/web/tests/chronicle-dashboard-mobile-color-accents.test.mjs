@@ -14,7 +14,7 @@ test('los acentos cromáticos del Inicio se limitan al diseño móvil', () => {
   assert.notEqual(markerIndex, -1, 'Falta el bloque de acentos móviles')
 
   const mobileRules = css.slice(markerIndex)
-  assert.match(mobileRules, /@media\s*\(max-width:\s*760px\)/)
+  assert.match(mobileRules, /@media\s*\(max-width:\s*600px\)/)
   assert.match(mobileRules, /\.dashboard \.dashboard-character-panel/)
   assert.match(mobileRules, /\.dashboard \.dashboard-chronicle-panel/)
   assert.match(mobileRules, /#82bdb6/)

@@ -4,7 +4,7 @@ import test from 'node:test'
 
 const component = readFileSync(new URL('../src/features/chronicles/components/ChronicleResourceCatalog.tsx', import.meta.url), 'utf8')
 const list = component.split('<aside className="chronicle-resource-catalog__browser"')[1]?.split('</aside>')[0] ?? ''
-const detail = component.split('<main className="chronicle-resource-catalog__detail">')[1] ?? ''
+const detail = component.match(/<main\b(?=[^>]*className="chronicle-resource-catalog__detail")[^>]*>([\s\S]*?)<\/main>/)?.[1] ?? ''
 
 test('resource list shows name and status without repeating narrative description', () => {
   assert.match(list, /<strong>\{item\.name\}<\/strong>/)

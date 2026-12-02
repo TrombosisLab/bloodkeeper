@@ -23,7 +23,7 @@ test(
   () => {
     assert.match(
       sheet,
-      /characterId \? \([\s\S]*<PersistedCharacterValidation[\s\S]*characterId=\{characterId\}/,
+      /characterId && !readOnly \? \([\s\S]*<PersistedCharacterValidation[\s\S]*characterId=\{characterId\}/,
     )
   },
 )

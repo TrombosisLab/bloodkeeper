@@ -11,16 +11,15 @@ const styles = readFileSync(
   'utf8',
 )
 
-test('Historia ofrece un listado plegable y accesible en móvil', () => {
-  assert.match(component, /mobileTimelineOpen/)
-  assert.match(component, /aria-expanded=\{mobileTimelineOpen\}/)
-  assert.match(component, /aria-controls="global-history-mobile-browser"/)
-  assert.match(component, /global-history__mobile-list-toggle/)
-  assert.match(component, /setMobileTimelineOpen\(false\)/)
-  assert.match(styles, /HISTORY_MOBILE_UX_V1/)
+test('Historia abre el detalle en móvil y ofrece retorno accesible al listado', () => {
+  assert.match(component, /mobileDetailOpen/)
+  assert.match(component, /aria-label="Volver al listado"/)
+  assert.match(component, /setMobileDetailOpen\(true\)/)
+  assert.match(component, /setMobileDetailOpen\(false\)/)
+  assert.match(styles, /HISTORY_MOBILE_UX_V2/)
   assert.match(styles, /@media\s*\(max-width:\s*760px\)/)
-  assert.match(styles, /global-history__timeline:not\(\.is-mobile-open\)\s*>\s*#global-history-mobile-browser/)
-  assert.match(styles, /global-history__timeline\.is-mobile-open\s*>\s*#global-history-mobile-browser/)
+  assert.match(styles, /global-history:not\(\.is-mobile-detail-open\) \.global-history__detail/)
+  assert.match(styles, /global-history\.is-mobile-detail-open \.global-history__timeline/)
 })
 
 test('La imagen no hereda el degradado global de los botones', () => {

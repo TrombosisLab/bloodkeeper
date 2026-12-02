@@ -19,7 +19,7 @@ async function run(options = {}) {
     assert.equal(init.cache, 'no-store')
     const path = url.slice(`/api/chronicles/${chronicle.id}`.length)
     let value
-    if (path.startsWith('/sessions?') || path.startsWith('/stories/shared?')) value = { items: [], nextOffset: null }
+    if (path.startsWith('/sessions?') || path.startsWith('/stories/shared?') || path.startsWith('/resources?')) value = { items: [], nextOffset: null }
     else if (path === '/notebook') value = { items: [], canManage: options.narrator === true, viewerUserId: options.narrator ? 'owner' : 'player' }
     else if (path.startsWith('/stories?')) value = { items: [], nextOffset: null }
     else if (path === '/notebook/context') value = options.context ?? baseContext()

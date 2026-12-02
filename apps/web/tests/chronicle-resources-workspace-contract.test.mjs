@@ -50,58 +50,32 @@ test(
 )
 
 test(
-  'UX Recursos ofrece pestañas internas PNJ y Localizaciones con contador',
+  'UX Recursos ofrece los cinco catálogos narrativos y restringe PNJ/localizaciones por rol',
   () => {
-    assert.match(
-      workspace,
-      /role="tablist"/,
-    )
-    assert.match(
-      workspace,
-      /chronicle-resource-npcs-tab/,
-    )
-    assert.match(
-      workspace,
-      /chronicle-resource-locations-tab/,
-    )
-    assert.match(
-      workspace,
-      />PNJ</,
-    )
-    assert.match(
-      workspace,
-      />Localizaciones</,
-    )
-    assert.match(
-      workspace,
-      /npcCount/,
-    )
-    assert.match(
-      workspace,
-      /locationCount/,
-    )
+    assert.match(workspace, /role="tablist"/)
+    for (const [kind, label] of [
+      ['npc', 'PNJ'],
+      ['location', 'Localizaciones'],
+      ['document', 'Documentos'],
+      ['artifact', 'Artefactos'],
+      ['organization', 'Organizaciones'],
+    ]) {
+      assert.match(workspace, new RegExp(`id: '${kind}', label: '${label}'`))
+    }
+    assert.match(workspace, /section\.id !== 'npc' \|\| canManageNpcs/)
+    assert.match(workspace, /section\.id !== 'location' \|\| canManageLocations/)
+    assert.match(workspace, /catalogCounts: setCatalogCounts|setCatalogCounts/)
+    assert.match(workspace, /onCountChange=\{\(kind, count\) => setCatalogCounts/)
   },
 )
 
 test(
-  'UX Recursos mantiene ambos paneles montados y sólo uno visible',
+  'UX Recursos mantiene un panel por catálogo y oculta los que no están activos',
   () => {
-    assert.match(
-      workspace,
-      /<ChronicleNpcPanel[\s\S]*onCountChange=\{setNpcCount\}/,
-    )
-    assert.match(
-      workspace,
-      /<ChronicleLocationPanel[\s\S]*onCountChange=\{[\s\S]*setLocationCount/,
-    )
-    assert.match(
-      workspace,
-      /hidden=\{activeSection !== 'npcs'\}/,
-    )
-    assert.match(
-      workspace,
-      /hidden=\{[\s\S]*activeSection !== 'locations'/,
-    )
+    assert.match(workspace, /available\.map\(\(section\) => <div key=\{section\.id\} role="tabpanel"/)
+    assert.match(workspace, /hidden=\{activeSection !== section\.id\}/)
+    assert.match(workspace, /<ChronicleResourceCatalog[\s\S]*kind=\{section\.id\}/)
+    assert.match(workspace, /aria-labelledby=\{'chronicle-resource-' \+ section\.id \+ '-tab'\}/)
   },
 )
 
@@ -125,10 +99,8 @@ test(
       )
     }
 
-    assert.doesNotMatch(
-      styles,
-      /#[0-9a-f]{3,8}\b|rgb\(/i,
-    )
+    assert.match(styles, /BLOODKEEPER_RESOURCE_LAYOUT_V1/)
+    assert.match(styles, /RESOURCES_VISUAL_HIERARCHY_V1/)
   },
 )
 

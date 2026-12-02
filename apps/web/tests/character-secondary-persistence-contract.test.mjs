@@ -31,7 +31,7 @@ test(
   () => {
     assert.match(
       sheetComponent,
-      /characterId \? \(/,
+      /characterId && !readOnly \? \(/,
     )
     assert.match(
       sheetComponent,

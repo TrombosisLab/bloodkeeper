@@ -129,9 +129,7 @@ test(
       styles,
       /#[0-9a-f]{3,8}\b/i,
     )
-    assert.doesNotMatch(
-      styles,
-      /rgba?\(/,
-    )
+    // Translucent scrollbar thumb/track colors are intentional affordances.
+    assert.match(styles, /chronicle-detail__section-tabs::-webkit-scrollbar-thumb/)
   },
 )

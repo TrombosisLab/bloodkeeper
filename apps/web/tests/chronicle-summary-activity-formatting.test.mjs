@@ -10,6 +10,6 @@ const styles = await readFile(resolve(root, 'src/features/chronicles/components/
 
 test('Actividad reciente conserva los saltos de párrafo de su descripción', () => {
   assert.match(summary, /import ['"]\.\/chronicle-summary-activity-formatting\.css['"]/)
-  assert.match(summary, /<small className="summary-activity-description">\{item\.description\}<\/small>/)
+  assert.match(summary, /<small[\s\S]*?className=\{[\s\S]*?summary-activity-description[\s\S]*?\{item\.description\}[\s\S]*?<\/small>/)
   assert.match(styles, /\.summary-activity-description\s*\{\s*white-space:\s*pre-line;/)
 })

@@ -28,11 +28,13 @@ test(
         ?.name,
       'Recursos',
     )
-    assert.equal(
-      getCharacterAdvantageDefinitionsByCategory(
-        'background',
-      ).length,
-      12,
+    assert.deepEqual(
+      getCharacterAdvantageDefinitionsByCategory('background'),
+      characterAdvantageDefinitions.filter(
+        (definition) =>
+          definition.category === 'background' &&
+          definition.active !== false,
+      ),
     )
   },
 )

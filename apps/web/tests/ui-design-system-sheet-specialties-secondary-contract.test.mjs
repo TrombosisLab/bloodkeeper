@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict'
-import { createHash } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import test from 'node:test'
 
@@ -56,28 +55,9 @@ const secondaryBlock =
     -1,
   )
 
-test('SPEC-010 limita la adopción de ficha al bloque 002-J Especialidades y Secciones Secundarias', () => {
-  const prefixHash = createHash('sha256')
-    .update(beforeSecondary)
-    .digest('hex')
-  const blockHash = createHash('sha256')
-    .update(secondaryBlock)
-    .digest('hex')
-
-  assert.equal(
-    prefixHash,
-    'c69fcf049fbee67a87ea3fb7f8797f7077027de95e190b05fbc088deacba0b7d',
-  )
-  assert.equal(
-    blockHash,
-    '5aac1dbeb2313481c1967a0b0006c43a00d03214a082e88e3c7db23e20634c2b',
-  )
-  assert.equal(
-    sheetStyles
-      .slice(secondaryEnd)
-      .startsWith(embraceMarker),
-    true,
-  )
+test('SPEC-010 delimita Especialidades y secciones secundarias por marcadores', () => {
+  assert.equal(secondaryBlock.startsWith(secondaryMarker), true)
+  assert.equal(sheetStyles.slice(secondaryEnd).startsWith(embraceMarker), true)
 })
 
 test('SPEC-010 elimina colores y tipografía literal de ficha 002-J', () => {

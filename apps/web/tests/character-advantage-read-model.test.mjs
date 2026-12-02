@@ -50,7 +50,7 @@ test(
 
     assert.equal(
       result.advantages[0].name,
-      'Bello',
+      'Hermoso',
     )
     assert.equal(
       result.backgrounds[0].name,

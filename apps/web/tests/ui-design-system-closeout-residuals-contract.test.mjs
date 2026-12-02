@@ -57,6 +57,7 @@ async function collectFiles(directory, extension) {
 
 const cssFiles = await collectFiles(srcDirectory, '.css')
 const tsxFiles = await collectFiles(srcDirectory, '.tsx')
+const tsFiles = await collectFiles(srcDirectory, '.ts')
 
 const cssSources = new Map(
   await Promise.all(
@@ -69,6 +70,14 @@ const cssSources = new Map(
 const tsxSources = new Map(
   await Promise.all(
     tsxFiles.map(async (file) => [
+      file,
+      await readFile(file, 'utf8'),
+    ]),
+  ),
+)
+const tsSources = new Map(
+  await Promise.all(
+    tsFiles.map(async (file) => [
       file,
       await readFile(file, 'utf8'),
     ]),
@@ -158,6 +167,12 @@ test('SPEC-010 no conserva variables CSS globalmente inexistentes sin fallback',
 
   for (const source of tsxSources.values()) {
     for (const match of source.matchAll(tsxDefinition)) {
+      definitions.add(match[1])
+    }
+  }
+
+  for (const source of tsSources.values()) {
+    for (const match of source.matchAll(/setProperty\(\s*['"](--[\w-]+)['"]/g)) {
       definitions.add(match[1])
     }
   }

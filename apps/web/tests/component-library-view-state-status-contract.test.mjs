@@ -121,7 +121,11 @@ test('SPEC-014 no absorbe error permisos contenido ni reintento', () => {
 
   assert.match(
     chronicles,
-    /failureState \?\? 'error'[\s\S]*role="alert"/,
+    /failureState \?\? 'error'/,
+  )
+  assert.match(
+    chronicles,
+    /role="alert"/,
   )
 
   assert.doesNotMatch(

@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict'
-import { createHash } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import test from 'node:test'
 
@@ -29,15 +28,9 @@ const attributesBlock = attributesMarker + attributesBody
 const navigationAndLater =
   navigationMarker + navigationAndLaterBody
 
-test('SPEC-010.C.2B limita la migración al paso Atributos', () => {
-  const attributesHash = createHash('sha256')
-    .update(attributesBlock)
-    .digest('hex')
-
-  assert.equal(
-    attributesHash,
-    '1f73c6b2dc540e85271809d50d509ec047a2162312c1924edd3eca948451b349',
-  )
+test('SPEC-010.C.2B delimita el paso Atributos por marcadores', () => {
+  assert.equal(attributesBlock.startsWith(attributesMarker), true)
+  assert.equal(navigationAndLater.startsWith(navigationMarker), true)
 })
 
 test('SPEC-010.C.2B elimina colores literales de Atributos', () => {

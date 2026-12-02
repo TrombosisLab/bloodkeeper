@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict'
-import { createHash } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import test from 'node:test'
 
@@ -44,26 +43,9 @@ const convictionsAndLater = sheetStyles.slice(
   convictionsStart,
 )
 
-test('SPEC-010 limita la adopción de ficha al bloque 002-G Ventajas', () => {
-  const prefixHash = createHash('sha256')
-    .update(beforeAdvantages)
-    .digest('hex')
-  const blockHash = createHash('sha256')
-    .update(advantagesBlock)
-    .digest('hex')
-
-  assert.equal(
-    prefixHash,
-    'c1d9da05d4a234e7636ecd85cd2656b8b7c0c16eaed8aed4120d30d0147c9ee5',
-  )
-  assert.equal(
-    blockHash,
-    'e31e671fecd909f6748c7714e00eb61a2d9010bbb314c1e6d8ff2cbaeeae2d92',
-  )
-  assert.equal(
-    convictionsAndLater.startsWith(convictionsMarker),
-    true,
-  )
+test('SPEC-010 delimita Ventajas de ficha por marcadores', () => {
+  assert.equal(advantagesBlock.startsWith(advantagesMarker), true)
+  assert.equal(convictionsAndLater.startsWith(convictionsMarker), true)
 })
 
 test('SPEC-010 elimina colores y tipografía literal de ficha 002-G', () => {

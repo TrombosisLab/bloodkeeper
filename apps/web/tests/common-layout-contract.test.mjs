@@ -104,7 +104,7 @@ test('SPEC-012 integra el layout sin cambiar los consumidores', () => {
   assert.match(mainSource, /<AppLayout/)
   assert.match(
     mainSource,
-    /header=\{<AppHeader \/>\}/,
+    /header=\{\s*<AppHeader\b[\s\S]*?\/>\s*\}/,
   )
   assert.match(
     mainSource,

@@ -12,10 +12,12 @@ test('SPEC-066 instala el inventario visual completo', () => {
     ['public/assets/v5/disciplines/', 12],
   ]
   for (const [relative, expected] of groups) {
-    const files = fs.readdirSync(new URL(relative, root)).filter((name) => name.endsWith('.png'))
+    const files = fs.readdirSync(new URL(relative, root)).filter((name) => name.endsWith('.png') && !(relative === 'public/assets/v5/clans/symbols/' && name === 'human.png'))
     assert.equal(files.length, expected, relative)
     files.forEach((name) => assert.deepEqual([...fs.readFileSync(new URL(relative + name, root)).subarray(0, 8)], [137,80,78,71,13,10,26,10]))
   }
+  const humanFallback = fs.readFileSync(new URL('public/assets/v5/clans/symbols/human.png', root))
+  assert.deepEqual([...humanFallback.subarray(0, 8)], [137,80,78,71,13,10,26,10], 'el fallback humano es un PNG válido')
 })
 
 test('SPEC-066 usa un catálogo y componente únicos', () => {

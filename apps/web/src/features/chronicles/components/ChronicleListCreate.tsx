@@ -541,6 +541,13 @@ export function ChronicleListCreate({
           <ViewStateStatus state="loading" className="chronicle-message">
             Cargando crónicas…
           </ViewStateStatus>
+        ) : error !== null ? (
+          <div className="chronicle-message chronicle-message--error" data-view-state={viewState} role="alert" aria-live="assertive">
+            <p>{error}</p>
+            <button type="button" onClick={() => void loadChronicles()} disabled={loading}>
+              Reintentar
+            </button>
+          </div>
         ) : chronicles.length === 0 ? (
           <ViewStateStatus state="empty" className="chronicle-message">
             {canCurrentUserCreateChronicles ? 'Todavía no has creado ninguna crónica.' : 'Aún no formas parte de ninguna crónica. Cuando el Narrador te invite, aparecerá aquí.'}

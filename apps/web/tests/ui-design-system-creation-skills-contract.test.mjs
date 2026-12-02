@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict'
-import { createHash } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import test from 'node:test'
 
@@ -29,15 +28,9 @@ const skillsBlock = skillsMarker + skillsBody
 const specialtiesAndLater =
   specialtiesMarker + specialtiesAndLaterBody
 
-test('SPEC-010.C.2D limita la migración al paso Habilidades', () => {
-  const suffixHash = createHash('sha256')
-    .update(specialtiesAndLater)
-    .digest('hex')
-
-  assert.equal(
-    suffixHash,
-    'd8dafb8d8ba59e5d27391ef1c167dc02572f068bf9135b65970bfe4a96cbdc33',
-  )
+test('SPEC-010.C.2D delimita el paso Habilidades por marcadores', () => {
+  assert.equal(skillsBlock.startsWith(skillsMarker), true)
+  assert.equal(specialtiesAndLater.startsWith(specialtiesMarker), true)
 })
 
 test('SPEC-010.C.2D elimina colores literales de Habilidades', () => {

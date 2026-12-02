@@ -1,8 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
 
-const root = process.env.BLOODKEEPER_ROOT ?? process.cwd()
+const root = process.env.BLOODKEEPER_ROOT ?? fileURLToPath(new URL('../../../', import.meta.url))
 const component = readFileSync(`${root}/apps/web/src/features/chronicles/components/ChronicleResourceCatalog.tsx`, 'utf8')
 const css = readFileSync(`${root}/apps/web/src/features/chronicles/components/chronicle-resources-workspace.css`, 'utf8')
 const marker = '/* RESOURCES_DETAIL_HIERARCHY_V1 */'

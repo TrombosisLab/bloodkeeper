@@ -12,7 +12,7 @@ const roll = await readFile(
 )
 
 test('SPEC-068 muestra en Jugar todas las tiradas de la crónica', () => {
-  assert.match(play, /DiceHistoryPanel chronicleId=\{chronicleId\} contextLabel="Tiradas de la crónica"/)
+  assert.match(play, /DiceHistoryPanel chronicleId=\{chronicleId\}[^>]*contextLabel="Historial de tiradas"/)
   assert.doesNotMatch(play, /DiceHistoryPanel chronicleId=\{chronicleId\} sessionId=/)
 })
 

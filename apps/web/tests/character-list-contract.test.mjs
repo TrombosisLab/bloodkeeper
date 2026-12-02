@@ -28,11 +28,11 @@ test(
   () => {
     assert.match(
       component,
-      /await gateway\.listPage\(\{/,
+      /await\s+gateway\.listPage\(\{/,
     )
     assert.match(
       component,
-      /Tus personajes/,
+      /aria-label="Personajes guardados"/,
     )
     assert.match(
       component,
