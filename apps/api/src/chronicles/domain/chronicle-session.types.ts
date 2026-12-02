@@ -47,6 +47,7 @@ export interface CreateChronicleSessionData {
 export interface UpdateChronicleSessionData {
   readonly chronicleId: string
   readonly sessionId: string
+  readonly expectedRevision?: number
   readonly sessionNumber?: number | null
   readonly title?: string | null
   readonly realDate?: Date | null

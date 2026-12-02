@@ -138,6 +138,7 @@ const editableFields = [
   'plannedSummary',
   'narrativeContext',
 ] as const
+const updateRequestFields = [...editableFields, 'expectedRevision'] as const
 
 const sessionNarrativeFields = ['openingHook', 'startingSituation', 'plannedRevelations', 'keyConflicts', 'importantDecisions', 'possibleClosures', 'confirmedEvents', 'consequences', 'openThreads'] as const
 function parseSessionNarrativeContext(value: unknown): ChronicleSession['narrativeContext'] {
@@ -157,9 +158,10 @@ function parseSessionNarrativeContext(value: unknown): ChronicleSession['narrati
 
 function supportedEditableKeys(
   value: Record<string, unknown>,
+  allowRevision = false,
 ): void {
   const allowed =
-    new Set<string>(editableFields)
+    new Set<string>(allowRevision ? updateRequestFields : editableFields)
 
   if (
     Object.keys(value).some(
@@ -239,9 +241,9 @@ export function parseUpdateChronicleSessionRequest(
   body: unknown,
 ): UpdateChronicleSessionData {
   const value = record(body)
-  supportedEditableKeys(value)
+  supportedEditableKeys(value, true)
 
-  if (Object.keys(value).length === 0) {
+  if (Object.keys(value).filter(key => key !== 'expectedRevision').length === 0) {
     throw new InvalidChronicleSessionRequestError(
       'body must contain at least one editable field',
     )
@@ -250,6 +252,14 @@ export function parseUpdateChronicleSessionRequest(
   return {
     chronicleId,
     sessionId,
+    ...(value.expectedRevision === undefined ? {} : {
+      expectedRevision: (() => {
+        if (!Number.isInteger(value.expectedRevision) || Number(value.expectedRevision) < 1) {
+          throw new InvalidChronicleSessionRequestError('body.expectedRevision must be a positive integer')
+        }
+        return Number(value.expectedRevision)
+      })(),
+    }),
     ...(value.sessionNumber === undefined
       ? {}
       : {

@@ -310,6 +310,7 @@ import { ChronicleSessionWorkspaceController } from './presentation/chronicle-se
 import { DirectorSceneController } from './presentation/director-scene.controller'
 import { ChronicleSessionParticipantNotesController } from './presentation/chronicle-session-participant-notes.controller'
 import { ChronicleCoverController } from './presentation/chronicle-cover.controller'
+import { ChronicleAiProposalAuditController } from './presentation/chronicle-ai-proposal-audit.controller'
 
 @Module({
   imports: [
@@ -335,6 +336,7 @@ import { ChronicleCoverController } from './presentation/chronicle-cover.control
     DirectorSceneController,
     ChronicleSessionParticipantNotesController,
     ChronicleCoverController,
+    ChronicleAiProposalAuditController,
     ChronicleNotebookController,
     ChronicleSpaceBoardController,
     RelationshipMapController,

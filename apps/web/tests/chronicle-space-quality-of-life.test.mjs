@@ -56,5 +56,5 @@ test('las tarjetas de sesión no lanzan peticiones de imagen cuando no hay porta
 })
 
 test('la navegación lateral no deja un hueco de pie excesivo en tablet dentro de Investigación', () => {
-  assert.match(tabletStyles, /application-shell:has\(\.chronicle-space\) \.app-navigation-shell\s*\{\s*padding-bottom:\s*12px;/)
+  assert.match(tabletStyles, /application-shell:has\(\.chronicle-detail\) \.app-navigation-shell\s*\{\s*padding-bottom:\s*12px;/)
 })

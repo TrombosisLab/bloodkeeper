@@ -297,6 +297,7 @@ export interface ChronicleSessionApiSnapshot {
   readonly objective: string | null
   readonly plannedSummary: string | null
   readonly narrativeContext: ChronicleSessionNarrativeContextApi | null
+  readonly revision: number
   readonly createdAt: string
   readonly updatedAt: string
 }
@@ -313,6 +314,7 @@ export interface CreateChronicleSessionApiRequest {
 }
 
 export interface UpdateChronicleSessionApiRequest {
+  readonly expectedRevision?: number
   readonly sessionNumber?: number | null
   readonly title?: string | null
   readonly realDate?: string | null

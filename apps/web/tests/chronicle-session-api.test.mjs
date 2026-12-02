@@ -74,6 +74,7 @@ test(
       'plannedSummary',
       'createdAt',
       'updatedAt',
+      'revision',
     ]) {
       assert.match(
         sessionTypes,

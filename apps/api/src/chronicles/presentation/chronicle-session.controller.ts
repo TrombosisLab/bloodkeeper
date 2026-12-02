@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   Body,
+  ConflictException,
   Controller,
   ForbiddenException,
   Get,
@@ -35,6 +36,7 @@ import {
   ChronicleSessionPermissionError,
 } from '../application/chronicle-session-permission'
 import {
+  ChronicleSessionRevisionConflictError,
   ChronicleSessionNotFoundError,
   UpdateChronicleSessionUseCase,
 } from '../application/update-chronicle-session.use-case'
@@ -77,6 +79,12 @@ function authenticatedUserId(
 function throwChronicleSessionHttpError(
   error: unknown,
 ): never {
+  if (
+    error instanceof ChronicleSessionRevisionConflictError
+  ) {
+    throw new ConflictException({ code: 'CHRONICLE_SESSION_REVISION_CONFLICT' })
+  }
+
   if (
     error instanceof
       InvalidChronicleRequestError ||

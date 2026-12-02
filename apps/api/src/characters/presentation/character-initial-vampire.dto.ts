@@ -504,6 +504,16 @@ export function parseReviewInitialAdvantagesRequest(
       )
     }
 
+    if (
+      update.advantages.selections.some(
+        ({ origin }) => origin === 'evolution',
+      )
+    ) {
+      throw new InvalidInitialVampireResolutionRequestError(
+        'Initial advantages cannot have the evolution origin',
+      )
+    }
+
     return {
       characterId: update.characterId,
       expectedRevision:

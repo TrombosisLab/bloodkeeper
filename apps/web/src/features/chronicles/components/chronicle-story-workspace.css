@@ -224,6 +224,9 @@
   .story-milestone-editor__actions button { width: 100%; }
   .story-summary__metrics { grid-template-columns: 1fr; }
   .story-summary__metrics > div + div { border-top: 1px solid var(--story-line); border-left: 0; }
+  .story-session-list article > div:last-child { grid-template-columns: minmax(0, 1fr); }
+  .story-session-list textarea,
+  .story-session-list button { box-sizing: border-box; grid-column: 1 / -1; width: 100%; }
 }
 
 @media (max-width: 360px) {

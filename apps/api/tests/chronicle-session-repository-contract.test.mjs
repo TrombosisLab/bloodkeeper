@@ -55,6 +55,11 @@ test(
   },
 )
 
+test('la edición de sesión usa revision como precondición cuando se solicita', () => {
+  assert.match(prisma, /data\.expectedRevision === undefined \? \{\} : \{ revision: data\.expectedRevision \}/)
+  assert.equal((prisma.match(/revision: \{ increment: 1 \}/g) ?? []).length >= 3, true)
+})
+
 test(
   '035-B persistencia no adelanta relaciones ni dados',
   () => {

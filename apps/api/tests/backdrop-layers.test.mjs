@@ -27,8 +27,9 @@ test('old boards retain exact v1 output until the narrator explicitly saves the 
 function fixture(role = 'narrator') {
   let writes = 0
   const db = {
+    $transaction: async callback => callback(db),
     chronicle: { findUnique: async () => ({ narratorId: id(9) }) },
-    chronicleBackdrop: { findUnique: async () => ({ state: board() }), updateMany: async () => { writes++; return { count: 1 } }, create: async () => { writes++ } },
+    chronicleBackdrop: { findUnique: async () => ({ state: board(), revision: 1 }), updateMany: async () => { writes++; return { count: 1 } }, create: async () => { writes++ } },
     chronicleStory: { findMany: async () => [] }, libraryResource: { findMany: async () => [] }, chronicleResource: { findMany: async () => [] },
   }
   return { controller: new ChronicleBackdropController(db, { findActiveMembership: async () => role ? { role } : null }), db, writes: () => writes }

@@ -15,7 +15,7 @@ test('narrator Markdown distinguishes session plans, actual outcomes, scenes and
 })
 
 test('private JSON export is versioned, narrator-gated, bounded, and deliberately excludes image/map payloads', () => {
-  assert.match(domain, /schema: 'bloodkeeper\.ai-narrative-context', schemaVersion: '1\.1\.0', privacy: 'narrator_private'/)
+  assert.match(domain, /schema: 'bloodkeeper\.ai-narrative-context', schemaVersion: '1\.2\.0', privacy: 'narrator_private'/)
   assert.match(domain, /capabilities/)
   assert.match(domain, /input\.viewerUserId !== input\.narratorId/)
   assert.match(domain, /EXPORT_MAX_BYTES/)
@@ -27,8 +27,8 @@ test('private export loads narrator-only backdrop and scene workspaces through a
   assert.match(loader, /sessionWorkspaceApi\.load\(chronicle\.id, session\.id, signal\)/)
   assert.match(loader, /'\/relationships\/me'/)
   assert.match(loader, /privateRelationships\.ownerId !== notebook\.viewerUserId/)
-  assert.match(component, /Descargar \.json/)
-  assert.match(component, /Descargar \.md/)
+  assert.match(component, /Descargar privado \.json/)
+  assert.match(component, /Descargar privado \.md/)
 })
 
 test('relationship narrative editor is folded, asymmetric per owner, and hidden from shared-map editing', () => {

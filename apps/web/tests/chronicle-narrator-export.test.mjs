@@ -1,8 +1,10 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { buildNarratorContext, buildNarratorJson, NARRATOR_EXPORT_INSTRUCTIONS } from '../src/features/chronicles/domain/chronicle-narrator-export.ts'
+import { readFileSync } from 'node:fs'
+import { buildNarratorContext, buildNarratorJson, buildNarratorSharedContext, filterNarratorExportSources, NARRATOR_EXPORT_INSTRUCTIONS } from '../src/features/chronicles/domain/chronicle-narrator-export.ts'
 import { buildChronicleContext, safeExportText } from '../src/features/chronicles/domain/chronicle-context-export.ts'
-import { loadNarratorExport } from '../src/features/chronicles/infrastructure/chronicle-narrator-export.api.ts'
+import { loadNarratorExport, loadNarratorPlayerMechanics } from '../src/features/chronicles/infrastructure/chronicle-narrator-export.api.ts'
+import { initialCharacterDraft } from '../src/features/character-creation/data/initial-character-draft.ts'
 
 const shared = () => ({ chronicle: { id: 'c', name: 'Test', description: '' }, sessions: [], stories: [], notes: [], context: { characters: [], npcs: [], locations: [], resources: [] }, board: { connections: [] }, maps: [] })
 const input = () => ({ shared: shared(), narratorId: 'n', viewerUserId: 'n', notes: [
@@ -15,6 +17,23 @@ const input = () => ({ shared: shared(), narratorId: 'n', viewerUserId: 'n', not
     { id: 'b', pageId: 'p2', title: 'Trastero', kind: 'location', state: 'discovered', summary: '', narratorNote: '' }],
   connections: [{ id: 'e', from: 'a', to: 'b', label: 'Encuentran documentación' }],
 } }] })
+
+function activePlayerCharacter(overrides = {}) {
+  const now = '2026-12-02T12:00:00.000Z'
+  return {
+    characterId:'player-character-id', ownerId:'private-owner-id', chronicleId:'c', status:'active', nature:'vampire', revision:3, createdAt:now, updatedAt:now,
+    identity:{name:'Iria',concept:'NO_EXPORTAR_CONCEPTO',predatorTypeKey:'sandman',ambition:'Proteger el barrio',clanKey:'brujah',sire:'NO_EXPORTAR_SIRE',desire:'Encontrar respuestas',generation:10,ageCategory:'neonate'},
+    creation:{schemaVersion:1,currentStep:'identity',creationMode:'standard',skillDistributionMethod:'balanced',predatorTypeChoices:{},updatedAt:now},
+    attributes:{...initialCharacterDraft.attributes,strength:4}, blood:{bloodPotency:2,hunger:3},
+    damage:{health:{superficial:1,aggravated:0},willpower:{superficial:0,aggravated:1}},
+    skills:{...initialCharacterDraft.skills,brawl:3}, skillSpecialties:[{id:'private-specialty-id',skillKey:'brawl',name:'Boxeo',origin:'creation'}],
+    disciplines:[{disciplineKey:'potence',rating:2,powerKeys:['lethal-body'],origin:'creation'}],
+    bloodSorceryRituals:{ritualKeys:['ward-against-spirits']}, oblivionCeremonies:{ceremonyKeys:['shadow-cast']}, thinBloodAlchemy:{rating:0,method:null,formulaKeys:[]}, thinBloodTraits:[],
+    advantages:{selections:[{selectionId:'private-selection-id',definitionKey:'resources',category:'background',rating:2,origin:'creation',parentSelectionId:null,details:{kind:'resources',source:'NO_EXPORTAR_DETALLE'}}]},
+    humanity:{value:6,stains:1,convictions:[{convictionId:'private-conviction-id',text:'No abandonar a quien necesita ayuda',touchstoneId:'private-touchstone-id'}],touchstones:[{touchstoneId:'private-touchstone-id',name:'Mar',relationship:'Amiga de la infancia'}]},
+    ...overrides,
+  }
+}
 
 test('only narrator can build private context', () => {
   assert.throws(() => buildNarratorContext({ ...input(), viewerUserId: 'player' }), /Solo el narrador/)
@@ -55,7 +74,7 @@ test('la exportación privada incluye capacidades mecánicas de PNJ y excluye cl
   } } }]
   const json = JSON.parse(buildNarratorJson(data))
   const npc = json.narratorNpcs[0]
-  assert.equal(json.schemaVersion, '1.1.0')
+  assert.equal(json.schemaVersion, '1.2.0')
   assert.equal(npc.identity.clan, 'Nosferatu')
   assert.deepEqual(npc.capabilities.attributes, { Fuerza:4, Destreza:3 })
   assert.deepEqual(npc.capabilities.skills, { Pelea:4, Sigilo:5 })
@@ -68,6 +87,131 @@ test('la exportación privada incluye capacidades mecánicas de PNJ y excluye cl
   assert.match(markdown, /Ofuscación 3\/5 — Manto de sombras/)
   assert.ok(!buildChronicleContext(data.shared).includes('Nosferatu'))
   assert.ok(!buildChronicleContext(data.shared).includes('Manto de sombras'))
+})
+test('la opción de exportación omite mecánicas de PNJ sin eliminar su narrativa', () => {
+  const data = input()
+  data.narratorNpcs = [{ id:'npc-mechanics-id', chronicleId:'c', kind:'npc', name:'Guardia', metadata:{ npcDossier:{ attributes:{ Fuerza:4 }, narrative:{ currentPlan:'Vigila el muelle' } } } }]
+  const json = JSON.parse(buildNarratorJson(data, '2026-11-30T00:00:00.000Z', { includeNpcMechanics:false }))
+  const markdown = buildNarratorContext(data, '2026-11-30T00:00:00.000Z', { includeNpcMechanics:false })
+  assert.equal(json.narratorNpcs[0].identity, undefined)
+  assert.equal(json.narratorNpcs[0].capabilities, undefined)
+  assert.equal(json.narratorNpcs[0].narrative.currentPlan, 'Vigila el muelle')
+  assert.doesNotMatch(markdown, /Capacidades mecánicas de PNJ|Fuerza: 4\/5/)
+})
+test('las capacidades mecánicas de PJ son opt-in, allowlist privada y nunca pasan al archivo compartible', () => {
+  const data = input()
+  data.playerCharacters = [{
+    id:'player-character-id', ownerId:'private-owner-id', name:'Iria', concept:'NO_EXPORTAR_CONCEPTO', nature:'vampire',
+    identity:{clanKey:'brujah',generation:10,predatorTypeKey:'sandman',ambition:'Proteger el barrio',desire:'Encontrar respuestas',sire:'NO_EXPORTAR_SIRE'},
+    attributes:{strength:4,invalidAttribute:5}, skills:{brawl:3,invalidSkill:5}, skillSpecialties:[{id:'secret-specialty-id',skillKey:'brawl',name:'Boxeo'}],
+    blood:{bloodPotency:2,hunger:3,resonance:{resonanceKey:'animal'},dyscrasia:{key:'test'}}, damage:{health:{superficial:1,aggravated:0},willpower:{superficial:0,aggravated:1}},
+    disciplines:[{disciplineKey:'potence',rating:2,powerKeys:['lethal-body']}], bloodSorceryRituals:['ward-against-spirits'], oblivionCeremonies:['shadow-cast'],
+    thinBloodAlchemy:null, thinBloodTraits:[], advantages:[{definitionKey:'resources',category:'background',rating:2,details:{secret:'NO_EXPORTAR_DETALLE'}}],
+    humanity:{value:6,stains:1,convictions:[{text:'No abandonar a quien necesita ayuda',convictionId:'secret-conviction-id'}],touchstones:[{name:'Mar',relationship:'Amiga de la infancia',touchstoneId:'secret-touchstone-id'}]},
+  }]
+  const defaultJson = JSON.parse(buildNarratorJson(data))
+  assert.equal(defaultJson.selection.playerMechanicsIncluded, false)
+  assert.equal(defaultJson.playerCharacters, undefined)
+  assert.doesNotMatch(buildNarratorContext(data), /Iria|player-character-id/)
+  const options = { includePlayerMechanics:true }
+  const json = JSON.parse(buildNarratorJson(data, '2026-12-02T12:00:00.000Z', options))
+  const markdown = buildNarratorContext(data, '2026-12-02T12:00:00.000Z', options)
+  const character = json.playerCharacters[0]
+  assert.equal(json.schemaVersion, '1.2.0')
+  assert.deepEqual(json.selection, { scope:'complete', includedStoryCount:1, totalStoryCount:1, includedSessionCount:0, totalSessionCount:0, relatedResourcesIncluded:true, npcMechanicsIncluded:true, playerMechanicsIncluded:true, playerCharacterCount:1 })
+  assert.deepEqual(Object.keys(character).sort(), ['advantages','attributes','blood','bloodSorceryRituals','damage','disciplines','humanity','id','identity','name','nature','oblivionCeremonies','skillSpecialties','skills','thinBloodAlchemy','thinBloodTraits'].sort())
+  assert.deepEqual(character.attributes, { strength:4 })
+  assert.deepEqual(character.skills, { brawl:3 })
+  assert.equal(character.advantages[0].details, undefined)
+  assert.ok(!JSON.stringify(json).includes('private-owner-id'))
+  assert.ok(!JSON.stringify(json).includes('NO_EXPORTAR'))
+  assert.match(markdown, /Capacidades mecánicas de personajes jugadores/)
+  assert.match(markdown, /potence 2\/5 — lethal-body/)
+  assert.ok(!buildNarratorSharedContext(data).includes('player-character-id'))
+  assert.ok(!buildNarratorSharedContext(data).includes('Iria'))
+  assert.throws(() => buildNarratorJson({ ...data, playerCharacters:undefined }, '2026-12-02T12:00:00.000Z', options), /no se han consultado/)
+})
+test('la consulta opcional de PJ exige narrador y solo carga fichas activas asociadas a la crónica', async () => {
+  const original = globalThis.fetch
+  const calls = []
+  const now = '2026-12-02T12:00:00.000Z'
+  const active = activePlayerCharacter()
+  const archived = activePlayerCharacter({ characterId:'archived-character-id', status:'archived' })
+  const summary = character => ({ characterId:character.characterId, ownerId:character.ownerId, chronicleId:'c', status:character.status, name:character.identity.name, concept:character.identity.concept, updatedAt:now })
+  globalThis.fetch = async (url, init) => {
+    const path = String(url); calls.push({ path, init })
+    if (path.includes('/characters?limit=50&offset=0')) return Response.json({ items:[summary(active),summary(archived)], nextOffset:null })
+    if (path.endsWith('/characters/player-character-id')) return Response.json(active)
+    throw new Error('Endpoint inesperado: ' + path)
+  }
+  try {
+    await assert.rejects(loadNarratorPlayerMechanics({id:'c',narratorId:'n'}, 'player', new AbortController().signal), /Solo el narrador/)
+    assert.equal(calls.length, 0)
+    const result = await loadNarratorPlayerMechanics({id:'c',narratorId:'n'}, 'n', new AbortController().signal)
+    assert.equal(result.length, 1)
+    assert.equal(result[0].id, 'player-character-id')
+    assert.equal(result[0].attributes.strength, 4)
+    assert.equal(result[0].advantages[0].definitionKey, 'resources')
+    assert.equal('ownerId' in result[0], false)
+    assert.equal('revision' in result[0], false)
+    assert.ok(!JSON.stringify(result).includes('NO_EXPORTAR'))
+    assert.equal(calls.filter(call => call.path.includes('/characters')).length, 2)
+    assert.ok(calls.every(call => call.init?.signal instanceof AbortSignal))
+  } finally { globalThis.fetch = original }
+})
+test('export selection filters stories, sessions, workspaces, resources and dangling story links', () => {
+  const data = input()
+  const otherStoryId = 'other-story-id'
+  const firstSessionId = 'included-session-id'
+  const otherSessionId = 'excluded-session-id'
+  const resourceId = 'excluded-resource-id'
+  data.shared.sessions = [
+    { id:firstSessionId, sessionNumber:1, title:'Sesión incluida', status:'completed', realDate:null },
+    { id:otherSessionId, sessionNumber:2, title:'Sesión excluida', status:'completed', realDate:null },
+  ]
+  data.shared.stories = [{ id:'story-id', title:'Cambio', status:'active', sharedSummary:'Resumen compartido', milestones:[], startedAt:null, completedAt:null, updatedAt:'2026-01-01T00:00:00Z' }, { id:otherStoryId, title:'Historia excluida', status:'planned', sharedSummary:'NO_SHARED_EXCLUDED', milestones:[], startedAt:null, completedAt:null, updatedAt:'2026-01-01T00:00:00Z' }]
+  data.stories = [
+    { ...data.stories[0], sessions:[{ id:firstSessionId, title:'Sesión incluida' }, { id:otherSessionId, title:'Sesión excluida' }], narratorGuide:{ ...data.stories[0].narratorGuide, cards:[{ ...data.stories[0].narratorGuide.cards[0], resourceIds:[resourceId], storyLinks:[{ storyId:otherStoryId, label:'secreto' }] }] } },
+    { id:otherStoryId, chronicleId:'c', title:'Historia excluida', type:'main_arc', status:'planned', milestones:[], reminders:[], sessions:[], events:[], characters:[], npcs:[], locations:[], narratorGuide:null },
+  ]
+  data.resources = [{ id:resourceId, name:'Recurso excluido', kind:'document', status:'active', inChronicle:true, summary:null, narratorNotes:null, metadata:{} }]
+  data.sessionWorkspaces = [{ sessionId:firstSessionId, scenes:[] }, { sessionId:otherSessionId, scenes:[] }]
+  const filtered = filterNarratorExportSources(data, { storyIds:new Set(['story-id']), sessionIds:new Set([firstSessionId]), includeRelatedResources:false })
+  const json = JSON.parse(buildNarratorJson(filtered, '2026-11-30T00:00:00.000Z'))
+  assert.deepEqual(filtered.shared.sessions.map(item => item.id), [firstSessionId])
+  assert.deepEqual(filtered.sessionWorkspaces.map(item => item.sessionId), [firstSessionId])
+  assert.equal(json.stories.length, 1)
+  assert.deepEqual(json.selection, { scope:'filtered', includedStoryCount:1, totalStoryCount:2, includedSessionCount:1, totalSessionCount:2, relatedResourcesIncluded:false, npcMechanicsIncluded:true, playerMechanicsIncluded:false })
+  assert.deepEqual(json.stories[0].sessionIds, [firstSessionId])
+  assert.deepEqual(json.stories[0].guide.cards[0].resourceIds, [])
+  assert.deepEqual(json.stories[0].guide.cards[0].storyLinks, [])
+  assert.deepEqual(json.resources, [])
+  assert.ok(!JSON.stringify(json).includes(otherStoryId))
+  assert.ok(!JSON.stringify(json).includes(otherSessionId))
+  assert.ok(!JSON.stringify(json).includes(resourceId))
+})
+test('la exportación compartible se construye solo desde la proyección compartida', () => {
+  const data = input()
+  data.stories[0].premise = 'PRIVATE_STORY_SECRET'
+  data.stories[0].narrativeContext = { hiddenTruth:'PRIVATE_CONTEXT_SECRET', participants:[] }
+  data.narratorNpcs = [{ id:'n', chronicleId:'c', kind:'npc', name:'PNJ', metadata:{ npcDossier:{ narrative:{ fears:'PRIVATE_NPC_SECRET' } } } }]
+  data.notes[0].content = 'PRIVATE_NOTE_SECRET'
+  data.shared.chronicle.description = 'PUBLIC_DESCRIPTION'
+  const output = buildNarratorSharedContext(data, '2026-11-30T00:00:00.000Z')
+  assert.ok(output.includes(safeExportText('PUBLIC_DESCRIPTION')))
+  for (const secret of ['PRIVATE_STORY_SECRET','PRIVATE_CONTEXT_SECRET','PRIVATE_NPC_SECRET','PRIVATE_NOTE_SECRET']) assert.ok(!output.includes(secret))
+  assert.match(output, /Solo contexto compartido/)
+})
+test('la interfaz ofrece filtros de texto y distingue el archivo compartible del privado', () => {
+  const component = readFileSync(new URL('../src/features/chronicles/components/ChronicleNarratorExport.tsx', import.meta.url), 'utf8')
+  assert.match(component, /Todas las historias/)
+  assert.match(component, /Todas las sesiones/)
+  assert.match(component, /Incluir fichas de recursos vinculados/)
+  assert.match(component, /Incluir capacidades mecánicas de PNJ/)
+  assert.match(component, /Incluir capacidades mecánicas de PJ activos/)
+  assert.match(component, /buildNarratorSharedContext\(filteredSources\)/)
+  assert.match(component, /Descargar compartible \.md/)
+  assert.match(component, /Paquete visual privado \(sin estos filtros\)/)
 })
 test('private export includes typed resource dossiers and strips unknown metadata fields', () => {
   const data = input()
@@ -92,15 +236,18 @@ test('private export includes typed resource dossiers and strips unknown metadat
 })
 test('versioned JSON includes private planning without treating pending scenes as events', () => {
   const data = input()
-  data.shared.sessions = [{ id:'session-db-id', sessionNumber:1, title:'La noche', realDate:null, status:'preparation', summary:null, objective:null, plannedSummary:null, narratorNotes:null, narrativeContext:{ openingHook:'GANCHO_PRIVADO' } }]
+  data.shared.sessions = [{ id:'session-db-id', revision:4, sessionNumber:1, title:'La noche', realDate:null, status:'preparation', summary:null, objective:null, plannedSummary:null, narratorNotes:null, narrativeContext:{ openingHook:'GANCHO_PRIVADO' } }]
   data.sessionWorkspaces = [{ sessionId:'session-db-id', scenes:[{ id:'scene-db-id', title:'La estación', status:'pending', purpose:'PENDIENTE_PRIVADO', narrativeContext:{ activationCondition:'Al regresar' } }] }]
   data.backdrop = { version:1, groups:[], links:[], notes:[{ id:'move-db-id', title:'La policía avanza', references:[], worldMove:{ actor:null, objective:'Objetivo', motivation:'Motivo', plannedAction:'Acción', activationCondition:'Condición', trigger:'Mañana', potentialConsequences:'Riesgo', status:'planned', clock:{label:'Alerta',current:1,total:4} } }] }
+  data.backdropRevision = 7
   data.privateRelationships = { ownerId:'n', privateMap:{ cards:[], connections:[{ id:'edge-db-id', from:'a', to:'b', direction:'forward', relationType:'alliance', label:'', narrative:{ origin:'favor antiguo', trustLevel:2 } }] } }
   const json = JSON.parse(buildNarratorJson(data, '2026-11-30T00:00:00.000Z'))
-  assert.equal(json.schemaVersion, '1.1.0')
+  assert.equal(json.schemaVersion, '1.2.0')
+  assert.equal(json.sessions[0].revision, 4)
   assert.equal(json.sessions[0].narrativeContext.openingHook, 'GANCHO_PRIVADO')
   assert.equal(json.sessions[0].scenes[0].status, 'pending')
   assert.equal(json.worldMoves[0].status, 'planned')
+  assert.equal(json.worldMoves[0].revision, 7)
   assert.equal(json.privateRelationships.connections[0].narrative.trustLevel, 2)
   assert.ok(!JSON.stringify(json).includes('PLAYER_SECRET'))
   const markdown = buildNarratorContext(data, '2026-11-30T00:00:00.000Z')
@@ -112,6 +259,25 @@ test('shared cards retain one reference and explicit page continuation', () => {
   assert.match(result, /continuación desde \[GN1-P1\]; misma tarjeta/)
   assert.match(result, /Pista \[GN1-T1\] → Trastero \[GN1-T2\]/)
   assert.equal((result.match(/#### Pista \[GN1-T1\]/g) ?? []).length, 1)
+})
+test('knowledge cards export structured actor references and retain legacy free text', () => {
+  const data = input()
+  data.stories[0].npcs = [{ id:'npc-knowledge-id', name:'Elena Ferrer' }]
+  data.stories[0].characters = [{ id:'character-knowledge-id' }]
+  data.stories[0].narratorGuide.cards[0].knowledge = {
+    classification:'hypothesis',
+    whoKnows:'La coterie sospecha algo',
+    knownBy:[
+      { kind:'npc', id:'npc-knowledge-id', state:'misled' },
+      { kind:'character', id:'character-knowledge-id', state:'suspects' },
+    ],
+  }
+  const json = JSON.parse(buildNarratorJson(data))
+  assert.deepEqual(json.stories[0].guide.cards[0].knowledge.knownBy, data.stories[0].narratorGuide.cards[0].knowledge.knownBy)
+  const markdown = buildNarratorContext(data)
+  assert.match(markdown, /PNJ Elena Ferrer \(npc-knowledge-id\): está desinformado/)
+  assert.match(markdown, /personaje character-knowledge-id \(character-knowledge-id\): lo sospecha/)
+  assert.match(markdown, /La coterie sospecha algo/)
 })
 test('legacy guides get Inicio page and do not lose connections', () => {
   const data = input()

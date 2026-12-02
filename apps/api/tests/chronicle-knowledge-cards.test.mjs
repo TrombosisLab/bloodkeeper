@@ -15,7 +15,10 @@ test('knowledge annotations are optional, bounded, allowlisted and restricted to
   assert.match(parser, /knowledge is only valid for clues and documents/)
   assert.match(parser, /'confirmed', 'false', 'rumor', 'hypothesis'/)
   assert.match(parser, /knowledge\.whoKnows`, 1000\)/)
-  assert.match(parser, /supportedKeys\(profile, \['classification', 'whoKnows'\]\)/)
+  assert.match(parser, /supportedKeys\(profile, \['classification', 'whoKnows', 'knownBy', 'references'\]\)/)
+  assert.match(parser, /profile\.references\.length > 24/)
+  assert.match(parser, /Duplicate knowledge entity reference/)
+  assert.match(parser, /'character', 'npc', 'location', 'event', 'story', 'session', 'scene'/)
   assert.match(domain, /ChronicleStoryGuideCard\s*\{[\s\S]*readonly knowledge\?: ChronicleStoryGuideKnowledge/)
 })
 

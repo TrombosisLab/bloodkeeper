@@ -20,7 +20,7 @@ Extend the narrator-only Chronicle Backdrop rather than create another campaign-
 | `status` | Estado | `proposed`, `planned`, `realized`, `cancelled` | required when object exists |
 | `clock` | Reloj narrativo | `{label,current,total}` or `null` | 120-char label; integers 0–12; current ≤ total |
 
-No clock movement is automatic. Status is a workflow assertion by the narrator, not an event-generation mechanism. The feature changes only the existing JSON backdrop document; no SQL migration is needed. Backend authorization remains active-narrator-only and actor IDs are checked against narrator-owned library or chronicle resources.
+No clock movement is automatic. Status is a workflow assertion by the narrator, not an event-generation mechanism. The current backdrop remains the editable source of truth; an additive `chronicle_world_move_transitions` table now records creation, removal, status, clock, and detail changes in the same transaction as the optimistic backdrop save. Entries capture the before/after move, actor, note UUID, and resulting backdrop revision. Narrators can read the latest 100 transitions, optionally filtered by note. History is private and does not synthesize session events. Backend authorization remains active-narrator-only and actor IDs are checked against narrator-owned library or chronicle resources.
 
 ## Compatibility and limits
 
@@ -28,4 +28,4 @@ Old backdrop notes without `worldMove` parse and round-trip without gaining fabr
 
 ## Verification
 
-See `apps/api/tests/chronicle-world-move-contract.test.mjs` and `apps/web/tests/chronicle-ai-narrative-export.test.mjs`. These source-contract tests do not replace an API build or an isolated database integration test.
+See `apps/api/tests/chronicle-world-move-contract.test.mjs`, `apps/api/tests/chronicle-world-move-history.test.mjs`, and `apps/web/tests/chronicle-ai-narrative-export.test.mjs`. These tests do not replace an API build or an isolated database integration test.

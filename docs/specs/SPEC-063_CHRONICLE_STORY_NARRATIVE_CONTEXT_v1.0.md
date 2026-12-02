@@ -61,6 +61,8 @@ El backend limita el contexto a 100 participantes y 250 000 caracteres JSON, rec
 - La UI lo presenta como «Solo Narrador» y dentro de apartados plegables.
 - No se añade contenido a la exportación pública ni a la vista de participantes.
 
-## Pendiente para fases posteriores
+## Exportación privada y propuestas
 
-La exportación privada de contexto para IA y el esquema narrativo consolidado se documentarán en `BLOODKEEPER_AI_SCHEMA.md` al cerrar el conjunto de fases. Esta fase no crea escenas, pistas ni movimientos de mundo autónomos.
+El exportador privado incorpora el contexto de historia y las perspectivas de participantes con sus UUID estables; la exportación compartible no los incluye. La importación `update_story_context` y `update_story_participant` exige la revisión de historia y valores previos exactos, y solo actualiza actores ya vinculados. Las tarjetas de conocimiento se especifican en SPEC-071. El contrato completo de exportación e importación está en `SPEC-074`, `SPEC-076` y `BLOODKEEPER_AI_SCHEMA.md`.
+
+La importación no crea enlaces de reparto ni cambia permisos. El registro de importación conserva propuestas y resultados de forma privada; la recuperación, cuando hay valores previos y una revisión utilizable, se descarga como una nueva propuesta que debe aprobarse. No hay rollback automático.

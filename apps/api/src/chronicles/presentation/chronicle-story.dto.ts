@@ -11,6 +11,7 @@ import type {
   ChronicleStoryGuideCardState,
   ChronicleStoryGuideConnection,
   ChronicleStoryGuideConnectionColor,
+  ChronicleStoryGuideKnowledgeReference,
   ChronicleStoryNarrativeContext,
   ChronicleStoryNarrativeParticipant,
   ChronicleStoryStatus,
@@ -79,6 +80,7 @@ export interface ChronicleStoryResponseDto {
     readonly realDate: string | null
     readonly status: string
     readonly progressNotes: string | null
+    readonly scenes?: readonly { readonly id: string; readonly title: string; readonly sortOrder: number; readonly status: string }[]
   }[]
   readonly events: readonly {
     readonly id: string
@@ -302,17 +304,55 @@ function parseNarratorGuide(value: unknown): ChronicleStoryGuide {
     if (card.knowledge !== undefined) {
       if (card.kind !== 'clue' && card.kind !== 'document') throw new InvalidChronicleStoryRequestError(`narratorGuide.cards[${index}] knowledge is only valid for clues and documents`)
       const profile = record(card.knowledge)
-      supportedKeys(profile, ['classification', 'whoKnows'])
+      supportedKeys(profile, ['classification', 'whoKnows', 'knownBy', 'references'])
       const classifications = ['confirmed', 'false', 'rumor', 'hypothesis'] as const
       const classification = profile.classification
       if (classification !== undefined && classification !== null && !classifications.includes(classification as typeof classifications[number])) {
         throw new InvalidChronicleStoryRequestError(`narratorGuide.cards[${index}] has an invalid knowledge classification`)
       }
+      let knownBy: NonNullable<ChronicleStoryGuideCard['knowledge']>['knownBy']
+      if (profile.knownBy !== undefined) {
+        if (!Array.isArray(profile.knownBy) || profile.knownBy.length > 50) throw new InvalidChronicleStoryRequestError(`narratorGuide.cards[${index}].knowledge.knownBy must contain at most 50 actors`)
+        const seenActors = new Set<string>()
+        knownBy = profile.knownBy.map((item, actorIndex) => {
+          const actor = record(item)
+          supportedKeys(actor, ['kind', 'id', 'state'])
+          if (actor.kind !== 'character' && actor.kind !== 'npc') throw new InvalidChronicleStoryRequestError(`narratorGuide.cards[${index}].knowledge.knownBy[${actorIndex}] has an invalid actor kind`)
+          const actorId = uuid(actor.id, `narratorGuide.cards[${index}].knowledge.knownBy[${actorIndex}].id`)
+          const actorKey = `${actor.kind}:${actorId}`
+          if (seenActors.has(actorKey)) throw new InvalidChronicleStoryRequestError('knowledge.knownBy actor references must be unique')
+          seenActors.add(actorKey)
+          if (!['knows', 'suspects', 'misled', 'unaware'].includes(String(actor.state))) throw new InvalidChronicleStoryRequestError(`narratorGuide.cards[${index}].knowledge.knownBy[${actorIndex}] has an invalid knowledge state`)
+          return { kind: actor.kind, id: actorId, state: actor.state as 'knows' | 'suspects' | 'misled' | 'unaware' }
+        })
+      }
+      let references: readonly ChronicleStoryGuideKnowledgeReference[] | undefined
+      if (profile.references !== undefined) {
+        const referenceKinds = ['character', 'npc', 'location', 'event', 'story', 'session', 'scene'] as const
+        if (!Array.isArray(profile.references) || profile.references.length > 24) {
+          throw new InvalidChronicleStoryRequestError(`narratorGuide.cards[${index}].knowledge.references must contain at most 24 entities`)
+        }
+        const seenReferences = new Set<string>()
+        references = profile.references.map((item, referenceIndex) => {
+          const reference = record(item)
+          supportedKeys(reference, ['kind', 'id'])
+          if (!referenceKinds.includes(reference.kind as typeof referenceKinds[number])) {
+            throw new InvalidChronicleStoryRequestError(`narratorGuide.cards[${index}].knowledge.references[${referenceIndex}] has an invalid entity kind`)
+          }
+          const referenceId = uuid(reference.id, `narratorGuide.cards[${index}].knowledge.references[${referenceIndex}].id`)
+          const referenceKey = `${reference.kind}:${referenceId}`
+          if (seenReferences.has(referenceKey)) throw new InvalidChronicleStoryRequestError('Duplicate knowledge entity reference')
+          seenReferences.add(referenceKey)
+          return { kind: reference.kind as typeof referenceKinds[number], id: referenceId }
+        })
+      }
       knowledge = {
         ...(classification === undefined || classification === null ? {} : { classification: classification as typeof classifications[number] }),
         ...(profile.whoKnows === undefined ? {} : { whoKnows: optionalText(profile.whoKnows, `narratorGuide.cards[${index}].knowledge.whoKnows`, 1000) ?? '' }),
+        ...(knownBy === undefined ? {} : { knownBy }),
+        ...(references === undefined ? {} : { references }),
       }
-      if (!knowledge.classification && !knowledge.whoKnows) knowledge = undefined
+      if (!knowledge.classification && !knowledge.whoKnows && !knowledge.knownBy?.length && !knowledge.references?.length) knowledge = undefined
     }
     const x = card.x
     const y = card.y
@@ -1018,6 +1058,7 @@ export function toChronicleStoryResponse(
       ),
     sessions: story.sessions.map((session) => ({
       ...session,
+      scenes: session.scenes,
       realDate: session.realDate === null
         ? null
         : session.realDate.toISOString(),

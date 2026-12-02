@@ -33,6 +33,13 @@ export class ChronicleSessionNotFoundError
   }
 }
 
+export class ChronicleSessionRevisionConflictError extends Error {
+  constructor() {
+    super('Chronicle session revision is stale')
+    this.name = 'ChronicleSessionRevisionConflictError'
+  }
+}
+
 @Injectable()
 export class UpdateChronicleSessionUseCase {
   constructor(
@@ -69,10 +76,15 @@ export class UpdateChronicleSessionUseCase {
       )
     }
 
+    if (data.expectedRevision !== undefined && current.revision !== data.expectedRevision) {
+      throw new ChronicleSessionRevisionConflictError()
+    }
+
     const updated =
       await this.sessions.update(data)
 
     if (updated === null) {
+      if (data.expectedRevision !== undefined) throw new ChronicleSessionRevisionConflictError()
       throw new ChronicleSessionNotFoundError(
         data.sessionId,
       )

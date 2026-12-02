@@ -3,7 +3,7 @@ export interface ChronicleAiProposal {
   readonly clientId: string
   readonly operation: string
   readonly target: { readonly kind: string; readonly id: string } | null
-  readonly expected: { readonly revision?: number; readonly fields?: readonly { readonly field: string; readonly value: unknown }[] } | null
+  readonly expected: { readonly revision?: number; readonly updatedAt?: string; readonly fields?: readonly { readonly field: string; readonly value: unknown }[] } | null
   readonly changes: readonly ChronicleAiProposalChange[]
   readonly reason?: string
   readonly sourceRefs?: readonly { readonly kind: string; readonly id: string }[]

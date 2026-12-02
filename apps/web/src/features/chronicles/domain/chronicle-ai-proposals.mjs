@@ -1,14 +1,18 @@
 const PROPOSAL_SCHEMA = 'bloodkeeper.ai-proposals'
 const PROPOSAL_VERSION = '1.0.0'
 const EXPORT_SCHEMA = 'bloodkeeper.ai-narrative-context'
-const EXPORT_VERSIONS = new Set(['1.0.0', '1.1.0'])
+const EXPORT_VERSIONS = new Set(['1.0.0', '1.1.0', '1.2.0'])
 export const MAX_PROPOSAL_BYTES = 1_048_576
 export const MAX_PROPOSALS = 50
 
 const OPERATIONS = new Set([
   'create_npc', 'create_resource', 'update_resource', 'update_npc', 'create_story', 'update_story_milestone', 'create_scene',
   'link_resources', 'create_event', 'update_npc_motivation', 'record_consequence',
-  'resolve_clue', 'update_relationship',
+  'resolve_clue', 'update_relationship', 'update_story_context', 'update_scene', 'update_npc_mechanics',
+  'update_session',
+  'update_world_move',
+  'update_story_participant',
+  'update_knowledge_card',
 ])
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
 const MILESTONES = new Set(['hook', 'first_turn', 'revelation', 'climax', 'resolution'])
@@ -48,6 +52,7 @@ const SCENE_FIELDS = new Set([
   'suggestedRolls', 'successConsequences', 'failureConsequences', 'complications',
   'alternativesAndTransitions',
 ])
+const SESSION_CONTEXT_FIELDS = new Set(['openingHook', 'startingSituation', 'plannedRevelations', 'keyConflicts', 'importantDecisions', 'possibleClosures', 'confirmedEvents', 'consequences', 'openThreads'])
 
 function record(value, label) {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error(`${label} debe ser un objeto.`)
@@ -80,6 +85,77 @@ function validateCreateScene(proposal) {
     onlyKeys(context, SCENE_FIELDS, 'El contexto de escena')
     for (const [key, value] of Object.entries(context)) text(value, `narrativeContext.${key}`, 2000, true)
   }
+}
+function validateUpdateScene(proposal) {
+  requireRevisionTarget(proposal, 'scene')
+  const fields = changeMap(proposal)
+  const allowed = new Set(['sessionId', 'title', 'purpose', 'narrativePhase', 'intensity', ...[...SCENE_FIELDS].map(field => `narrativeContext.${field}`)])
+  if ([...fields.keys()].some(field => !allowed.has(field))) throw new Error('La actualización contiene campos de escena no permitidos.')
+  if (typeof fields.get('sessionId') !== 'string' || !UUID.test(fields.get('sessionId'))) throw new Error('La propuesta de escena debe indicar una sesión válida.')
+  if (fields.size === 1) throw new Error('La propuesta no contiene cambios en la escena.')
+  if (fields.has('title')) text(fields.get('title'), 'El título de escena', 160)
+  for (const field of ['purpose', 'narrativePhase']) if (fields.has(field)) text(fields.get(field), field, 2000, true)
+  if (fields.has('intensity') && fields.get('intensity') !== null && (!Number.isInteger(fields.get('intensity')) || fields.get('intensity') < 0 || fields.get('intensity') > 5)) throw new Error('La intensidad de escena debe estar entre 0 y 5.')
+  for (const [field, value] of fields) if (field.startsWith('narrativeContext.')) text(value, field, 2000, true)
+  if (!proposal.expected || !Array.isArray(proposal.expected.fields)) throw new Error('La actualización necesita los valores actuales esperados para detectar conflictos.')
+  const expected = new Set(proposal.expected.fields.map(item => item.field))
+  const changed = new Set([...fields.keys()].filter(field => field !== 'sessionId'))
+  if (expected.size !== changed.size || [...expected].some(field => !changed.has(field))) throw new Error('Los valores esperados deben corresponder exactamente a los campos que cambian.')
+}
+function validateUpdateSession(proposal) {
+  requireRevisionTarget(proposal, 'session')
+  const fields = changeMap(proposal)
+  const allowed = new Set(['sessionNumber', 'title', 'realDate', 'summary', 'narratorNotes', 'objective', 'plannedSummary', ...[...SESSION_CONTEXT_FIELDS].map(field => `narrativeContext.${field}`)])
+  if ([...fields.keys()].some(field => !allowed.has(field))) throw new Error('La actualización contiene campos de sesión no permitidos.')
+  if (!fields.size) throw new Error('La propuesta no contiene cambios en la sesión.')
+  if (fields.has('sessionNumber') && fields.get('sessionNumber') !== null && (!Number.isInteger(fields.get('sessionNumber')) || fields.get('sessionNumber') < 0)) throw new Error('El número de sesión debe ser un entero no negativo o null.')
+  if (fields.has('realDate') && fields.get('realDate') !== null && (typeof fields.get('realDate') !== 'string' || Number.isNaN(Date.parse(fields.get('realDate'))))) throw new Error('La fecha de sesión no es válida.')
+  for (const field of fields.keys()) {
+    if (field.startsWith('narrativeContext.')) text(fields.get(field), field, 4000, true)
+    else if (['summary', 'narratorNotes'].includes(field)) text(fields.get(field), field, field === 'narratorNotes' ? 12000 : 4000, true)
+    else if (field !== 'sessionNumber' && field !== 'realDate') text(fields.get(field), field, 2000, true)
+  }
+  validateExpectedFields(proposal)
+  const expected = new Set(proposal.expected.fields.map(item => item.field))
+  if (expected.size !== fields.size || [...expected].some(field => !fields.has(field))) throw new Error('Los valores esperados deben corresponder exactamente a los campos que cambian.')
+}
+function validateUpdateWorldMove(proposal) {
+  requireRevisionTarget(proposal, 'world_move')
+  const fields = changeMap(proposal)
+  const allowed = new Set(['worldMove.objective', 'worldMove.motivation', 'worldMove.plannedAction', 'worldMove.activationCondition', 'worldMove.trigger', 'worldMove.potentialConsequences', 'worldMove.status', 'worldMove.clock'])
+  if ([...fields.keys()].some(field => !allowed.has(field))) throw new Error('La actualización contiene campos de movimiento del mundo no permitidos.')
+  if (!fields.size) throw new Error('La propuesta no contiene cambios en el movimiento del mundo.')
+  if (fields.has('worldMove.status') && !['proposed', 'planned', 'realized', 'cancelled'].includes(fields.get('worldMove.status'))) throw new Error('El estado del movimiento del mundo no es válido.')
+  for (const field of ['worldMove.objective', 'worldMove.motivation', 'worldMove.plannedAction', 'worldMove.activationCondition', 'worldMove.trigger', 'worldMove.potentialConsequences']) if (fields.has(field)) text(fields.get(field), field, 2000, true)
+  if (fields.has('worldMove.clock')) {
+    const clock = fields.get('worldMove.clock')
+    if (clock !== null) {
+      record(clock, 'El reloj narrativo')
+      onlyKeys(clock, new Set(['label', 'current', 'total']), 'El reloj narrativo')
+      text(clock.label, 'worldMove.clock.label', 120)
+      if (!Number.isInteger(clock.total) || clock.total < 1 || clock.total > 12 || !Number.isInteger(clock.current) || clock.current < 0 || clock.current > clock.total) throw new Error('El avance del reloj narrativo no es válido.')
+    }
+  }
+  if (!Array.isArray(proposal.expected.fields)) throw new Error('La propuesta necesita los valores actuales esperados del movimiento.')
+  const expected = new Set(proposal.expected.fields.map(item => item.field))
+  if (expected.size !== fields.size || [...expected].some(field => !fields.has(field))) throw new Error('Los valores esperados deben corresponder exactamente a los campos que cambian.')
+}
+function validateUpdateStoryParticipant(proposal) {
+  requireRevisionTarget(proposal, 'story')
+  const fields = changeMap(proposal)
+  const contextFields = new Set(['role', 'objective', 'motivation', 'hiddenInterest', 'knownInformation', 'hiddenInformation', 'willingness', 'participationStatus'])
+  const allowed = new Set(['participant.id', 'participant.kind', ...[...contextFields].map(field => `participant.${field}`)])
+  if ([...fields.keys()].some(field => !allowed.has(field))) throw new Error('La perspectiva contiene campos de participante no permitidos.')
+  if (typeof fields.get('participant.id') !== 'string' || !UUID.test(fields.get('participant.id')) || !['character', 'npc', 'organization'].includes(fields.get('participant.kind'))) throw new Error('La perspectiva debe identificar un actor válido vinculado a la historia.')
+  const changed = [...fields.keys()].filter(field => field.startsWith('participant.') && !['participant.id', 'participant.kind'].includes(field))
+  if (!changed.length) throw new Error('La perspectiva no contiene campos que actualizar.')
+  for (const field of changed) text(fields.get(field), field, 4000, true)
+  if (!Array.isArray(proposal.expected.fields)) throw new Error('La perspectiva necesita comprobar si ya existe y sus valores anteriores.')
+  const expected = new Map(proposal.expected.fields.map(item => [item.field, item.value]))
+  if (typeof expected.get('participant.exists') !== 'boolean') throw new Error('Falta expected.fields participant.exists.')
+  const names = new Set(proposal.expected.fields.map(item => item.field))
+  const expectedChanges = new Set([...changed, 'participant.exists'])
+  if (names.size !== expectedChanges.size || [...names].some(field => !expectedChanges.has(field))) throw new Error('Los valores esperados deben corresponder exactamente a la existencia y campos de la perspectiva.')
 }
 
 function validateMilestone(proposal) {
@@ -278,6 +354,17 @@ function validateCreateStory(proposal) {
     for (const [key, value] of Object.entries(context)) text(value, `narrativeContext.${key}`, 4000, true)
   }
 }
+function validateUpdateStoryContext(proposal) {
+  requireRevisionTarget(proposal, 'story')
+  const fields = changeMap(proposal)
+  const allowed = new Set([...STORY_CONTEXT_FIELDS].map(field => `narrativeContext.${field}`))
+  if ([...fields.keys()].some(field => !allowed.has(field))) throw new Error('La actualización contiene campos de contexto de historia no permitidos.')
+  if (fields.size === 0) throw new Error('La propuesta no contiene cambios.')
+  for (const [field, value] of fields) text(value, field, 4000, true)
+  validateExpectedFields(proposal)
+  const expected = new Set(proposal.expected.fields.map(item => item.field))
+  if (expected.size !== fields.size || [...expected].some(field => !fields.has(field))) throw new Error('Los valores esperados deben corresponder exactamente a los campos que cambian.')
+}
 function validateCreateEvent(proposal) {
   if (proposal.target !== null || proposal.expected !== null) throw new Error('Registrar suceso no admite target ni expected.')
   const fields = changeMap(proposal)
@@ -307,6 +394,46 @@ function validateResolveClue(proposal) {
   if (!proposal.expected.fields.some(item => item.field === 'card.state' && item.value === 'discovered')) throw new Error('Solo se puede resolver una pista que conste como descubierta.')
   if (!proposal.expected.fields.some(item => item.field === 'card.id')) throw new Error('Falta el identificador de la tarjeta esperada.')
 }
+function validateUpdateKnowledgeCard(proposal) {
+  requireRevisionTarget(proposal, 'story')
+  const fields = changeMap(proposal)
+  const allowed = new Set(['knowledge.classification', 'knowledge.whoKnows', 'knowledge.knownBy', 'knowledge.references'])
+  if (!fields.size || [...fields.keys()].some(field => !allowed.has(field))) throw new Error('La actualización de conocimiento contiene campos no permitidos o está vacía.')
+  validateExpectedFields(proposal)
+  const expected = new Set(proposal.expected.fields.map(item => item.field))
+  if (!expected.has('card.id') || expected.size !== fields.size + 1 || [...fields.keys()].some(field => !expected.has(field))) throw new Error('La propuesta debe incluir el ID de la tarjeta y el valor previo de cada campo modificado.')
+  const cardId = proposal.expected.fields.find(item => item.field === 'card.id')?.value
+  if (typeof cardId !== 'string' || !UUID.test(cardId)) throw new Error('El ID de la tarjeta debe ser un UUID válido.')
+  if (fields.has('knowledge.classification') && fields.get('knowledge.classification') !== null && !['confirmed', 'false', 'rumor', 'hypothesis'].includes(fields.get('knowledge.classification'))) throw new Error('La clasificación del conocimiento no es válida.')
+  if (fields.has('knowledge.whoKnows')) text(fields.get('knowledge.whoKnows'), 'knowledge.whoKnows', 1000, true)
+  if (fields.has('knowledge.references')) validateKnowledgeReferences(fields.get('knowledge.references'))
+  if (fields.has('knowledge.knownBy')) validateKnowledgeActors(fields.get('knowledge.knownBy'))
+}
+function validateKnowledgeReferences(value) {
+  if (!Array.isArray(value) || value.length > 24) throw new Error('knowledge.references admite hasta 24 entidades.')
+  const kinds = new Set(['character', 'npc', 'location', 'event', 'story', 'session', 'scene'])
+  const seen = new Set()
+  for (const [index, raw] of value.entries()) {
+    const item = record(raw, `knowledge.references[${index}]`)
+    onlyKeys(item, new Set(['kind', 'id']), `knowledge.references[${index}]`)
+    if (!kinds.has(item.kind) || typeof item.id !== 'string' || !UUID.test(item.id)) throw new Error(`knowledge.references[${index}] no contiene un tipo e ID válidos.`)
+    const key = `${item.kind}:${item.id}`
+    if (seen.has(key)) throw new Error('knowledge.references no admite referencias duplicadas.')
+    seen.add(key)
+  }
+}
+function validateKnowledgeActors(value) {
+  if (!Array.isArray(value) || value.length > 50) throw new Error('knowledge.knownBy admite hasta 50 actores.')
+  const seen = new Set()
+  for (const [index, raw] of value.entries()) {
+    const actor = record(raw, `knowledge.knownBy[${index}]`)
+    onlyKeys(actor, new Set(['kind', 'id', 'state']), `knowledge.knownBy[${index}]`)
+    if (!['character', 'npc'].includes(actor.kind) || typeof actor.id !== 'string' || !UUID.test(actor.id) || !['knows', 'suspects', 'misled', 'unaware'].includes(actor.state)) throw new Error(`knowledge.knownBy[${index}] no es válido.`)
+    const key = `${actor.kind}:${actor.id}`
+    if (seen.has(key)) throw new Error('knowledge.knownBy no admite actores duplicados.')
+    seen.add(key)
+  }
+}
 function validateUpdateRelationship(proposal) {
   requireRevisionTarget(proposal, 'relationship')
   const fields = changeMap(proposal)
@@ -322,6 +449,18 @@ function validateUpdateRelationship(proposal) {
     } else text(value, field, 4000, true)
   }
   validateExpectedFields(proposal)
+}
+function validateUpdateNpcMechanics(proposal) {
+  if (!proposal.target || proposal.target.kind !== 'npc') throw new Error('La actualización mecánica necesita un PNJ canónico como destino.')
+  const fields = changeMap(proposal)
+  const allowed = new Set(['npcDossier.attributes', 'npcDossier.skills', 'npcDossier.disciplines', 'npcDossier.disciplineDetails', 'npcDossier.influence', 'npcDossier.resources'])
+  if ([...fields.keys()].some(field => !allowed.has(field))) throw new Error('La propuesta mecánica contiene campos no permitidos.')
+  if (!fields.size) throw new Error('La propuesta no contiene cambios mecánicos.')
+  for (const [field, value] of fields) validateNpcDossier({ [field.slice('npcDossier.'.length)]: value })
+  if (typeof proposal.expected?.updatedAt !== 'string' || Number.isNaN(Date.parse(proposal.expected.updatedAt))) throw new Error('La actualización mecánica necesita expected.updatedAt válido.')
+  if (!Array.isArray(proposal.expected.fields)) throw new Error('La actualización mecánica necesita los valores actuales esperados.')
+  const expected = new Set(proposal.expected.fields.map(item => item.field))
+  if (expected.size !== fields.size || [...expected].some(field => !fields.has(field))) throw new Error('Los valores esperados deben corresponder exactamente a los campos que cambian.')
 }
 
 /** Parse and validate the exchange envelope. Unsupported catalog operations remain visible but cannot be applied. */
@@ -352,8 +491,9 @@ export function parseProposalDocument(source, chronicleId) {
     }
     if (item.expected !== null) {
       const expected = record(item.expected, `expected de ${item.clientId}`)
-      onlyKeys(expected, new Set(['revision', 'fields']), `expected de ${item.clientId}`)
+      onlyKeys(expected, new Set(['revision', 'updatedAt', 'fields']), `expected de ${item.clientId}`)
       if (expected.revision !== undefined && (!Number.isInteger(expected.revision) || expected.revision < 1)) throw new Error(`Revisión esperada no válida en ${item.clientId}.`)
+      if (expected.updatedAt !== undefined && (typeof expected.updatedAt !== 'string' || Number.isNaN(Date.parse(expected.updatedAt)))) throw new Error(`expected.updatedAt no válido en ${item.clientId}.`)
       if (expected.fields !== undefined && (!Array.isArray(expected.fields) || expected.fields.length > 20)) throw new Error(`Campos esperados no válidos en ${item.clientId}.`)
       if (expected.fields !== undefined) {
         const expectedNames = new Set()
@@ -392,8 +532,15 @@ export function parseProposalDocument(source, chronicleId) {
     if (item.operation === 'create_event') validateCreateEvent(item)
     if (item.operation === 'record_consequence') validateRecordConsequence(item)
     if (item.operation === 'resolve_clue') validateResolveClue(item)
+    if (item.operation === 'update_knowledge_card') validateUpdateKnowledgeCard(item)
     if (item.operation === 'update_relationship') validateUpdateRelationship(item)
-    return { ...item, supported: ['create_scene', 'update_story_milestone', 'link_resources', 'create_npc', 'create_resource', 'update_resource', 'update_npc', 'update_npc_motivation', 'create_story', 'create_event', 'record_consequence', 'resolve_clue', 'update_relationship'].includes(item.operation) }
+    if (item.operation === 'update_story_context') validateUpdateStoryContext(item)
+    if (item.operation === 'update_scene') validateUpdateScene(item)
+    if (item.operation === 'update_npc_mechanics') validateUpdateNpcMechanics(item)
+    if (item.operation === 'update_session') validateUpdateSession(item)
+    if (item.operation === 'update_world_move') validateUpdateWorldMove(item)
+    if (item.operation === 'update_story_participant') validateUpdateStoryParticipant(item)
+    return { ...item, supported: ['create_scene', 'update_story_milestone', 'link_resources', 'create_npc', 'create_resource', 'update_resource', 'update_npc', 'update_npc_motivation', 'create_story', 'create_event', 'record_consequence', 'resolve_clue', 'update_relationship', 'update_story_context', 'update_scene', 'update_npc_mechanics', 'update_session', 'update_world_move', 'update_story_participant', 'update_knowledge_card'].includes(item.operation) }
   })
   return { schema: root.schema, schemaVersion: root.schemaVersion, chronicleId: root.chronicleId, sourceExport, proposals }
 }

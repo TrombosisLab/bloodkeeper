@@ -148,6 +148,7 @@ export class PrismaChronicleSessionRepository
         where: {
           id: data.sessionId,
           chronicleId: data.chronicleId,
+          ...(data.expectedRevision === undefined ? {} : { revision: data.expectedRevision }),
           status: {
             not:
               PrismaChronicleSessionStatus.ARCHIVED,
@@ -207,6 +208,7 @@ export class PrismaChronicleSessionRepository
         data: {
           status:
             PrismaChronicleSessionStatus.COMPLETED,
+          revision: { increment: 1 },
         },
       })
 
@@ -237,6 +239,7 @@ export class PrismaChronicleSessionRepository
         data: {
           status:
             PrismaChronicleSessionStatus.ARCHIVED,
+          revision: { increment: 1 },
         },
       })
 

@@ -54,6 +54,13 @@
 .chronicle-backdrop__world-move summary { cursor: pointer; color: #f0c56c; font-weight: 800; }
 .chronicle-backdrop__world-move summary small { display: block; margin-top: 4px; color: #d5a5aa; font-weight: 500; }
 .chronicle-backdrop__world-move p { margin: 0; color: #d5c5c2; font-size: .78rem; }
+.chronicle-backdrop__move-history { display: grid; gap: 8px; border-top: 1px solid #76535a; padding-top: 10px; }
+.chronicle-backdrop__move-history ol { display: grid; gap: 8px; margin: 0; padding-left: 22px; }
+.chronicle-backdrop__move-history li { padding-left: 2px; }
+.chronicle-backdrop__move-history li > strong,
+.chronicle-backdrop__move-history li > small { display: block; }
+.chronicle-backdrop__move-history li > small { margin: 3px 0 6px; }
+.chronicle-backdrop__move-history pre { max-height: 240px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
 .chronicle-backdrop small { color: #c3d1dc; }
 .chronicle-backdrop footer { padding: 12px; font-size: 12px; border-top: 1px solid #657583; }
 .chronicle-backdrop [role=alert] { padding: 12px; color: #ffd0b2; }

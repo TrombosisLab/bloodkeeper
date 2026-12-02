@@ -1,4 +1,13 @@
 import type { BackdropSnapshot, BackdropState, ReferenceOption } from '../domain/chronicle-backdrop'
+export interface WorldMoveTransitionSnapshot {
+  readonly id: string
+  readonly noteId: string
+  readonly backdropRevision: number
+  readonly action: 'created' | 'removed' | 'status_changed' | 'clock_changed' | 'details_changed'
+  readonly beforeMove: unknown
+  readonly afterMove: unknown
+  readonly createdAt: string
+}
 export class BackdropApiError extends Error { constructor(readonly status: number, message: string) { super(message) } }
 export async function backdropRequest<T>(chronicleId: string, path: string, signal: AbortSignal, save?: { state: BackdropState; expectedRevision: number }): Promise<T> {
   const response = await fetch('/api/chronicles/' + encodeURIComponent(chronicleId) + '/backdrop' + path, {
@@ -30,3 +39,4 @@ export async function backdropRequest<T>(chronicleId: string, path: string, sign
 export const loadBackdrop = (id: string, signal: AbortSignal) => backdropRequest<BackdropSnapshot>(id, '', signal)
 export const saveBackdrop = (id: string, state: BackdropState, expectedRevision: number, signal: AbortSignal) => backdropRequest<BackdropSnapshot>(id, '', signal, { state, expectedRevision })
 export const loadBackdropReferences = (id: string, signal: AbortSignal) => backdropRequest<{ items: ReferenceOption[] }>(id, '/references', signal)
+export const loadWorldMoveHistory = (id: string, noteId: string, signal: AbortSignal) => backdropRequest<{ items: WorldMoveTransitionSnapshot[] }>(id, '/world-moves/history?noteId=' + encodeURIComponent(noteId), signal)

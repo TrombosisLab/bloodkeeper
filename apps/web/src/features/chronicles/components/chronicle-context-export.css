@@ -8,6 +8,13 @@
 .chronicle-context-export pre { white-space: pre-wrap; overflow-wrap: anywhere; padding: 1rem; border: 1px solid #49313a; border-radius: .4rem; background: #100d0e; font: .85rem/1.55 monospace; max-height: 45dvh; overflow: auto; }
 .chronicle-context-export__option { display: flex; align-items: center; gap: .6rem; margin: 1rem 0; }
 .chronicle-context-export__option input { width: auto; flex: 0 0 auto; }
+.chronicle-context-export__filters { border: 1px solid #49313a; border-radius: .5rem; padding: .8rem; margin: 1rem 0; }
+.chronicle-context-export__filters > summary { cursor: pointer; font-weight: 700; }
+.chronicle-context-export__filters fieldset { display: grid; gap: .45rem; max-height: 12rem; overflow: auto; margin: .8rem 0; padding: .7rem; border: 1px solid #49313a; }
+.chronicle-context-export__filters fieldset label { display: flex; align-items: flex-start; gap: .55rem; overflow-wrap: anywhere; }
+.chronicle-context-export__filters fieldset input { flex: 0 0 auto; margin-top: .2rem; }
+.chronicle-context-export__selection-actions { display: flex; flex-wrap: wrap; gap: .45rem; margin-top: .7rem; }
+.chronicle-context-export__selection-actions button { font-size: .82rem; }
 .chronicle-context-export footer span { font-size: .8rem; color: #bfb2ac; }
 .chronicle-context-export button { padding: .55rem .8rem; border-radius: .4rem; }
 @media (max-width: 600px) { .chronicle-context-export > header, .chronicle-context-export > footer { flex-wrap: wrap; padding: .8rem; } .chronicle-context-export__content { padding: 0 .8rem .8rem; max-height: calc(100dvh - 15rem); } .chronicle-context-export > footer button { width: 100%; } }

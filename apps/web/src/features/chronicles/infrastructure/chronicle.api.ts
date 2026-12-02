@@ -802,6 +802,8 @@ export function parseChronicleSessionResponse(
     !isStringOrNull(value.narratorNotes) ||
     !isStringOrNull(value.objective) ||
     !isStringOrNull(value.plannedSummary) ||
+    !Number.isInteger(value.revision) ||
+    Number(value.revision) < 1 ||
     !validTimestamp(value.createdAt) ||
     !validTimestamp(value.updatedAt)
   ) {
@@ -820,6 +822,7 @@ export function parseChronicleSessionResponse(
     objective: value.objective,
     plannedSummary: value.plannedSummary,
     narrativeContext: parseChronicleSessionNarrativeContext(value.narrativeContext),
+    revision: value.revision as number,
     createdAt: value.createdAt,
     updatedAt: value.updatedAt,
   }

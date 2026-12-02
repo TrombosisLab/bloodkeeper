@@ -71,11 +71,19 @@ export type ChronicleStoryGuideCardKind =
   | 'clue' | 'npc' | 'location' | 'document' | 'event' | 'decision' | 'outcome'
 export type ChronicleStoryGuideCardState = 'hidden' | 'discovered' | 'resolved'
 export type ChronicleKnowledgeClassification = 'confirmed' | 'false' | 'rumor' | 'hypothesis'
+export type ChronicleStoryGuideKnowledgeReferenceKind = 'character' | 'npc' | 'location' | 'event' | 'story' | 'session' | 'scene'
+
+export interface ChronicleStoryGuideKnowledgeReference {
+  readonly kind: ChronicleStoryGuideKnowledgeReferenceKind
+  readonly id: string
+}
 export type ChronicleStoryGuideConnectionColor = 'rose' | 'gold' | 'blue' | 'green'
 
 export interface ChronicleStoryGuideKnowledge {
   readonly classification?: ChronicleKnowledgeClassification
   readonly whoKnows?: string
+  readonly knownBy?: readonly { readonly kind: 'character' | 'npc'; readonly id: string; readonly state: 'knows' | 'suspects' | 'misled' | 'unaware' }[]
+  readonly references?: readonly ChronicleStoryGuideKnowledgeReference[]
 }
 
 export interface ChronicleStoryGuideCard {
@@ -197,6 +205,7 @@ export interface ChronicleStorySessionApiSnapshot {
   readonly realDate: string | null
   readonly status: string
   readonly progressNotes: string | null
+  readonly scenes?: readonly { readonly id: string; readonly title: string; readonly sortOrder: number; readonly status: string }[]
 }
 
 export interface ChronicleStoryEventApiSnapshot {

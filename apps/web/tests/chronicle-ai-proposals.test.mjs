@@ -15,6 +15,18 @@ const scene = { clientId: 'scene-1', operation: 'create_scene', target: null, ex
   changes: [{ field: 'sessionId', value: sessionId }, { field: 'title', value: 'La cámara' }, { field: 'narrativeContext', value: { sensoryReferences: 'Olor a tierra mojada' } }] }
 const milestone = { clientId: 'milestone-1', operation: 'update_story_milestone', target: { kind: 'story', id: storyId }, expected: { revision: 3 },
   changes: [{ field: 'milestone.key', value: 'revelation' }, { field: 'milestone.note', value: 'La verdad sale a la luz' }] }
+const storyContextUpdate = { clientId: 'story-context-1', operation: 'update_story_context', target: { kind: 'story', id: storyId }, expected: { revision: 4, fields: [{ field: 'narrativeContext.hiddenTruth', value: 'La versión anterior' }] },
+  changes: [{ field: 'narrativeContext.hiddenTruth', value: 'La verdad revisada' }] }
+const storyParticipantUpdate = { clientId: 'story-participant-1', operation: 'update_story_participant', target: { kind: 'story', id: storyId }, expected: { revision: 4, fields: [{ field: 'participant.exists', value: true }, { field: 'participant.hiddenInterest', value: null }] },
+  changes: [{ field: 'participant.id', value: resourceId }, { field: 'participant.kind', value: 'npc' }, { field: 'participant.hiddenInterest', value: 'Quiere proteger a su sire.' }] }
+const sceneUpdate = { clientId: 'scene-update-1', operation: 'update_scene', target: { kind: 'scene', id: sceneId }, expected: { revision: 2, fields: [{ field: 'purpose', value: 'Interrogar al testigo' }, { field: 'narrativeContext.suggestedRolls', value: null }] },
+  changes: [{ field: 'sessionId', value: sessionId }, { field: 'purpose', value: 'Negociar con el testigo' }, { field: 'narrativeContext.suggestedRolls', value: 'Perspicacia + Subterfugio' }] }
+const sessionUpdate = { clientId: 'session-update-1', operation: 'update_session', target: { kind: 'session', id: sessionId }, expected: { revision: 3, fields: [{ field: 'objective', value: 'Investigar' }, { field: 'narrativeContext.plannedRevelations', value: null }] },
+  changes: [{ field: 'objective', value: 'Interrogar al testigo' }, { field: 'narrativeContext.plannedRevelations', value: 'La carta es falsa' }] }
+const worldMoveUpdate = { clientId: 'move-update-1', operation: 'update_world_move', target: { kind: 'world_move', id: resourceId }, expected: { revision: 7, fields: [{ field: 'worldMove.status', value: 'planned' }, { field: 'worldMove.clock', value: { label: 'Presión policial', current: 1, total: 4 } }] },
+  changes: [{ field: 'worldMove.status', value: 'realized' }, { field: 'worldMove.clock', value: { label: 'Presión policial', current: 2, total: 4 } }] }
+const npcMechanicsUpdate = { clientId: 'npc-mechanics-1', operation: 'update_npc_mechanics', target: { kind: 'npc', id: resourceId }, expected: { updatedAt: '2026-12-01T12:00:00.000Z', fields: [{ field: 'npcDossier.attributes', value: { Fuerza: 2 } }] },
+  changes: [{ field: 'npcDossier.attributes', value: { Fuerza: 4 } }] }
 const resourceLink = { clientId: 'link-1', operation: 'link_resources', target: { kind: 'scene', id: sceneId }, expected: null,
   changes: [{ field: 'sessionId', value: sessionId }, { field: 'resourceId', value: resourceId }, { field: 'resourceKind', value: 'npc' }] }
 
@@ -29,8 +41,54 @@ test('accepts proposals based on the additive narrator export schema 1.1.0', () 
   const document = { ...base, sourceExport: { ...base.sourceExport, schemaVersion: '1.1.0' }, proposals: [scene] }
   assert.equal(parseProposalDocument(JSON.stringify(document), chronicleId).proposals[0].supported, true)
 })
+test('accepts proposals based on narrator export schema 1.2.0 with opt-in player mechanics', () => {
+  const document = { ...base, sourceExport: { ...base.sourceExport, schemaVersion: '1.2.0' }, proposals: [scene] }
+  assert.equal(parseProposalDocument(JSON.stringify(document), chronicleId).proposals[0].supported, true)
+})
 test('accepts a revision-bound story milestone proposal', () => {
   assert.equal(parse([milestone]).proposals[0].operation, 'update_story_milestone')
+})
+test('accepts revision-bound updates to existing private story context', () => {
+  const result = parse([storyContextUpdate]).proposals[0]
+  assert.equal(result.supported, true)
+  assert.equal(result.changes[0].value, 'La verdad revisada')
+})
+test('rejects story-context updates without exact prior values or with shared fields', () => {
+  assert.throws(() => parse([{ ...storyContextUpdate, expected: { revision: 4, fields: [] } }]), /Falta el valor esperado/)
+  assert.throws(() => parse([{ ...storyContextUpdate, changes: [{ field: 'sharedSummary', value: 'Público' }] }]), /no permitidos/)
+  assert.throws(() => parse([{ ...storyContextUpdate, expected: { revision: 4, fields: [...storyContextUpdate.expected.fields, { field: 'premise', value: null }] } }]), /exactamente/)
+})
+test('accepts revision-bound private participant perspectives and rejects incomplete or extra expectations', () => {
+  const result = parse([storyParticipantUpdate]).proposals[0]
+  assert.equal(result.supported, true)
+  assert.throws(() => parse([{ ...storyParticipantUpdate, expected: { revision: 4, fields: [{ field: 'participant.hiddenInterest', value: null }] } }]), /participant.exists/)
+  assert.throws(() => parse([{ ...storyParticipantUpdate, expected: { revision: 4, fields: [...storyParticipantUpdate.expected.fields, { field: 'participant.role', value: 'Aliado' }] } }]), /exactamente/)
+  assert.throws(() => parse([{ ...storyParticipantUpdate, changes: storyParticipantUpdate.changes.map(change => change.field === 'participant.kind' ? { ...change, value: 'player' } : change) }]), /actor válido/)
+  assert.throws(() => parse([{ ...storyParticipantUpdate, changes: [...storyParticipantUpdate.changes, { field: 'participant.isPublic', value: true }] }]), /no permitidos/)
+})
+test('accepts revision-bound edits to an existing scene without changing its workflow status', () => {
+  assert.equal(parse([sceneUpdate]).proposals[0].supported, true)
+  assert.throws(() => parse([{ ...sceneUpdate, expected: { revision: 2, fields: [] } }]), /exactamente/)
+  assert.throws(() => parse([{ ...sceneUpdate, changes: [...sceneUpdate.changes, { field: 'completed', value: true }] }]), /no permitidos/)
+  assert.throws(() => parse([{ ...sceneUpdate, expected: { revision: 2, fields: [...sceneUpdate.expected.fields, { field: 'title', value: 'T' }] } }]), /exactamente/)
+})
+test('accepts revision-bound session preparation edits and rejects public workflow fields', () => {
+  assert.equal(parse([sessionUpdate]).proposals[0].supported, true)
+  assert.throws(() => parse([{ ...sessionUpdate, expected: { ...sessionUpdate.expected, fields: [] } }]), /Falta el valor esperado/)
+  assert.throws(() => parse([{ ...sessionUpdate, changes: [{ field: 'status', value: 'completed' }] }]), /no permitidos/)
+  assert.throws(() => parse([{ ...sessionUpdate, expected: { ...sessionUpdate.expected, revision: undefined } }]), /revisión actual/)
+})
+test('accepts revision-bound world-move and manual clock edits without implicit progress', () => {
+  assert.equal(parse([worldMoveUpdate]).proposals[0].supported, true)
+  assert.throws(() => parse([{ ...worldMoveUpdate, changes: [{ field: 'worldMove.status', value: 'done' }] }]), /estado del movimiento/)
+  assert.throws(() => parse([{ ...worldMoveUpdate, changes: [{ field: 'worldMove.clock', value: { label: 'Reloj', current: 5, total: 4 } }] }]), /avance del reloj/)
+  assert.throws(() => parse([{ ...worldMoveUpdate, expected: { ...worldMoveUpdate.expected, fields: [] } }]), /valores esperados/)
+})
+test('accepts only revision-guarded mechanical NPC capability updates', () => {
+  assert.equal(parse([npcMechanicsUpdate]).proposals[0].supported, true)
+  assert.throws(() => parse([{ ...npcMechanicsUpdate, expected: { ...npcMechanicsUpdate.expected, updatedAt: undefined } }]), /updatedAt válido/)
+  assert.throws(() => parse([{ ...npcMechanicsUpdate, changes: [{ field: 'npcDossier.narrative.hiddenInterests', value: 'secreto' }] }]), /campos no permitidos/)
+  assert.throws(() => parse([{ ...npcMechanicsUpdate, changes: [{ field: 'npcDossier.attributes', value: { Hack: 5 } }] }]), /campos no permitidos/)
 })
 test('accepts explicit milestone states and rejects invalid or conflicting states', () => {
   for (const status of ['planned', 'achieved', 'discarded', 'modified']) {
@@ -176,6 +234,19 @@ test('clue resolution is restricted to a discovered clue and a revision-bound st
   assert.throws(() => parse([{ ...proposal, expected: { ...proposal.expected, fields: proposal.expected.fields.map(item => item.field === 'card.state' ? { ...item, value: 'hidden' } : item) } }]), /descubierta/)
 })
 
+test('knowledge-card imports require prior values and validate typed same-chronicle references', () => {
+  const proposal = { clientId: 'knowledge-1', operation: 'update_knowledge_card', target: { kind: 'story', id: storyId },
+    expected: { revision: 5, fields: [{ field: 'card.id', value: resourceId }, { field: 'knowledge.references', value: [] }, { field: 'knowledge.classification', value: null }] },
+    changes: [{ field: 'knowledge.references', value: [{ kind: 'event', id: sceneId }] }, { field: 'knowledge.classification', value: 'rumor' }] }
+  assert.equal(parse([proposal]).proposals[0].supported, true)
+  const referenceOnly = { ...proposal,
+    expected: { ...proposal.expected, fields: proposal.expected.fields.filter(item => item.field !== 'knowledge.classification') },
+    changes: [{ field: 'knowledge.references', value: [{ kind: 'event', id: sceneId }, { kind: 'event', id: sceneId }] }] }
+  assert.throws(() => parse([referenceOnly]), /duplicadas/)
+  assert.throws(() => parse([{ ...referenceOnly, changes: [{ field: 'knowledge.references', value: [{ kind: 'resource', id: sceneId }] }] }]), /tipo e ID válidos/)
+  assert.throws(() => parse([{ ...proposal, expected: { ...proposal.expected, fields: proposal.expected.fields.filter(item => item.field !== 'card.id') } }]), /ID de la tarjeta/)
+})
+
 test('relationship edits are revision-bound and allow only private narrative fields', () => {
   const proposal = { clientId: 'relation-1', operation: 'update_relationship', target: { kind: 'relationship', id: sceneId },
     expected: { revision: 2, fields: [{ field: 'narrative.privateNotes', value: null }] },
@@ -191,6 +262,7 @@ test('accepts narrator-only story creation and requires explicit confirmation fo
   const event = { clientId: 'event-create', operation: 'create_event', target: null, expected: null,
     changes: [{ field: 'title', value: 'El archivo desapareció' }, { field: 'confirmed', value: true }] }
   assert.equal(parse([story, event]).proposals.every(item => item.supported), true)
+  assert.throws(() => parse([{ ...story, changes: story.changes.map(change => change.field === 'narrativeContext' ? { ...change, value: { hiddenTruth: 'Secreto', participants: [{ id: resourceId, kind: 'npc' }] } } : change) }]), /El contexto de historia contiene campos no permitidos/)
   assert.throws(() => parse([{ ...event, changes: event.changes.map(change => change.field === 'confirmed' ? { ...change, value: false } : change) }]), /Solo se puede registrar un suceso confirmado/)
 })
 test('rejects an unknown operation, repeated fields and untrusted extra fields', () => {
@@ -205,6 +277,15 @@ test('the narrator UI requires explicit selection and delegates writes to existi
   assert.match(summary, /canManage \? <div className="summary-narrative-tools">[\s\S]*ChronicleAiProposalImport/)
   assert.match(component, /document\.proposals\.filter\(item => selected\.has\(item\.clientId\)\)/)
   assert.match(component, /sessionWorkspaceApi\.createScene/)
+  assert.match(component, /sessionWorkspaceApi\.updateScene/)
+  assert.match(component, /expectedUpdatedAt: fresh\.updatedAt, metadata: \{ \.\.\.metadata, npcDossier: nextDossier \}/)
+  assert.match(component, /proposal\.operation === 'update_npc_mechanics'/)
+  assert.match(component, /proposal\.operation === 'update_scene'/)
+  assert.match(component, /proposal\.operation === 'update_story_context'/)
+  assert.match(component, /proposal\.operation === 'update_story_participant'/)
+  assert.match(component, /proposal\.operation === 'update_knowledge_card'/)
+  assert.match(component, /participant\.exists/)
+  assert.match(component, /story\.characters\.some/)
   assert.match(component, /storyGateway\.milestone/)
   assert.match(component, /workspace\/scenes\/\$\{proposal\.target\.id\}\/resources/)
   assert.match(component, /library\/resources\/for-chronicle\/\$\{chronicle\.id\}/)

@@ -10,6 +10,7 @@ const useCases = await readFile(resolve(root, 'src/chronicles/application/chroni
 const schema = await readFile(resolve(root, 'prisma/schema.prisma'), 'utf8')
 const migration = await readFile(resolve(root, 'prisma/migrations/20261130120000_add_chronicle_story_narrative_context/migration.sql'), 'utf8')
 const milestoneMigration = await readFile(resolve(root, 'prisma/migrations/20261202120000_add_story_milestone_status/migration.sql'), 'utf8')
+const auditMigration = await readFile(resolve(root, 'prisma/migrations/20261202150000_add_ai_proposal_import_audit/migration.sql'), 'utf8')
 
 test('story narrative context validates optional text, UUID actor references, size and duplicate participants', () => {
   const parser = dtoSource.slice(dtoSource.indexOf('function parseStoryNarrativeContext'), dtoSource.indexOf('function storyType'))
@@ -65,4 +66,34 @@ test('new stories can persist private narrative context in the same create reque
   const repo = await readFile(resolve(root, 'src/chronicles/infrastructure/prisma-chronicle-story.repository.ts'), 'utf8')
   const createRepo = repo.slice(repo.indexOf('async create('), repo.indexOf('async update('))
   assert.match(createRepo, /narrativeContext: data\.narrativeContext/)
+})
+
+test('knowledge cards validate unique structured references and require actors already linked to the story', () => {
+  assert.match(dtoSource, /supportedKeys\(profile, \['classification', 'whoKnows', 'knownBy', 'references'\]\)/)
+  assert.match(dtoSource, /profile\.knownBy\.length > 50/)
+  assert.match(dtoSource, /knowledge\.knownBy actor references must be unique/)
+  assert.match(dtoSource, /'knows', 'suspects', 'misled', 'unaware'/)
+  assert.match(useCases, /for \(const actor of card\.knowledge\?\.knownBy \?\? \[\]\)/)
+  assert.match(useCases, /currentStory\.characters\.some\(\(item\) => item\.id === actor\.id\)/)
+  assert.match(useCases, /currentStory\.npcs\.some\(\(item\) => item\.id === actor\.id\)/)
+  assert.match(useCases, /for \(const reference of card\.knowledge\?\.references \?\? \[\]\)/)
+  assert.match(useCases, /currentStory\.sessions\.some\(\(session\) => \(session\.scenes \?\? \[\]\)\.some/)
+})
+
+test('import audit is narrator-scoped, bounded, result-only and preserves proposal values for recovery', async () => {
+  const controller = await readFile(resolve(root, 'src/chronicles/presentation/chronicle-ai-proposal-audit.controller.ts'), 'utf8')
+  assert.match(schema, /model ChronicleAiProposalImport[\s\S]*?proposalCount\s+Int[\s\S]*?items\s+ChronicleAiProposalImportItem\[\]/)
+  assert.match(schema, /model ChronicleAiProposalImportItem[\s\S]*?proposal\s+Json[\s\S]*?status\s+String/)
+  assert.match(auditMigration, /CHECK \("proposalCount" BETWEEN 1 AND 50\)/)
+  assert.match(auditMigration, /CHECK \("status" IN \('pending', 'applied', 'failed'\)\)/)
+  assert.match(controller, /where: \{ id: chronicleId, narratorId: userId \}/)
+  assert.match(controller, /take: 20/)
+  assert.match(controller, /status: 'pending'/)
+  assert.match(controller, /resultCode: body\.resultCode/)
+  assert.doesNotMatch(controller, /body\.error|errorMessage|failureMessage/)
+  assert.match(controller, /Number\.isSafeInteger\(expected\.revision\)/)
+  assert.match(controller, /expectedNames\.has\(field\.field\)/)
+  assert.match(controller, /changeNames\.has\(change\.field\)/)
+  assert.match(controller, /Buffer\.byteLength\(JSON\.stringify\(proposal\), 'utf8'\) > 100_000/)
+  assert.match(controller, /Buffer\.byteLength\(JSON\.stringify\(items\.map\(\(\{ proposal \}\) => proposal\)\), 'utf8'\) > 1_048_576/)
 })

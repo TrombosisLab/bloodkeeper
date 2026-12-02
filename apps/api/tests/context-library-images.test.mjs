@@ -8,7 +8,7 @@ const source = fs.readFileSync(new URL('../src/chronicles/presentation/chronicle
 const start = source.indexOf('  async context(')
 const end = source.indexOf('\n  @', start)
 const code = ts.transpileModule('class Fixture {\n' + source.slice(start, end) + '\n}\nreturn Fixture;', { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText
-const Fixture = new Function('actor', 'organizationPublicProfile', code)(request => request.user.id, validation.organizationPublicProfile)
+const Fixture = new Function('actor', 'organizationPublicProfile', 'resourcePublicProfile', code)(request => request.user.id, validation.organizationPublicProfile, validation.resourcePublicProfile)
 
 test('el contexto incluye imágenes de los cinco tipos de biblioteca con sus rutas reales', async () => {
   let query

@@ -392,6 +392,20 @@
   margin: 0 0 var(--space-3);
 }
 
+/* Evita que la cuadrícula de tres columnas fuerce desplazamiento horizontal en móvil. */
+@media (max-width: 760px) {
+  .chronicle-detail .chronicle-event-panel .chronicle-event-panel__workspace {
+    grid-template-columns: minmax(0, 1fr) !important;
+    width: 100%;
+    max-width: 100%;
+    overflow-x: clip;
+  }
+
+  .chronicle-event-panel__detail {
+    grid-column: auto;
+  }
+}
+
 .chronicle-event-panel__create {
   position: relative;
   z-index: 0;

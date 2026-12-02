@@ -38,9 +38,25 @@ export type ChronicleStoryGuideCardState =
 
 export type ChronicleKnowledgeClassification = 'confirmed' | 'false' | 'rumor' | 'hypothesis'
 
+export type ChronicleStoryGuideKnowledgeReferenceKind =
+  | 'character'
+  | 'npc'
+  | 'location'
+  | 'event'
+  | 'story'
+  | 'session'
+  | 'scene'
+
+export interface ChronicleStoryGuideKnowledgeReference {
+  readonly kind: ChronicleStoryGuideKnowledgeReferenceKind
+  readonly id: string
+}
+
 export interface ChronicleStoryGuideKnowledge {
   readonly classification?: ChronicleKnowledgeClassification
   readonly whoKnows?: string
+  readonly knownBy?: readonly { readonly kind: 'character' | 'npc'; readonly id: string; readonly state: 'knows' | 'suspects' | 'misled' | 'unaware' }[]
+  readonly references?: readonly ChronicleStoryGuideKnowledgeReference[]
 }
 
 export type ChronicleStoryGuideConnectionColor =
@@ -119,6 +135,7 @@ export interface ChronicleStorySessionSnapshot {
   readonly realDate: Date | null
   readonly status: string
   readonly progressNotes: string | null
+  readonly scenes?: readonly { readonly id: string; readonly title: string; readonly sortOrder: number; readonly status: string }[]
 }
 
 export interface ChronicleStoryEventSnapshot {
