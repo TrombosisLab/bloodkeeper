@@ -1896,7 +1896,11 @@ model GlobalHistoryEntry {
   title       String
   periodLabel String?
   startYear   Int?
+  startMonth  Int?
+  startDay    Int?
   endYear     Int?
+  endMonth    Int?
+  endDay      Int?
   category    String                       @default("event")
   summary     String?
   content     String                       @default("")
@@ -1911,6 +1915,7 @@ model GlobalHistoryEntry {
   chronicles GlobalHistoryEntryChronicle[] @relation("GlobalHistoryEntryChronicleEntry")
 
   @@index([status, visibility, startYear])
+  @@index([status, visibility, startYear, startMonth, startDay], map: "global_history_entries_date_order_idx")
   @@index([authorId, status])
   @@index([category, status])
   @@map("global_history_entries")

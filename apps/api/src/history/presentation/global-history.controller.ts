@@ -14,6 +14,7 @@ import {
   Put, Delete, StreamableFile, PayloadTooLargeException, Header,
 } from '@nestjs/common'
 import { referenceCatalog, validateReferences, characterWhere, resourceWhere, nativeWhere } from './history-reference-access'
+import { validateGlobalHistoryDateRange } from './global-history-date-validation'
 
 import { DatabaseService } from '../../database/database.service'
 
@@ -189,6 +190,34 @@ function optionalYear(
   }
 
   return parsed
+}
+
+function optionalDatePart(
+  value: unknown,
+  field: string,
+  maximum: number,
+): number | null {
+  if (value === undefined || value === null || value === '') return null
+  const parsed =
+    typeof value === 'number'
+      ? value
+      : typeof value === 'string'
+        ? Number(value)
+        : Number.NaN
+  if (!Number.isInteger(parsed) || parsed < 1 || parsed > maximum) {
+    throw new BadRequestException({
+      code: 'INVALID_GLOBAL_HISTORY_ENTRY',
+      message: `${field} no es válido`,
+    })
+  }
+  return parsed
+}
+
+function invalidHistoryDate(message: string): never {
+  throw new BadRequestException({
+    code: 'INVALID_GLOBAL_HISTORY_ENTRY',
+    message,
+  })
 }
 
 function choice<T extends string>(
@@ -419,7 +448,11 @@ export class GlobalHistoryController {
       title: row.title,
       periodLabel: row.periodLabel,
       startYear: row.startYear,
+      startMonth: row.startMonth,
+      startDay: row.startDay,
       endYear: row.endYear,
+      endMonth: row.endMonth,
+      endDay: row.endDay,
       category: row.category,
       summary: row.summary,
       content: row.content,
@@ -532,7 +565,12 @@ export class GlobalHistoryController {
         database.globalHistoryEntry.findMany({
           where,
           orderBy: [
-            { startYear: 'desc' },
+            { startYear: { sort: 'desc', nulls: 'last' } },
+            { startMonth: { sort: 'desc', nulls: 'last' } },
+            { startDay: { sort: 'desc', nulls: 'last' } },
+            { endYear: { sort: 'desc', nulls: 'last' } },
+            { endMonth: { sort: 'desc', nulls: 'last' } },
+            { endDay: { sort: 'desc', nulls: 'last' } },
             { updatedAt: 'desc' },
           ],
           include: this.include(),
@@ -592,19 +630,18 @@ export class GlobalHistoryController {
 
     const startYear =
       optionalYear(body.startYear, 'startYear')
+    const startMonth = optionalDatePart(body.startMonth, 'startMonth', 12)
+    const startDay = optionalDatePart(body.startDay, 'startDay', 31)
     const endYear =
       optionalYear(body.endYear, 'endYear')
+    const endMonth = optionalDatePart(body.endMonth, 'endMonth', 12)
+    const endDay = optionalDatePart(body.endDay, 'endDay', 31)
 
-    if (
-      startYear !== null &&
-      endYear !== null &&
-      endYear < startYear
-    ) {
-      throw new BadRequestException({
-        code: 'INVALID_GLOBAL_HISTORY_ENTRY',
-        message: 'endYear no puede ser anterior a startYear',
-      })
-    }
+    const dateError = validateGlobalHistoryDateRange(
+      { year: startYear, month: startMonth, day: startDay },
+      { year: endYear, month: endMonth, day: endDay },
+    )
+    if (dateError) invalidHistoryDate(dateError)
 
     const chronicleIds = ids(body.chronicleIds)
     await this.assertChroniclesManageable(
@@ -632,7 +669,11 @@ export class GlobalHistoryController {
             120,
           ),
           startYear,
+          startMonth,
+          startDay,
           endYear,
+          endMonth,
+          endDay,
           category: choice(
             body.category ?? 'event',
             categories,
@@ -752,6 +793,17 @@ export class GlobalHistoryController {
       )
     }
 
+    for (const [field, maximum] of [
+      ['startMonth', 12],
+      ['startDay', 31],
+      ['endMonth', 12],
+      ['endDay', 31],
+    ] as const) {
+      if (body[field] !== undefined) {
+        data[field] = optionalDatePart(body[field], field, maximum)
+      }
+    }
+
     if (body.category !== undefined) {
       data.category = choice(
         body.category,
@@ -830,28 +882,31 @@ export class GlobalHistoryController {
         where: { id },
         select: {
           startYear: true,
+          startMonth: true,
+          startDay: true,
           endYear: true,
+          endMonth: true,
+          endDay: true,
         },
       })
-    const nextStart =
-      data.startYear === undefined
-        ? current?.startYear ?? null
-        : data.startYear
-    const nextEnd =
-      data.endYear === undefined
-        ? current?.endYear ?? null
-        : data.endYear
-
-    if (
-      typeof nextStart === 'number' &&
-      typeof nextEnd === 'number' &&
-      nextEnd < nextStart
-    ) {
-      throw new BadRequestException({
-        code: 'INVALID_GLOBAL_HISTORY_ENTRY',
-        message: 'endYear no puede ser anterior a startYear',
-      })
+    const nextDatePart = (field: string): number | null => {
+      return data[field] === undefined
+        ? current?.[field] ?? null
+        : data[field] as number | null
     }
+    const dateError = validateGlobalHistoryDateRange(
+      {
+        year: nextDatePart('startYear'),
+        month: nextDatePart('startMonth'),
+        day: nextDatePart('startDay'),
+      },
+      {
+        year: nextDatePart('endYear'),
+        month: nextDatePart('endMonth'),
+        day: nextDatePart('endDay'),
+      },
+    )
+    if (dateError) invalidHistoryDate(dateError)
 
     const updated =
       await database.globalHistoryEntry.update({

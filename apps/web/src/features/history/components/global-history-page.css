@@ -758,6 +758,34 @@
   gap: 12px;
 }
 
+.global-history-date-group {
+  display: grid;
+  grid-column: 1 / -1;
+  gap: 8px;
+  min-width: 0;
+  padding: 12px;
+  border: 1px solid var(--history-line-soft);
+  border-radius: 8px;
+}
+
+.global-history-date-group > strong {
+  color: var(--history-gold);
+  font-size: .82rem;
+}
+
+.global-history-date-group__fields {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.global-history-date-hint {
+  grid-column: 1 / -1;
+  margin: 0;
+  color: var(--history-muted);
+  font-size: .72rem;
+}
+
 .global-history-editor label {
   display: grid;
   align-content: start;

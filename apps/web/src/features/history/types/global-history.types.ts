@@ -54,7 +54,11 @@ export interface GlobalHistoryEntry {
   readonly title: string
   readonly periodLabel: string | null
   readonly startYear: number | null
+  readonly startMonth: number | null
+  readonly startDay: number | null
   readonly endYear: number | null
+  readonly endMonth: number | null
+  readonly endDay: number | null
   readonly category: GlobalHistoryCategory
   readonly summary: string | null
   readonly content: string
@@ -83,7 +87,11 @@ export interface GlobalHistoryEntryInput {
   readonly title: string
   readonly periodLabel: string | null
   readonly startYear: number | null
+  readonly startMonth: number | null
+  readonly startDay: number | null
   readonly endYear: number | null
+  readonly endMonth: number | null
+  readonly endDay: number | null
   readonly category: GlobalHistoryCategory
   readonly summary: string | null
   readonly content: string
