@@ -294,7 +294,7 @@ test(
     )
     assert.match(
       summarySource,
-      /no consumen el\s*presupuesto ordinario 7\/2/,
+      /Conservas tus 7 puntos para elegir\s*Ventajas y tus 2 para elegir Defectos/,
     )
 
     assert.match(

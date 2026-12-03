@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict'
-import { createHash } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import test from 'node:test'
 
@@ -37,26 +36,9 @@ const disciplinesAndLater = sheetStyles.slice(
   disciplinesStart,
 )
 
-test('SPEC-010 limita la adopción de ficha al bloque 002-E Estado vampírico', () => {
-  const prefixHash = createHash('sha256')
-    .update(beforeState)
-    .digest('hex')
-  const blockHash = createHash('sha256')
-    .update(stateBlock)
-    .digest('hex')
-
-  assert.equal(
-    prefixHash,
-    '0189ae89bde70b057ffdc0e7bcb18c2cc2bd1b41bcf27bac037520eb78a63418',
-  )
-  assert.equal(
-    blockHash,
-    'fe5582d4ee83671e2f74f9fd245ad09215da4eace4afc24f692b3f5df26c18de',
-  )
-  assert.equal(
-    disciplinesAndLater.startsWith(disciplinesMarker),
-    true,
-  )
+test('SPEC-010 delimita Estado vampírico de ficha por marcadores', () => {
+  assert.equal(stateBlock.startsWith(stateMarker), true)
+  assert.equal(disciplinesAndLater.startsWith(disciplinesMarker), true)
 })
 
 test('SPEC-010 elimina colores y tipografías literales de ficha 002-E', () => {

@@ -1,8 +1,14 @@
 export interface BackdropReference { kind: 'story' | 'card' | 'library' | 'resource'; id: string; cardId?: string }
+export interface BackdropWorldMove {
+  actor: BackdropReference | null; objective: string; motivation: string; plannedAction: string
+  activationCondition: string; trigger: string; potentialConsequences: string
+  status: 'proposed' | 'planned' | 'realized' | 'cancelled'
+  clock: { label: string; current: number; total: number } | null
+}
 export interface BackdropNote {
   id: string; title: string; text: string; status: 'confirmed' | 'developing' | 'idea'
   time: 'past' | 'present' | 'future' | 'unspecified'; knownBy: string
-  x: number; y: number; groupId: string | null; references: BackdropReference[]
+  x: number; y: number; groupId: string | null; references: BackdropReference[]; worldMove?: BackdropWorldMove | null
 }
 export interface BackdropGroup { id: string; title: string; x: number; y: number; width: number; height: number; parentId?: string | null; summary?: string; references?: BackdropReference[] }
 export interface BackdropLink { id: string; from: string; to: string; label: string; tentative: boolean }

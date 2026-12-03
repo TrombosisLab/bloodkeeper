@@ -191,7 +191,7 @@ test('SPEC-011 conserva Crónicas condicionada por permisos', () => {
   )
   assert.match(
     mainSource,
-    /roles\.includes\(\s*'narrator'/,
+    /normalizedRoles\.includes\(\s*'narrator'/,
   )
 })
 

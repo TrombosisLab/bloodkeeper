@@ -143,7 +143,11 @@ test(
     )
     assert.match(
       creatorSource,
-      /Puedes completar la información narrativa más adelante/,
+      /narrativeState\.status === 'pending'\s*\?\s*'Pendiente'\s*:\s*'Configurado'/,
+    )
+    assert.match(
+      creatorSource,
+      /narrativeState\.status === 'pending'\s*\?\s*'Completar detalles'\s*:\s*'Editar detalles'/,
     )
     assert.match(
       sheetRowSource,

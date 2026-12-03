@@ -16,6 +16,7 @@ import type {
   ChronicleStoryMilestoneKey,
   ChronicleStorySnapshot,
   ChronicleStoryGuide,
+  ChronicleStoryNarrativeContext,
   ChronicleStoryType,
   ChronicleStoryVisibility,
 } from '../domain/chronicle-story.types'
@@ -208,6 +209,7 @@ export interface CreateChronicleStoryCommand {
   readonly premise: string | null
   readonly stakes: string | null
   readonly narratorNotes: string | null
+  readonly narrativeContext?: ChronicleStoryNarrativeContext | null
   readonly sharedSummary: string | null
   readonly visibility: ChronicleStoryVisibility
 }
@@ -245,6 +247,7 @@ export interface UpdateChronicleStoryCommand {
   readonly stakes?: string | null
   readonly narratorNotes?: string | null
   readonly narratorGuide?: ChronicleStoryGuide
+  readonly narrativeContext?: ChronicleStoryNarrativeContext | null
   readonly sharedSummary?: string | null
   readonly visibility?: ChronicleStoryVisibility
 }
@@ -260,10 +263,46 @@ export class UpdateChronicleStoryUseCase
       actorUserId,
       command.chronicleId,
     )
-    await this.loadMutable(
+    const currentStory = await this.loadMutable(
       command.chronicleId,
       command.storyId,
     )
+
+    for (const participant of command.narrativeContext?.participants ?? []) {
+      const linked = participant.kind === 'character'
+        ? currentStory.characters.some((item) => item.id === participant.id)
+        : participant.kind === 'npc'
+          ? currentStory.npcs.some((item) => item.id === participant.id)
+          : (currentStory.organizations ?? []).some((item) => item.id === participant.id)
+      if (!linked) {
+        throw new ChronicleStoryContextReferenceError(
+          participant.kind === 'character' ? 'character participant' : `${participant.kind} participant`,
+          participant.id,
+        )
+      }
+    }
+
+    for (const card of command.narratorGuide?.cards ?? []) {
+      for (const actor of card.knowledge?.knownBy ?? []) {
+        const linked = actor.kind === 'character'
+          ? currentStory.characters.some((item) => item.id === actor.id)
+          : currentStory.npcs.some((item) => item.id === actor.id)
+        if (!linked) throw new ChronicleStoryContextReferenceError(`${actor.kind} knowledge reference`, actor.id)
+      }
+      for (const reference of card.knowledge?.references ?? []) {
+        let linked = false
+        switch (reference.kind) {
+          case 'character': linked = currentStory.characters.some((item) => item.id === reference.id); break
+          case 'npc': linked = currentStory.npcs.some((item) => item.id === reference.id); break
+          case 'location': linked = currentStory.locations.some((item) => item.id === reference.id); break
+          case 'event': linked = currentStory.events.some((item) => item.id === reference.id); break
+          case 'session': linked = currentStory.sessions.some((item) => item.id === reference.id); break
+          case 'scene': linked = currentStory.sessions.some((session) => (session.scenes ?? []).some((scene) => scene.id === reference.id)); break
+          case 'story': linked = reference.id !== currentStory.id && await this.stories.findById(command.chronicleId, reference.id) !== null; break
+        }
+        if (!linked) throw new ChronicleStoryContextReferenceError(`${reference.kind} knowledge reference`, reference.id)
+      }
+    }
 
     const targets = new Map<string, ChronicleStorySnapshot>()
     for (const card of command.narratorGuide?.cards ?? []) {
@@ -396,7 +435,8 @@ export class UpdateChronicleStoryMilestoneUseCase
       readonly storyId: string
       readonly key: ChronicleStoryMilestoneKey
       readonly expectedRevision: number
-      readonly completed: boolean
+      readonly completed?: boolean
+      readonly status?: 'planned' | 'achieved' | 'discarded' | 'modified'
       readonly note?: string | null
     },
   ): Promise<ChronicleStorySnapshot> {
@@ -518,6 +558,7 @@ export interface ReplaceChronicleStoryContextCommand {
   readonly characterIds: readonly string[]
   readonly npcIds: readonly string[]
   readonly locationIds: readonly string[]
+  readonly organizationIds?: readonly string[]
 }
 
 @Injectable()

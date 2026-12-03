@@ -620,12 +620,13 @@ export function ChronicleSessionContextPanel({
           session.id,
           {
             eventIds,
-            npcIds,
+            npcIds: npcIds.filter((id) => !npcOptions.some((option) => option.id === id && option.source === 'library')),
             locationIds,
             resourceIds: [
               ...new Set([
                 ...resourceIds,
                 ...npcResourceIds,
+                ...npcIds.filter((id) => npcOptions.some((option) => option.id === id && option.source === 'library')),
                 ...locationResourceIds,
               ]),
             ],
@@ -932,6 +933,11 @@ export function ChronicleSessionContextPanel({
               setNpcIds,
               'No hay PNJ activos disponibles.',
               (option) => {
+                if (selectedNpcIds.includes(option.id)) {
+                  setNpcIds(npcIds.filter((id) => id !== option.id))
+                  setNpcResourceIds(npcResourceIds.filter((id) => id !== option.id))
+                  return
+                }
                 if (option.source === 'library') {
                   setNpcResourceIds(
                     toggledIds(npcResourceIds, option.id),

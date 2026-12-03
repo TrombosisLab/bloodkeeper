@@ -12,7 +12,8 @@ test('la mejora visual de Historia queda aislada a escritorio amplio', () => {
   const start = stylesheet.indexOf(marker)
   assert.notEqual(start, -1, 'falta el bloque visual de escritorio')
 
-  const block = stylesheet.slice(start)
+  const end = stylesheet.indexOf('/* HISTORY_DESKTOP_VISUAL_V1_END */', start)
+  const block = start >= 0 && end > start ? stylesheet.slice(start, end) : ''
   assert.match(block, /@media\s*\(min-width:\s*1051px\)/)
   assert.match(block, /\.global-history__categories\s*\{[^}]*display:\s*flex/s)
   assert.match(block, /\.global-history__timeline li button\.is-active/)
@@ -22,7 +23,9 @@ test('la mejora visual de Historia queda aislada a escritorio amplio', () => {
 
 test('el bloque mantiene filtros y jerarquía de lectura sin alterar reglas móviles', () => {
   const marker = '/* HISTORY_DESKTOP_VISUAL_V1 */'
-  const block = stylesheet.slice(stylesheet.indexOf(marker))
+  const start = stylesheet.indexOf(marker)
+  const end = stylesheet.indexOf('/* HISTORY_DESKTOP_VISUAL_V1_END */', start)
+  const block = start >= 0 && end > start ? stylesheet.slice(start, end) : ''
   assert.match(block, /button:last-child[\s\S]*?border-color:\s*rgb\(190 143 72/)
   assert.match(block, /max-width:\s*74ch/)
   assert.doesNotMatch(block, /@media\s*\(max-width:/)

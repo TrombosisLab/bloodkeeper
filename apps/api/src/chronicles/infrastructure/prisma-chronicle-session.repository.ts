@@ -12,6 +12,7 @@ import {
 } from '@nestjs/common'
 import {
   ChronicleSessionStatus as PrismaChronicleSessionStatus,
+  Prisma,
 } from '@prisma/client'
 import type {
   ChronicleSession as PrismaChronicleSessionRecord,
@@ -58,6 +59,7 @@ function toDomain(
     narratorNotes: row.narratorNotes,
     objective: row.objective,
     plannedSummary: row.plannedSummary,
+    narrativeContext: row.narrativeContext as ChronicleSession['narrativeContext'],
     revision: row.revision,
     createdAt: new Date(row.createdAt),
     updatedAt: new Date(row.updatedAt),
@@ -129,6 +131,7 @@ export class PrismaChronicleSessionRepository
           narratorNotes: data.narratorNotes,
           objective: data.objective,
           plannedSummary: data.plannedSummary,
+          ...(data.narrativeContext ? { narrativeContext: data.narrativeContext as Prisma.InputJsonValue } : {}),
           status:
             PrismaChronicleSessionStatus.PREPARATION,
         },
@@ -145,6 +148,7 @@ export class PrismaChronicleSessionRepository
         where: {
           id: data.sessionId,
           chronicleId: data.chronicleId,
+          ...(data.expectedRevision === undefined ? {} : { revision: data.expectedRevision }),
           status: {
             not:
               PrismaChronicleSessionStatus.ARCHIVED,
@@ -174,6 +178,7 @@ export class PrismaChronicleSessionRepository
               }),
           ...(data.objective === undefined ? {} : { objective: data.objective }),
           ...(data.plannedSummary === undefined ? {} : { plannedSummary: data.plannedSummary }),
+          ...(data.narrativeContext === undefined ? {} : { narrativeContext: data.narrativeContext === null ? Prisma.DbNull : data.narrativeContext as Prisma.InputJsonValue }),
           revision: { increment: 1 },
         },
       })
@@ -203,6 +208,7 @@ export class PrismaChronicleSessionRepository
         data: {
           status:
             PrismaChronicleSessionStatus.COMPLETED,
+          revision: { increment: 1 },
         },
       })
 
@@ -233,6 +239,7 @@ export class PrismaChronicleSessionRepository
         data: {
           status:
             PrismaChronicleSessionStatus.ARCHIVED,
+          revision: { increment: 1 },
         },
       })
 

@@ -1007,3 +1007,29 @@
     grid-column: auto;
   }
 }
+
+/* DICE_LAUNCHER_MOBILE_FORM_FIT_V1 */
+@media (max-width: 460px) {
+  .chronicle-play-workspace__dice-modal .chronicle-play-workspace__dice-modal-body .dice-roll-panel__form,
+  .chronicle-play-workspace__dice-modal .chronicle-play-workspace__dice-modal-body .dice-roll-panel[data-manual-variant="d10"] .dice-roll-panel__form {
+    grid-template-columns: minmax(0, 1fr);
+    min-width: 0;
+  }
+
+  .chronicle-play-workspace__dice-modal .chronicle-play-workspace__dice-modal-body .dice-roll-panel__form > * {
+    grid-column: 1 / -1;
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .chronicle-play-workspace__dice-modal .chronicle-play-workspace__dice-modal-body .dice-roll-panel__form :where(input, select, textarea) {
+    box-sizing: border-box;
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .chronicle-play-workspace__dice-modal .chronicle-play-workspace__dice-modal-body .dice-roll-panel__form > button[type="submit"] {
+    width: 100%;
+  }
+}

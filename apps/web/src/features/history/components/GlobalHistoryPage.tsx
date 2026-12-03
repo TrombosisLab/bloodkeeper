@@ -14,6 +14,10 @@ import {
   globalHistoryGateway,
 } from '../infrastructure/global-history.api'
 import { ChronicleArchive } from './ChronicleArchive'
+import {
+  compareGlobalHistoryChronology,
+  formatGlobalHistoryPeriod,
+} from '../domain/global-history-dates.mjs'
 
 import type {
   GlobalHistoryCategory,
@@ -87,7 +91,11 @@ interface HistoryDraft {
   readonly title: string
   readonly periodLabel: string
   readonly startYear: string
+  readonly startMonth: string
+  readonly startDay: string
   readonly endYear: string
+  readonly endMonth: string
+  readonly endDay: string
   readonly category: GlobalHistoryCategory
   readonly summary: string
   readonly content: string
@@ -103,7 +111,11 @@ const emptyDraft: HistoryDraft = {
   title: '',
   periodLabel: '',
   startYear: '',
+  startMonth: '',
+  startDay: '',
   endYear: '',
+  endMonth: '',
+  endDay: '',
   category: 'event',
   summary: '',
   content: '',
@@ -112,40 +124,6 @@ const emptyDraft: HistoryDraft = {
   status: 'draft',
   tags: '',
   chronicleIds: [],
-}
-
-function yearLabel(year: number): string {
-  if (year < 0) {
-    return `${Math.abs(year)} a. C.`
-  }
-
-  return String(year)
-}
-
-function periodFor(
-  entry: GlobalHistoryEntry,
-): string {
-  if (entry.periodLabel?.trim()) {
-    return entry.periodLabel
-  }
-
-  if (
-    entry.startYear !== null &&
-    entry.endYear !== null &&
-    entry.startYear !== entry.endYear
-  ) {
-    return `${yearLabel(entry.startYear)}–${yearLabel(entry.endYear)}`
-  }
-
-  if (entry.startYear !== null) {
-    return yearLabel(entry.startYear)
-  }
-
-  if (entry.endYear !== null) {
-    return yearLabel(entry.endYear)
-  }
-
-  return 'Fecha desconocida'
 }
 
 function draftFor(
@@ -158,8 +136,16 @@ function draftFor(
       entry.periodLabel ?? '',
     startYear:
       entry.startYear?.toString() ?? '',
+    startMonth:
+      entry.startMonth?.toString() ?? '',
+    startDay:
+      entry.startDay?.toString() ?? '',
     endYear:
       entry.endYear?.toString() ?? '',
+    endMonth:
+      entry.endMonth?.toString() ?? '',
+    endDay:
+      entry.endDay?.toString() ?? '',
     category: entry.category,
     summary: entry.summary ?? '',
     content: entry.content,
@@ -198,6 +184,14 @@ function inputFor(
       draft.endYear.trim() === ''
         ? null
         : Number(draft.endYear),
+    startMonth:
+      draft.startMonth.trim() === '' ? null : Number(draft.startMonth),
+    startDay:
+      draft.startDay.trim() === '' ? null : Number(draft.startDay),
+    endMonth:
+      draft.endMonth.trim() === '' ? null : Number(draft.endMonth),
+    endDay:
+      draft.endDay.trim() === '' ? null : Number(draft.endDay),
     category: draft.category,
     summary:
       draft.summary.trim() || null,
@@ -208,14 +202,6 @@ function inputFor(
     tags,
     chronicleIds: draft.chronicleIds,
   }
-}
-
-function chronologyValue(
-  entry: GlobalHistoryEntry,
-): number {
-  return entry.startYear ??
-    entry.endYear ??
-    Number.NEGATIVE_INFINITY
 }
 
 export function GlobalHistoryPage() {
@@ -319,9 +305,7 @@ export function GlobalHistoryPage() {
       .slice()
 
     items.sort((left, right) => {
-      const difference =
-        chronologyValue(left) -
-        chronologyValue(right)
+      const difference = compareGlobalHistoryChronology(left, right)
 
       if (difference !== 0) {
         return oldestFirst
@@ -674,7 +658,7 @@ export function GlobalHistoryPage() {
                     }
                     onClick={() => openHistoryEntry(entry.id)}
                   >
-                    <time>{periodFor(entry)}</time>
+                    <time>{formatGlobalHistoryPeriod(entry)}</time>
                     <span>
                       {categorySingular[
                         entry.category
@@ -737,7 +721,7 @@ export function GlobalHistoryPage() {
                       selected.category
                     ]}
                     {' · '}
-                    {periodFor(selected)}
+                    {formatGlobalHistoryPeriod(selected)}
                   </p>
                   <h2>{selected.title}</h2>
                 </div>
@@ -933,7 +917,7 @@ export function GlobalHistoryPage() {
                 </label>
 
                 <label>
-                  <span>Periodo mostrado</span>
+                  <span>Periodo mostrado (opcional)</span>
                   <input
                     maxLength={120}
                     placeholder="Ej.: Finales del siglo XV"
@@ -945,41 +929,45 @@ export function GlobalHistoryPage() {
                       )
                     }
                   />
+                  <small>Si lo rellenas, sustituye a las fechas calculadas.</small>
                 </label>
 
-                <label>
-                  <span>Año inicial</span>
-                  <input
-                    type="number"
-                    min={-100000}
-                    max={100000}
-                    placeholder="Para ordenar"
-                    value={draft.startYear}
-                    onChange={(event) =>
-                      updateDraft(
-                        'startYear',
-                        event.target.value,
-                      )
-                    }
-                  />
-                </label>
+                <div className="global-history-date-group is-wide" role="group" aria-labelledby="global-history-start-date-label">
+                  <strong id="global-history-start-date-label">Fecha inicial</strong>
+                  <div className="global-history-date-group__fields">
+                    <label>
+                      <span>Año inicial</span>
+                      <input type="number" min={-100000} max={100000} inputMode="numeric" value={draft.startYear} onChange={event => updateDraft('startYear', event.target.value)} />
+                    </label>
+                    <label>
+                      <span>Mes (1–12)</span>
+                      <input type="number" min={1} max={12} inputMode="numeric" value={draft.startMonth} onChange={event => updateDraft('startMonth', event.target.value)} />
+                    </label>
+                    <label>
+                      <span>Día (1–31)</span>
+                      <input type="number" min={1} max={31} inputMode="numeric" value={draft.startDay} onChange={event => updateDraft('startDay', event.target.value)} />
+                    </label>
+                  </div>
+                </div>
 
-                <label>
-                  <span>Año final</span>
-                  <input
-                    type="number"
-                    min={-100000}
-                    max={100000}
-                    placeholder="Opcional"
-                    value={draft.endYear}
-                    onChange={(event) =>
-                      updateDraft(
-                        'endYear',
-                        event.target.value,
-                      )
-                    }
-                  />
-                </label>
+                <div className="global-history-date-group is-wide" role="group" aria-labelledby="global-history-end-date-label">
+                  <strong id="global-history-end-date-label">Fecha final (opcional)</strong>
+                  <div className="global-history-date-group__fields">
+                    <label>
+                      <span>Año final</span>
+                      <input type="number" min={-100000} max={100000} inputMode="numeric" value={draft.endYear} onChange={event => updateDraft('endYear', event.target.value)} />
+                    </label>
+                    <label>
+                      <span>Mes (1–12)</span>
+                      <input type="number" min={1} max={12} inputMode="numeric" value={draft.endMonth} onChange={event => updateDraft('endMonth', event.target.value)} />
+                    </label>
+                    <label>
+                      <span>Día (1–31)</span>
+                      <input type="number" min={1} max={31} inputMode="numeric" value={draft.endDay} onChange={event => updateDraft('endDay', event.target.value)} />
+                    </label>
+                  </div>
+                </div>
+                <p className="global-history-date-hint is-wide">El año basta si no conoces la fecha exacta. Para completar día y mes, rellena los dos; se validarán los días reales del calendario.</p>
 
                 <label>
                   <span>Fuente</span>

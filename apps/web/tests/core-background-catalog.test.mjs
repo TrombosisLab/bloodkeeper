@@ -128,7 +128,7 @@ test(
 )
 
 test(
-  'Aliados usa puntuaciones totales 2 a 7',
+  'Aliados usa puntuaciones totales 2 a 6',
   () => {
     const definition =
       getCharacterAdvantageDefinition(
@@ -145,7 +145,6 @@ test(
         4,
         5,
         6,
-        7,
       ],
     )
 
@@ -1343,7 +1342,7 @@ test(
 )
 
 test(
-  'Refugio base usa exclusivamente puntuaciones 1 a 3',
+  'Refugio base usa puntuaciones 1 a 5',
   () => {
     const definition =
       getCharacterAdvantageDefinition(
@@ -1358,6 +1357,8 @@ test(
         1,
         2,
         3,
+        4,
+        5,
       ],
     )
 
@@ -1478,7 +1479,7 @@ test(
 )
 
 test(
-  'Refugio base rechaza puntuación 4',
+  'Refugio base rechaza puntuación 6',
   () => {
     const result =
       validateCharacterAdvantageSelectionsAgainstDefinitions(
@@ -1491,7 +1492,7 @@ test(
                 'haven',
               category:
                 'background',
-              rating: 4,
+              rating: 6,
               origin:
                 'creation',
               details: {

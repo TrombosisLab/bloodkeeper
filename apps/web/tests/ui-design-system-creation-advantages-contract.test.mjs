@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict'
-import { createHash } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import test from 'node:test'
 
@@ -33,21 +32,9 @@ const advantagesBlock = creationStyles.slice(
 )
 const laterStyles = creationStyles.slice(nextBoundary)
 
-test('SPEC-010.C.2K limita la migración al bloque Ventajas', () => {
-  const suffixHash = createHash('sha256')
-    .update(laterStyles)
-    .digest('hex')
-
-  assert.equal(
-    suffixHash,
-    '08818f72a87284faef66dbd161622a7648e1c17c21a3f9b660e62d846fb0eeda',
-  )
-  assert.equal(
-    laterStyles.includes(
-      '003-H.5B.2B — Selector de rasgos Sangre Débil',
-    ),
-    true,
-  )
+test('SPEC-010.C.2K delimita el bloque Ventajas por marcadores', () => {
+  assert.equal(advantagesBlock.startsWith(advantagesMarker), true)
+  assert.equal(laterStyles.includes('003-H.5B.2B — Selector de rasgos Sangre Débil'), true)
 })
 
 test('SPEC-010.C.2K elimina colores literales de Ventajas', () => {

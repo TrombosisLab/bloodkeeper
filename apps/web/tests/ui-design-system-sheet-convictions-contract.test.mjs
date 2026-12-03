@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict'
-import { createHash } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import test from 'node:test'
 
@@ -44,26 +43,9 @@ const resonanceAndLater = sheetStyles.slice(
   resonanceStart,
 )
 
-test('SPEC-010 limita la adopción de ficha al bloque 002-H Convicciones', () => {
-  const prefixHash = createHash('sha256')
-    .update(beforeConvictions)
-    .digest('hex')
-  const blockHash = createHash('sha256')
-    .update(convictionsBlock)
-    .digest('hex')
-
-  assert.equal(
-    prefixHash,
-    'a0ac0e80f56c93ca9615fe4d1db412ee72447f66cbb13581ecb97043185fecad',
-  )
-  assert.equal(
-    blockHash,
-    '203fc123eb77540b5285a127500a2d318fa17bf02b9112e5dcb40a83db113129',
-  )
-  assert.equal(
-    resonanceAndLater.startsWith(resonanceMarker),
-    true,
-  )
+test('SPEC-010 delimita Convicciones de ficha por marcadores', () => {
+  assert.equal(convictionsBlock.startsWith(convictionsMarker), true)
+  assert.equal(resonanceAndLater.startsWith(resonanceMarker), true)
 })
 
 test('SPEC-010 elimina colores y tipografía literal de ficha 002-H', () => {

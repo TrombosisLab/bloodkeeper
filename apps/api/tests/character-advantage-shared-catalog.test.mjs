@@ -24,7 +24,7 @@ test(
     const definitions =
       characterAdvantageCatalog.definitions
 
-    assert.equal(definitions.length, 109)
+    assert.equal(definitions.length, 163)
     assert.equal(
       definitions.filter(
         ({ category }) => category === 'background',
@@ -35,13 +35,13 @@ test(
       definitions.filter(
         ({ category }) => category === 'merit',
       ).length,
-      53,
+      71,
     )
     assert.equal(
       definitions.filter(
         ({ category }) => category === 'flaw',
       ).length,
-      45,
+      81,
     )
     assert.equal(
       characterRulesCatalogManifest.domains.advantages,

@@ -36,6 +36,23 @@ const preparationWorkspace = await readFile(
   'utf8',
 )
 
+const directorDesk = await readFile(
+  new URL(
+    '../src/features/chronicles/components/DirectorDesk.tsx',
+    import.meta.url,
+  ),
+  'utf8',
+)
+
+test(
+  'la creación desde la Mesa incluye el contexto de escena y las sesiones antiguas normalizan el campo ausente',
+  () => {
+    assert.match(directorDesk, /narrativeContext:\s*null/)
+    assert.match(gateway, /narrativeContext:\s*parseChronicleSessionNarrativeContext\(value\.narrativeContext\)/)
+    assert.match(gateway, /value === undefined \|\| value === null\) return null/)
+  },
+)
+
 test(
   '035-C modela snapshot y requests exactos de Sesion',
   () => {
@@ -57,6 +74,7 @@ test(
       'plannedSummary',
       'createdAt',
       'updatedAt',
+      'revision',
     ]) {
       assert.match(
         sessionTypes,

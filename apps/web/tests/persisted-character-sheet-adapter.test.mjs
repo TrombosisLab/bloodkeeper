@@ -365,7 +365,7 @@ test(
 
     assert.equal(
       model.advantages.advantages[0].name,
-      'Bello',
+      'Hermoso',
     )
     assert.equal(
       model.advantages.backgrounds[0].name,

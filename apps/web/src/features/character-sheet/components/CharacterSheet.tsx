@@ -65,6 +65,7 @@ import { CharacterNarrative } from './CharacterNarrative'
 import { CharacterBloodExperience } from './CharacterBloodExperience'
 import { CharacterQuickNotes } from './CharacterQuickNotes'
 import { PersistedCharacterFeeding } from './PersistedCharacterFeeding'
+import { PersistedCharacterBlushOfLife } from './PersistedCharacterBlushOfLife'
 import { PersistedCharacterRouseCheck } from './PersistedCharacterRouseCheck'
 import { PersistedCharacterExperience } from './PersistedCharacterExperience'
 import { CharacterSecondary } from './CharacterSecondary'
@@ -175,6 +176,8 @@ export function CharacterSheet({
   rouseCheckGateway,
   lastRouseCheckResult = null,
   onRouseCheckApplied,
+  lastBlushOfLifeResult = null,
+  onBlushOfLifeApplied,
   onStateSaved,
   onStateReload,
   onNarrativeSave,
@@ -616,6 +619,16 @@ export function CharacterSheet({
                       model.status !== 'archived' &&
                       onStateReload !== undefined ? (
                         <div className="blood-quick-actions">
+                          {onBlushOfLifeApplied !== undefined ? (
+                            <PersistedCharacterBlushOfLife
+                              characterId={characterId}
+                              revision={model.revision}
+                              hunger={model.state.hunger}
+                              result={lastBlushOfLifeResult ?? null}
+                              onApplied={onBlushOfLifeApplied}
+                              onConflictReload={onStateReload}
+                            />
+                          ) : null}
                           {onRouseCheckApplied !== undefined ? (
                             <PersistedCharacterRouseCheck
                               characterId={characterId}
@@ -721,7 +734,6 @@ export function CharacterSheet({
                 ) : null}
 
                 <PersistedCharacterLifecycle characterId={characterId} />
-                <PersistedCharacterValidation characterId={characterId} />
               </>
             ) : null}
           </section>
@@ -730,7 +742,10 @@ export function CharacterSheet({
         {activeSection === 'inventory' ? (
           <section className="character-sheet__single-stage">
             {characterId && !readOnly ? (
-              <PersistedCharacterSecondary characterId={characterId} />
+              <>
+                <PersistedCharacterSecondary characterId={characterId} />
+                <PersistedCharacterValidation characterId={characterId} />
+              </>
             ) : (
               <CharacterSecondary />
             )}

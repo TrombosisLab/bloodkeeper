@@ -624,7 +624,7 @@ export function DiceRollPanel({
               <li
                 key={`${die.type}-${index}`}
                 className={`dice-roll-result__die dice-roll-result__die--${die.type}${die.isCriticalTen ? ' dice-roll-result__die--critical-ten' : ''}${die.isBestialFailureDie ? ' dice-roll-result__die--bestial-one' : ''}`}
-                aria-label={`${die.type === 'hunger' ? 'Dado de Hambre' : 'Dado normal'}: ${die.value}`}
+                aria-label={`${die.isCriticalTen ? 'Diez crítico' : die.isBestialFailureDie ? 'Uno de Hambre' : die.type === 'hunger' ? 'Dado de Hambre' : 'Dado normal'}: ${die.value}`}
               >
                 <DiceDieVisual die={die} />
               </li>

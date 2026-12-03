@@ -41,7 +41,7 @@ test(
     assert.equal(
       characterRulesCatalog.advantageCatalog
         .definitions.length,
-      109,
+      163,
     )
     assert.equal(
       Object.isFrozen(

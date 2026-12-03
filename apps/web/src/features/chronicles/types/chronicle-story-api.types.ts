@@ -13,6 +13,51 @@ export type ChronicleStoryApiVisibility =
   | 'narrator_only'
   | 'chronicle_participants'
 
+export type ChronicleStoryNarrativeParticipantKind = 'character' | 'npc' | 'organization'
+
+export type ChronicleStoryNarrativeField =
+  | 'apparentObjective'
+  | 'hiddenTruth'
+  | 'conflictOrigin'
+  | 'conflictMotivation'
+  | 'opposingInterests'
+  | 'hiddenIntentions'
+  | 'beneficiaries'
+  | 'atRisk'
+  | 'inactionConsequences'
+  | 'pendingRevelations'
+  | 'resolutionConditions'
+  | 'currentState'
+  | 'plannedNextMoves'
+  | 'confirmedConsequences'
+
+export type ChronicleStoryNarrativeParticipantField =
+  | 'role'
+  | 'objective'
+  | 'motivation'
+  | 'hiddenInterest'
+  | 'knownInformation'
+  | 'hiddenInformation'
+  | 'willingness'
+  | 'participationStatus'
+
+export interface ChronicleStoryNarrativeParticipant {
+  readonly kind: ChronicleStoryNarrativeParticipantKind
+  readonly id: string
+  readonly role: string | null
+  readonly objective: string | null
+  readonly motivation: string | null
+  readonly hiddenInterest: string | null
+  readonly knownInformation: string | null
+  readonly hiddenInformation: string | null
+  readonly willingness: string | null
+  readonly participationStatus: string | null
+}
+
+export type ChronicleStoryNarrativeContext = Readonly<Record<ChronicleStoryNarrativeField, string | null>> & {
+  readonly participants: readonly ChronicleStoryNarrativeParticipant[]
+}
+
 export type ChronicleStoryMilestoneApiKey =
   | 'hook'
   | 'first_turn'
@@ -20,10 +65,26 @@ export type ChronicleStoryMilestoneApiKey =
   | 'climax'
   | 'resolution'
 
+export type ChronicleStoryMilestoneApiStatus = 'planned' | 'achieved' | 'discarded' | 'modified'
+
 export type ChronicleStoryGuideCardKind =
   | 'clue' | 'npc' | 'location' | 'document' | 'event' | 'decision' | 'outcome'
 export type ChronicleStoryGuideCardState = 'hidden' | 'discovered' | 'resolved'
+export type ChronicleKnowledgeClassification = 'confirmed' | 'false' | 'rumor' | 'hypothesis'
+export type ChronicleStoryGuideKnowledgeReferenceKind = 'character' | 'npc' | 'location' | 'event' | 'story' | 'session' | 'scene'
+
+export interface ChronicleStoryGuideKnowledgeReference {
+  readonly kind: ChronicleStoryGuideKnowledgeReferenceKind
+  readonly id: string
+}
 export type ChronicleStoryGuideConnectionColor = 'rose' | 'gold' | 'blue' | 'green'
+
+export interface ChronicleStoryGuideKnowledge {
+  readonly classification?: ChronicleKnowledgeClassification
+  readonly whoKnows?: string
+  readonly knownBy?: readonly { readonly kind: 'character' | 'npc'; readonly id: string; readonly state: 'knows' | 'suspects' | 'misled' | 'unaware' }[]
+  readonly references?: readonly ChronicleStoryGuideKnowledgeReference[]
+}
 
 export interface ChronicleStoryGuideCard {
   readonly id: string
@@ -31,6 +92,7 @@ export interface ChronicleStoryGuideCard {
   readonly resourceIds?: readonly string[]
   readonly pageId?: string
   readonly appearances?: readonly { readonly pageId: string; readonly sourcePageId: string; readonly x: number; readonly y: number }[]
+  readonly knowledge?: ChronicleStoryGuideKnowledge
   readonly kind: ChronicleStoryGuideCardKind
   readonly state: ChronicleStoryGuideCardState
   readonly title: string
@@ -65,6 +127,7 @@ export interface ChronicleStoryApiSnapshot {
   readonly resolution: string | null
   readonly narratorNotes: string | null
   readonly narratorGuide: ChronicleStoryGuide | null
+  readonly narrativeContext: ChronicleStoryNarrativeContext | null
   readonly sharedSummary: string | null
   readonly visibility: ChronicleStoryApiVisibility
   readonly status: ChronicleStoryApiStatus
@@ -82,12 +145,14 @@ export interface ChronicleStoryApiSnapshot {
   readonly characters: readonly { readonly id: string }[]
   readonly npcs: readonly ChronicleStoryNpcApiSnapshot[]
   readonly locations: readonly ChronicleStoryLocationApiSnapshot[]
+  readonly organizations?: readonly { readonly id: string; readonly name: string; readonly status: string }[]
   readonly counts: {
     readonly sessions: number
     readonly events: number
     readonly characters: number
     readonly npcs: number
     readonly locations: number
+    readonly organizations?: number
   }
   readonly closure: {
     readonly hasEligibleSession: boolean
@@ -117,6 +182,7 @@ export interface ChronicleStoryMilestoneApiSnapshot {
   readonly key: ChronicleStoryMilestoneApiKey
   readonly sortOrder: number
   readonly note: string | null
+  readonly status: ChronicleStoryMilestoneApiStatus
   readonly completed: boolean
   readonly completedAt: string | null
   readonly completedById: string | null
@@ -139,6 +205,7 @@ export interface ChronicleStorySessionApiSnapshot {
   readonly realDate: string | null
   readonly status: string
   readonly progressNotes: string | null
+  readonly scenes?: readonly { readonly id: string; readonly title: string; readonly sortOrder: number; readonly status: string }[]
 }
 
 export interface ChronicleStoryEventApiSnapshot {
@@ -177,6 +244,7 @@ export interface CreateChronicleStoryApiRequest {
   readonly premise: string | null
   readonly stakes: string | null
   readonly narratorNotes: string | null
+  readonly narrativeContext?: ChronicleStoryNarrativeContext | null
   readonly sharedSummary: string | null
   readonly visibility: ChronicleStoryApiVisibility
 }
@@ -189,6 +257,7 @@ export interface UpdateChronicleStoryApiRequest {
   readonly stakes?: string | null
   readonly narratorNotes?: string | null
   readonly narratorGuide?: ChronicleStoryGuide
+  readonly narrativeContext?: ChronicleStoryNarrativeContext | null
   readonly sharedSummary?: string | null
   readonly visibility?: ChronicleStoryApiVisibility
 }
@@ -200,6 +269,7 @@ export interface ReplaceChronicleStoryContextApiRequest {
   readonly characterIds: readonly string[]
   readonly npcIds: readonly string[]
   readonly locationIds: readonly string[]
+  readonly organizationIds: readonly string[]
 }
 
 export interface CompleteChronicleStoryApiRequest {

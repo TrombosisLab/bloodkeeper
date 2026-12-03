@@ -2,8 +2,16 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 const root=new URL('../src/',import.meta.url);
-const shell=readFileSync(new URL('styles.css',root),'utf8').split('/* BLOODKEEPER_MOBILE_FOUNDATION_V1 */')[1];
-const resources=readFileSync(new URL('features/resources/components/resource-library.css',root),'utf8').split('/* BLOODKEEPER_RESOURCE_MOBILE_POLISH_V1 */')[1];
+function markedSection(source, marker){
+ const start=source.indexOf(`/* ${marker} */`);
+ assert.notEqual(start,-1,`Missing CSS marker: ${marker}`);
+ const nextMarker=/\/\* [A-Z][A-Z0-9_-]*_V\d+[^*]*\*\//g;
+ nextMarker.lastIndex=start+marker.length+6;
+ const next=nextMarker.exec(source);
+ return source.slice(start,next?.index ?? source.length);
+}
+const shell=markedSection(readFileSync(new URL('styles.css',root),'utf8'),'BLOODKEEPER_MOBILE_FOUNDATION_V1');
+const resources=markedSection(readFileSync(new URL('features/resources/components/resource-library.css',root),'utf8'),'BLOODKEEPER_RESOURCE_MOBILE_POLISH_V1');
 test('all new shell and resource rules are mobile-only',()=>{
  for(const text of [shell,resources]){
    assert.ok(text);

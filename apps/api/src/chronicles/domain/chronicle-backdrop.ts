@@ -1,8 +1,14 @@
 export interface BackdropReference { kind: 'story' | 'card' | 'library' | 'resource'; id: string; cardId?: string }
+export interface BackdropWorldMove {
+  actor: BackdropReference | null; objective: string; motivation: string; plannedAction: string
+  activationCondition: string; trigger: string; potentialConsequences: string
+  status: 'proposed' | 'planned' | 'realized' | 'cancelled'
+  clock: { label: string; current: number; total: number } | null
+}
 export interface BackdropNote {
   id: string; title: string; text: string; status: 'confirmed' | 'developing' | 'idea'
   time: 'past' | 'present' | 'future' | 'unspecified'; knownBy: string
-  x: number; y: number; groupId: string | null; references: BackdropReference[]
+  x: number; y: number; groupId: string | null; references: BackdropReference[]; worldMove?: BackdropWorldMove | null
 }
 export interface BackdropGroup { id: string; title: string; x: number; y: number; width: number; height: number; parentId?: string | null; summary?: string; references?: BackdropReference[] }
 export interface BackdropLink { id: string; from: string; to: string; label: string; tentative: boolean }
@@ -55,9 +61,31 @@ export function parseBackdrop(v: unknown): BackdropState {
     const groupId = n.groupId === null ? null : id(n.groupId)
     if (groupId && !groupIds.has(groupId)) throw new Error('Grupo no disponible.')
     const refs = references(n.references)
+    let worldMove: BackdropWorldMove | null | undefined
+    if (n.worldMove === null) worldMove = null
+    else if (n.worldMove !== undefined) {
+      const move = obj(n.worldMove)
+      const fields = ['objective', 'motivation', 'plannedAction', 'activationCondition', 'trigger', 'potentialConsequences'] as const
+      if (Object.keys(move).some(key => ![...fields, 'actor', 'status', 'clock'].includes(key))) throw new Error('Campo de movimiento no válido.')
+      const values = Object.fromEntries(fields.map(field => [field, str(move[field] ?? '', 2000)])) as Pick<BackdropWorldMove, typeof fields[number]>
+      let actor: BackdropReference | null = null
+      if (move.actor !== null && move.actor !== undefined) {
+        const ref = obj(move.actor)
+        const kind = choice(ref.kind, ['library', 'resource'] as const)
+        actor = { kind, id: id(ref.id) }
+      }
+      let clock: BackdropWorldMove['clock'] = null
+      if (move.clock !== null && move.clock !== undefined) {
+        const value = obj(move.clock)
+        const current = num(value.current, 0, 12), total = num(value.total, 1, 12)
+        if (!Number.isInteger(current) || !Number.isInteger(total) || current > total) throw new Error('Reloj narrativo no válido.')
+        clock = { label: str(value.label, 120), current, total }
+      }
+      worldMove = { ...values, actor, status: choice(move.status, ['proposed', 'planned', 'realized', 'cancelled'] as const), clock }
+    }
     return { id: id(n.id), title: str(n.title, 120), text: str(n.text, 8000), status: choice(n.status, ['confirmed', 'developing', 'idea'] as const),
       time: choice(n.time, ['past', 'present', 'future', 'unspecified'] as const), knownBy: str(n.knownBy, 1000),
-      x: num(n.x), y: num(n.y), groupId, references: refs }
+      x: num(n.x), y: num(n.y), groupId, references: refs, ...(worldMove === undefined ? {} : { worldMove }) }
   })
   const noteIds = new Set(notes.map(n => n.id))
   if (noteIds.size !== notes.length) throw new Error('Notas duplicadas.')

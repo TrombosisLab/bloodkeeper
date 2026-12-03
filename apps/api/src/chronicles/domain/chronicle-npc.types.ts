@@ -24,6 +24,28 @@ export interface ChronicleNpcDiscipline {
   readonly powers: readonly string[]
 }
 
+export interface ChronicleNpcNarrativeProfile {
+  readonly ambition: string | null
+  readonly currentDesire: string | null
+  readonly deeperMotivation: string | null
+  readonly internalConflict: string | null
+  readonly interests: string | null
+  readonly hiddenInterests: string | null
+  readonly fears: string | null
+  readonly loyalties: string | null
+  readonly personalLimits: string | null
+  readonly vulnerabilities: string | null
+  readonly currentPlan: string | null
+  readonly nextMove: string | null
+  readonly actionConditions: string | null
+  readonly threatResponse: string | null
+  readonly speakingStyle: string | null
+  readonly mannerisms: string | null
+  readonly attitudeToPlayers: string | null
+  readonly canOffer: string | null
+  readonly asksInReturn: string | null
+}
+
 export interface ChronicleNpcDeepProfile {
   readonly alias: string | null
   readonly clan: string | null
@@ -43,6 +65,7 @@ export interface ChronicleNpcDeepProfile {
   readonly allies: readonly string[]
   readonly rivals: readonly string[]
   readonly history: string | null
+  readonly narrative: ChronicleNpcNarrativeProfile
 }
 
 export interface ChronicleNpc {

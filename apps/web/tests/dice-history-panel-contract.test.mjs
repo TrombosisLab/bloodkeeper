@@ -19,6 +19,10 @@ const sessions = await readFile(
   new URL('../src/features/chronicles/components/ChronicleSessionPanel.tsx', import.meta.url),
   'utf8',
 )
+const sessionLauncher = await readFile(
+  new URL('../src/features/chronicles/components/ChronicleSessionDiceLauncher.tsx', import.meta.url),
+  'utf8',
+)
 const chronicle = await readFile(
   new URL('../src/features/chronicles/components/ChronicleDetail.tsx', import.meta.url),
   'utf8',
@@ -63,7 +67,7 @@ test('039-C ofrece filtros de origen y descripcion', () => {
 
 test('039-C mantiene el historial de dados fuera de Inicio y dentro de Sesiones', () => {
   assert.doesNotMatch(main, /<DiceHistoryPanel/)
-  assert.match(sessions, /Historial de la/)
+  assert.match(sessionLauncher, /Historial de la sesión seleccionada/)
   assert.match(sessions, /workspaceTab/)
 })
 
@@ -71,9 +75,9 @@ test('039-C integra dados de Sesion dentro del workspace seleccionado', () => {
   assert.doesNotMatch(chronicle, /Historial de la crónica/)
   assert.doesNotMatch(chronicle, /<DiceRollPanel/)
   assert.doesNotMatch(chronicle, /<DiceHistoryPanel/)
-  assert.match(sessions, /chronicleId=\{chronicleId\}/)
-  assert.match(sessions, /sessionId=\{[\s\S]*selectedSession\.id/)
-  assert.match(sessions, /Historial de la sesión seleccionada/)
+  assert.match(sessionLauncher, /chronicleId=\{chronicleId\}/)
+  assert.match(sessionLauncher, /sessionId=\{sessionId\}/)
+  assert.match(sessionLauncher, /Historial de la sesión seleccionada/)
   assert.match(sessions, /workspaceTab\([\s\S]*'dice',[\s\S]*'Tiradas'/)
 })
 
@@ -82,5 +86,5 @@ test('039-C permite registrar tirada contextual o privada desde Sesiones', () =>
   assert.match(rollPanel, /readonly sessionId\?: string/)
   assert.match(rollPanel, /Visibilidad/)
   assert.match(rollPanel, /value="private"/)
-  assert.match(sessions, /<DiceRollPanel/)
+  assert.match(sessionLauncher, /<DiceRollPanel/)
 })

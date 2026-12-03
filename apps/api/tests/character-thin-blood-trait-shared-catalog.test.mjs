@@ -6,12 +6,12 @@ import {
 } from '@v5r/character-rules'
 
 test(
-  '057-E3C1 catálogo compartido contiene los 16 rasgos Sangre Débil',
+  '057-E3C1 catálogo compartido contiene los 30 rasgos Sangre Débil',
   () => {
     assert.equal(
       characterDependencyCatalog
         .thinBloodTraits.length,
-      16,
+      30,
     )
 
     assert.equal(
@@ -21,7 +21,7 @@ test(
             ({ key }) => key,
           ),
       ).size,
-      16,
+      30,
     )
   },
 )

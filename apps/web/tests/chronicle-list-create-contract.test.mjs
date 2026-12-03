@@ -13,6 +13,14 @@ const component = await readFile(
   'utf8',
 )
 
+const wizard = await readFile(
+  new URL(
+    '../src/features/chronicles/components/ChronicleCreationWizard.tsx',
+    import.meta.url,
+  ),
+  'utf8',
+)
+
 const main = await readFile(
   new URL(
     '../src/main.tsx',
@@ -79,15 +87,20 @@ test(
   () => {
     assert.match(
       component,
-      /aria-labelledby="chronicle-create-title"/,
-    )
-    assert.match(component, /required/)
-    assert.match(
-      component,
-      /name\.trim\(\)\.length === 0/,
+      /<ChronicleCreationWizard/,
     )
     assert.match(
-      component,
+      wizard,
+      /role="dialog"[\s\S]*aria-modal="true"[\s\S]*aria-labelledby="chronicle-creation-wizard-title"/,
+    )
+    assert.match(wizard, /Nombre de la crónica[\s\S]*input autoFocus required/)
+    assert.match(wizard, /step === 0 && !name\.trim\(\)/)
+    assert.match(
+      wizard,
+      /name\.trim\(\)\.length === 0|!name\.trim\(\)/,
+    )
+    assert.match(
+      wizard,
       /role="alert"/,
     )
   },

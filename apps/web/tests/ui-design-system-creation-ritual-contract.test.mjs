@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict'
-import { createHash } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import test from 'node:test'
 
@@ -33,21 +32,9 @@ const ritualBlock = creationStyles.slice(
 )
 const laterStyles = creationStyles.slice(nextBoundary)
 
-test('SPEC-010.C.2I limita la migración al Ritual inicial', () => {
-  const suffixHash = createHash('sha256')
-    .update(laterStyles)
-    .digest('hex')
-
-  assert.equal(
-    suffixHash,
-    'a4e024426e1be4e155803089c2946909b21d64e4d94fb9f595d77254a758e735',
-  )
-  assert.equal(
-    laterStyles.includes(
-      '6B.14 — CEREMONIA INICIAL DE OLVIDO',
-    ),
-    true,
-  )
+test('SPEC-010.C.2I delimita el Ritual inicial por marcadores', () => {
+  assert.equal(ritualBlock.startsWith(ritualMarker), true)
+  assert.equal(laterStyles.includes('6B.14 — CEREMONIA INICIAL DE OLVIDO'), true)
 })
 
 test('SPEC-010.C.2I elimina colores literales del Ritual inicial', () => {

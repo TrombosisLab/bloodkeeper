@@ -13,6 +13,7 @@ import type {
 import type { ChronicleStoryApiSnapshot } from '../types/chronicle-story-api.types.ts'
 import { ChronicleContextExport } from './ChronicleContextExport.tsx'
 import { ChronicleNarratorExport } from './ChronicleNarratorExport.tsx'
+import { ChronicleAiProposalImport } from './ChronicleAiProposalImport.tsx'
 import './chronicle-summary-workspace.css'
 import './chronicle-summary-activity-formatting.css'
 import './chronicle-summary-activity-mobile.css'
@@ -285,7 +286,7 @@ export function ChronicleSummaryWorkspace({
           <div className="summary-card__heading">
             <h3>Visi&oacute;n general</h3>
             <ChronicleContextExport key={`context-export:${chronicle.id}`} chronicle={chronicle} active={active} />
-            {canManage ? <ChronicleNarratorExport key={`narrator-export:${chronicle.id}`} chronicle={chronicle} active={active} /> : null}
+            {canManage ? <div className="summary-narrative-tools"><ChronicleNarratorExport key={`narrator-export:${chronicle.id}`} chronicle={chronicle} active={active} /><ChronicleAiProposalImport key={`ai-proposals:${chronicle.id}`} chronicle={chronicle} /></div> : null}
           </div>
           <div className="summary-block-grid">
             <article className="summary-premise">

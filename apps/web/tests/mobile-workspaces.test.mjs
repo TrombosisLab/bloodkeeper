@@ -13,7 +13,11 @@ const files = [
 const patches = files.map(([file, marker]) => {
   const source = readFileSync(new URL(file, root), 'utf8');
   assert.ok(source.includes(marker));
-  return source.slice(source.indexOf('/* ' + marker));
+  const start = source.indexOf('/* ' + marker);
+  const nextMarker = /\/\* [A-Z][A-Z0-9_-]*_V\d+[^*]*\*\//g;
+  nextMarker.lastIndex = start + marker.length + 6;
+  const next = nextMarker.exec(source);
+  return source.slice(start, next?.index ?? source.length);
 });
 test('todos los ajustes se limitan a pantallas de hasta 720px', () => {
   for (const css of patches) {
@@ -37,7 +41,8 @@ test('no cambia geometría, rutas ni interacción de tarjetas y marcas', () => {
   }
 });
 test('pestañas legibles y navegación sin etiquetas cortadas', () => {
-  assert.match(patches[0], /section-tabs[^}]*display: grid/s);
+  assert.match(patches[0], /section-tabs\s*\{[^}]*display: flex;[^}]*overflow-x: auto/s);
+  assert.match(patches[0], /section-tab\s*\{[^}]*min-width: max-content;[^}]*min-height: 44px/s);
   assert.match(patches[2], /space-nav[^}]*repeat\(2, minmax\(0, 1fr\)\)/s);
 });
 test('mapa y diálogos adaptan sus controles sin cambiar el dibujo', () => {

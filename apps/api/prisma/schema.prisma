@@ -247,6 +247,8 @@ model User {
   relationshipMaps                 ChronicleRelationshipMap[]
   chronicleMapRequests              ChronicleMapRequest[]                    @relation("ChronicleMapRequestRequester")
   globalHistoryEntries             GlobalHistoryEntry[]                     @relation("GlobalHistoryEntryAuthor")
+  aiProposalImports                ChronicleAiProposalImport[]               @relation("ChronicleAiProposalImportActor")
+  worldMoveTransitions             ChronicleWorldMoveTransition[]            @relation("ChronicleWorldMoveTransitionActor")
 
   @@index([status])
   @@map("users")
@@ -308,6 +310,8 @@ model Chronicle {
   chronicleMaps            ChronicleMap[]                     @relation("ChronicleMapChronicle")
   globalHistoryLinks       GlobalHistoryEntryChronicle[]      @relation("GlobalHistoryEntryChronicleChronicle")
   characterCorrections     CharacterCorrectionAudit[]
+  aiProposalImports        ChronicleAiProposalImport[] @relation("ChronicleAiProposalImportChronicle")
+  worldMoveTransitions     ChronicleWorldMoveTransition[] @relation("ChronicleWorldMoveTransitionChronicle")
 
   @@index([narratorId])
   @@index([status])
@@ -482,6 +486,7 @@ model ChronicleSession {
   narratorNotes          String?
   objective              String?
   plannedSummary         String?
+  narrativeContext       Json?
   revision               Int                      @default(1)
   createdAt              DateTime                 @default(now()) @db.Timestamptz(3)
   updatedAt              DateTime                 @updatedAt @db.Timestamptz(3)
@@ -526,6 +531,59 @@ model ChronicleSessionParticipantNote {
   @@index([chronicleId, sessionId])
   @@index([authorUserId])
   @@map("chronicle_session_participant_notes")
+}
+
+model ChronicleAiProposalImport {
+  id                      String                            @id @default(uuid()) @db.Uuid
+  chronicleId             String                            @db.Uuid
+  actorUserId             String                            @db.Uuid
+  sourceExportGeneratedAt DateTime?                         @db.Timestamptz(3)
+  proposalCount           Int
+  createdAt               DateTime                          @default(now()) @db.Timestamptz(3)
+  completedAt             DateTime?                         @db.Timestamptz(3)
+  chronicle               Chronicle                         @relation("ChronicleAiProposalImportChronicle", fields: [chronicleId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  actor                   User                              @relation("ChronicleAiProposalImportActor", fields: [actorUserId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  items                   ChronicleAiProposalImportItem[]
+
+  @@index([chronicleId, actorUserId, createdAt])
+  @@map("chronicle_ai_proposal_imports")
+}
+
+model ChronicleAiProposalImportItem {
+  id         String                    @id @default(uuid()) @db.Uuid
+  batchId    String                    @db.Uuid
+  clientId   String
+  operation  String
+  targetKind String?
+  targetId   String?                   @db.Uuid
+  proposal   Json                      @db.JsonB
+  status     String                    @default("pending")
+  resultCode String?
+  resultUpdatedAt DateTime?             @db.Timestamptz(3)
+  updatedAt  DateTime                  @updatedAt @db.Timestamptz(3)
+  batch      ChronicleAiProposalImport @relation(fields: [batchId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+
+  @@unique([batchId, clientId])
+  @@index([batchId, status])
+  @@map("chronicle_ai_proposal_import_items")
+}
+
+model ChronicleWorldMoveTransition {
+  id            String   @id @default(uuid()) @db.Uuid
+  chronicleId   String   @db.Uuid
+  noteId        String   @db.Uuid
+  actorUserId   String   @db.Uuid
+  backdropRevision Int
+  action        String
+  beforeMove    Json?    @db.JsonB
+  afterMove     Json?    @db.JsonB
+  createdAt     DateTime @default(now()) @db.Timestamptz(3)
+  chronicle     Chronicle @relation("ChronicleWorldMoveTransitionChronicle", fields: [chronicleId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  actor         User      @relation("ChronicleWorldMoveTransitionActor", fields: [actorUserId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+
+  @@index([chronicleId, noteId, createdAt])
+  @@index([actorUserId, createdAt])
+  @@map("chronicle_world_move_transitions")
 }
 
 enum ChronicleNoteVisibility {
@@ -1246,6 +1304,7 @@ enum ChronicleSessionWorkStatus {
 }
 
 model ChronicleSessionScene {
+  directorLinks  DirectorSceneResource[]
   id             String                     @id @default(uuid()) @db.Uuid
   chronicleId    String                     @db.Uuid
   sessionId      String                     @db.Uuid
@@ -1253,6 +1312,7 @@ model ChronicleSessionScene {
   purpose        String?
   narrativePhase String?
   intensity      Int?
+  narrativeContext Json?
   sortOrder      Int
   status         ChronicleSessionWorkStatus @default(PENDING)
   revision       Int                        @default(1)
@@ -1290,7 +1350,7 @@ model ChronicleEventCharacter {
   chronicleId String         @db.Uuid
   createdAt   DateTime       @default(now()) @db.Timestamptz(3)
   event       ChronicleEvent @relation("ChronicleEventCharacterEvent", fields: [eventId, chronicleId], references: [id, chronicleId], onDelete: Restrict, onUpdate: Cascade)
-  character   Character      @relation("ChronicleEventCharacterCharacter", fields: [characterId, chronicleId], references: [id, chronicleId], onDelete: Restrict, onUpdate: Cascade)
+  character   Character      @relation("ChronicleEventCharacterCharacter", fields: [characterId], references: [id], onDelete: Restrict, onUpdate: Cascade)
 
   @@id([eventId, characterId])
   @@index([characterId])
@@ -1366,6 +1426,7 @@ model ChronicleStory {
   narratorNotes String?
   sharedSummary String?
   narratorGuide Json?
+  narrativeContext Json?
   visibility    ChronicleStoryVisibility @default(NARRATOR_ONLY)
   status        ChronicleStoryStatus     @default(PLANNED)
   sortOrder     Int
@@ -1403,6 +1464,7 @@ model ChronicleStoryMilestone {
   key           ChronicleStoryMilestoneKey
   sortOrder     Int
   note          String?
+  status        String                     @default("planned")
   completedAt   DateTime?                  @db.Timestamptz(3)
   completedById String?                    @db.Uuid
   revision      Int                        @default(1)
@@ -1475,7 +1537,7 @@ model ChronicleStoryCharacter {
   createdAt   DateTime @default(now()) @db.Timestamptz(3)
 
   story     ChronicleStory @relation("ChronicleStoryCharacterStory", fields: [storyId, chronicleId], references: [id, chronicleId], onDelete: Restrict, onUpdate: Cascade)
-  character Character      @relation("ChronicleStoryCharacterCharacter", fields: [characterId, chronicleId], references: [id, chronicleId], onDelete: Restrict, onUpdate: Cascade)
+  character Character      @relation("ChronicleStoryCharacterCharacter", fields: [characterId], references: [id], onDelete: Restrict, onUpdate: Cascade)
 
   @@id([storyId, characterId])
   @@index([characterId])
@@ -1640,6 +1702,7 @@ model LibraryResource {
 
 // Contexto local del recurso sin duplicar su ficha base.
 model ChronicleResourceBinding {
+  directorLinks  DirectorSceneResource[]
   id             String          @id @default(uuid()) @db.Uuid
   chronicleId    String          @db.Uuid
   resourceId     String          @db.Uuid
@@ -1657,6 +1720,17 @@ model ChronicleResourceBinding {
   @@index([chronicleId, status])
   @@index([resourceId, status])
   @@map("chronicle_resource_bindings")
+}
+
+model DirectorSceneResource {
+  sceneId   String @db.Uuid
+  bindingId String @db.Uuid
+  scene     ChronicleSessionScene @relation(fields: [sceneId], references: [id], onDelete: Cascade)
+  binding   ChronicleResourceBinding @relation(fields: [bindingId], references: [id], onDelete: Cascade)
+
+  @@id([sceneId, bindingId])
+  @@index([bindingId])
+  @@map("director_scene_resources")
 }
 
 model ChronicleResourceAudience {
@@ -1822,7 +1896,11 @@ model GlobalHistoryEntry {
   title       String
   periodLabel String?
   startYear   Int?
+  startMonth  Int?
+  startDay    Int?
   endYear     Int?
+  endMonth    Int?
+  endDay      Int?
   category    String                       @default("event")
   summary     String?
   content     String                       @default("")
@@ -1837,6 +1915,7 @@ model GlobalHistoryEntry {
   chronicles GlobalHistoryEntryChronicle[] @relation("GlobalHistoryEntryChronicleEntry")
 
   @@index([status, visibility, startYear])
+  @@index([status, visibility, startYear, startMonth, startDay], map: "global_history_entries_date_order_idx")
   @@index([authorId, status])
   @@index([category, status])
   @@map("global_history_entries")

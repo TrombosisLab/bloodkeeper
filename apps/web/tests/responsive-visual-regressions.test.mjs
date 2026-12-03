@@ -40,8 +40,9 @@ test('manual role labels use two mobile columns without splitting inside words',
   assert.doesNotMatch(css, /\.manual-role-tabs button\s*\{[^}]*overflow-wrap:\s*anywhere/s)
 })
 
-test('chronicle tabs give the final mobile tab a deliberate full-width row', () => {
+test('chronicle tabs remain readable and horizontally navigable on mobile', () => {
   const css = read('features/chronicles/components/chronicle-detail.css')
-  assert.match(css, /@media\s*\(max-width:\s*720px\)[\s\S]*?\.chronicle-detail__section-tabs\s*\{[^}]*display:\s*grid;[^}]*grid-template-columns:\s*repeat\(2,\s*minmax\(0,\s*1fr\)\)/)
-  assert.match(css, /\.chronicle-detail button\.chronicle-detail__section-tab:last-child\s*\{\s*grid-column:\s*1\s*\/\s*-1;/)
+  const mobileRules = css.slice(css.indexOf('/* BLOODKEEPER_CHRONICLES_MOBILE_V2 */'))
+  assert.match(mobileRules, /\.chronicle-detail__section-tabs\s*\{[^}]*display:\s*flex;[^}]*overflow-x:\s*auto;/s)
+  assert.match(mobileRules, /\.chronicle-detail button\.chronicle-detail__section-tab\s*\{[^}]*min-height:\s*44px;[^}]*white-space:\s*nowrap;/s)
 })

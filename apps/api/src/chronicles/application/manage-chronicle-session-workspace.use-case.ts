@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common'
-import { ChronicleSessionStatus, ChronicleSessionWorkStatus } from '@prisma/client'
+import { ChronicleSessionStatus, ChronicleSessionWorkStatus, Prisma } from '@prisma/client'
 import { DatabaseService } from '../../database/database.service'
 import { CHRONICLE_PARTICIPANT_REPOSITORY } from './chronicle-participant.repository'
 import { assertChronicleSessionNarrator } from './chronicle-session-permission'
@@ -8,7 +8,18 @@ import type { ChronicleParticipantRepository } from './chronicle-participant.rep
 export class ChronicleSessionWorkspaceNotEditableError extends Error {}
 export class ChronicleSessionWorkspaceConflictError extends Error {}
 export class ChronicleSessionWorkspaceItemNotFoundError extends Error {}
-export interface SceneInput { readonly title: string; readonly purpose: string | null; readonly narrativePhase: string | null; readonly intensity: number | null; readonly completed: boolean }
+export interface SceneNarrativeContext {
+  readonly activationCondition?: string
+  readonly sensoryReferences?: string
+  readonly interactiveElements?: string
+  readonly clueAvailability?: string
+  readonly suggestedRolls?: string
+  readonly successConsequences?: string
+  readonly failureConsequences?: string
+  readonly complications?: string
+  readonly alternativesAndTransitions?: string
+}
+export interface SceneInput { readonly title: string; readonly purpose: string | null; readonly narrativePhase: string | null; readonly intensity: number | null; readonly narrativeContext: SceneNarrativeContext | null; readonly completed: boolean }
 export interface PreparationInput { readonly text: string; readonly completed: boolean }
 
 @Injectable()
@@ -23,11 +34,11 @@ export class ManageChronicleSessionWorkspaceUseCase {
   async createScene(actorUserId: string, chronicleId: string, sessionId: string, input: SceneInput) {
     await this.editable(actorUserId, chronicleId, sessionId)
     const last = await this.database.chronicleSessionScene.aggregate({ where: { sessionId }, _max: { sortOrder: true } })
-    return this.database.chronicleSessionScene.create({ data: { chronicleId, sessionId, title: input.title, purpose: input.purpose, narrativePhase: input.narrativePhase, intensity: input.intensity, status: input.completed ? ChronicleSessionWorkStatus.COMPLETED : ChronicleSessionWorkStatus.PENDING, sortOrder: (last._max.sortOrder ?? -1) + 1 } })
+    return this.database.chronicleSessionScene.create({ data: { chronicleId, sessionId, title: input.title, purpose: input.purpose, narrativePhase: input.narrativePhase, intensity: input.intensity, narrativeContext: input.narrativeContext === null ? undefined : input.narrativeContext as Prisma.InputJsonValue, status: input.completed ? ChronicleSessionWorkStatus.COMPLETED : ChronicleSessionWorkStatus.PENDING, sortOrder: (last._max.sortOrder ?? -1) + 1 } })
   }
   async updateScene(actorUserId: string, chronicleId: string, sessionId: string, sceneId: string, expectedRevision: number, input: SceneInput) {
     await this.editable(actorUserId, chronicleId, sessionId)
-    const updated = await this.database.chronicleSessionScene.updateMany({ where: { id: sceneId, chronicleId, sessionId, revision: expectedRevision }, data: { title: input.title, purpose: input.purpose, narrativePhase: input.narrativePhase, intensity: input.intensity, status: input.completed ? ChronicleSessionWorkStatus.COMPLETED : ChronicleSessionWorkStatus.PENDING, revision: { increment: 1 } } })
+    const updated = await this.database.chronicleSessionScene.updateMany({ where: { id: sceneId, chronicleId, sessionId, revision: expectedRevision }, data: { title: input.title, purpose: input.purpose, narrativePhase: input.narrativePhase, intensity: input.intensity, narrativeContext: input.narrativeContext === null ? Prisma.DbNull : input.narrativeContext as Prisma.InputJsonValue, status: input.completed ? ChronicleSessionWorkStatus.COMPLETED : ChronicleSessionWorkStatus.PENDING, revision: { increment: 1 } } })
     if (updated.count !== 1) throw new ChronicleSessionWorkspaceConflictError()
     return this.database.chronicleSessionScene.findUniqueOrThrow({ where: { id: sceneId } })
   }

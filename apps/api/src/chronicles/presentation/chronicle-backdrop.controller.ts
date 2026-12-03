@@ -1,4 +1,4 @@
-import { Controller, Get, Put, Inject, Req, Param, Body, Header, BadRequestException, ForbiddenException, UnauthorizedException, ConflictException } from '@nestjs/common'
+import { Controller, Get, Put, Inject, Req, Param, Body, Header, BadRequestException, ForbiddenException, UnauthorizedException, ConflictException, Query } from '@nestjs/common'
 import { Prisma } from '@prisma/client'
 import { DatabaseService } from '../../database/database.service'
 import { CHRONICLE_PARTICIPANT_REPOSITORY } from '../application/chronicle-participant.repository'
@@ -6,6 +6,7 @@ import type { ChronicleParticipantRepository } from '../application/chronicle-pa
 import { parseChronicleIdParam, parseChronicleNarratorId } from './chronicle.dto'
 import { emptyBackdrop, parseBackdrop } from '../domain/chronicle-backdrop'
 import type { BackdropState } from '../domain/chronicle-backdrop'
+import { worldMoveChanges } from '../domain/chronicle-world-move-history'
 
 @Controller('chronicles/:chronicleId/backdrop')
 export class ChronicleBackdropController {
@@ -47,8 +48,21 @@ export class ChronicleBackdropController {
       ...resources.map(r => ({ kind: 'resource', id: r.id, label: 'Recurso de la crónica · ' + r.name })),
     ] }
   }
+  @Get('world-moves/history')
+  @Header('Cache-Control', 'no-store')
+  async worldMoveHistory(@Req() req: { user?: { id?: unknown } }, @Param('chronicleId') raw: unknown, @Query('noteId') rawNoteId?: unknown) {
+    const { chronicleId } = await this.access(req, raw)
+    const where: { chronicleId: string; noteId?: string } = { chronicleId }
+    if (rawNoteId !== undefined) {
+      const noteId = String(rawNoteId)
+      if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(noteId)) throw new BadRequestException('Nota no válida.')
+      where.noteId = noteId
+    }
+    const items = await this.db.chronicleWorldMoveTransition.findMany({ where, orderBy: { createdAt: 'desc' }, take: 100, select: { id: true, noteId: true, backdropRevision: true, action: true, beforeMove: true, afterMove: true, createdAt: true } })
+    return { items: items.map(item => ({ ...item, createdAt: item.createdAt.toISOString() })) }
+  }
   private async validateReferences(state: BackdropState, chronicleId: string, userId: string) {
-    const unique = new Map([...state.notes.flatMap(n => n.references), ...state.groups.flatMap(g => g.references ?? [])].map(r => [JSON.stringify(r), r]))
+    const unique = new Map([...state.notes.flatMap(n => [...n.references, ...(n.worldMove?.actor ? [n.worldMove.actor] : [])]), ...state.groups.flatMap(g => g.references ?? [])].map(r => [JSON.stringify(r), r]))
     const refs = [...unique.values()]
     const [stories, library, resources] = await Promise.all([
       this.db.chronicleStory.findMany({ where: { chronicleId, id: { in: refs.filter(r => r.kind === 'story' || r.kind === 'card').map(r => r.id) } }, select: { id: true, narratorGuide: true } }),
@@ -80,13 +94,26 @@ export class ChronicleBackdropController {
     }
     await this.validateReferences(state, chronicleId, userId)
     const data = state as unknown as Prisma.InputJsonValue
-    if (revision === 0) {
-      try { await this.db.chronicleBackdrop.create({ data: { chronicleId, state: data } }) }
-      catch (e) { if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002') throw new ConflictException('Otra pestaña ha guardado cambios.'); throw e }
-    } else {
-      const updated = await this.db.chronicleBackdrop.updateMany({ where: { chronicleId, revision }, data: { state: data, revision: { increment: 1 } } })
-      if (updated.count !== 1) throw new ConflictException('Otra pestaña ha guardado cambios. Conserva tu borrador y revisa la versión actual.')
+    const savedRevision = revision + 1
+    try {
+      await this.db.$transaction(async transaction => {
+        let before: BackdropState | null = null
+        if (revision === 0) {
+          await transaction.chronicleBackdrop.create({ data: { chronicleId, state: data } })
+        } else {
+          const current = await transaction.chronicleBackdrop.findUnique({ where: { chronicleId }, select: { state: true, revision: true } })
+          if (!current || current.revision !== revision) throw new ConflictException('Otra pestaña ha guardado cambios. Conserva tu borrador y revisa la versión actual.')
+          before = parseBackdrop(current.state)
+          const updated = await transaction.chronicleBackdrop.updateMany({ where: { chronicleId, revision }, data: { state: data, revision: { increment: 1 } } })
+          if (updated.count !== 1) throw new ConflictException('Otra pestaña ha guardado cambios. Conserva tu borrador y revisa la versión actual.')
+        }
+        const changes = worldMoveChanges(before, state)
+        if (changes.length) await transaction.chronicleWorldMoveTransition.createMany({ data: changes.map(change => ({ chronicleId, actorUserId: userId, backdropRevision: savedRevision, noteId: change.noteId, action: change.action, beforeMove: change.beforeMove === null ? undefined : change.beforeMove as unknown as Prisma.InputJsonValue, afterMove: change.afterMove === null ? undefined : change.afterMove as unknown as Prisma.InputJsonValue })) })
+      })
+    } catch (e) {
+      if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002') throw new ConflictException('Otra pestaña ha guardado cambios.')
+      throw e
     }
-    return { state, revision: revision + 1 }
+    return { state, revision: savedRevision }
   }
 }

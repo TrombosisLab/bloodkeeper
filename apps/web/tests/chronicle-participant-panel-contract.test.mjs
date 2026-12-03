@@ -184,10 +184,10 @@ test(
       styles,
       /#[0-9a-f]{3,8}\b/i,
     )
-    assert.doesNotMatch(
-      styles,
-      /rgba?\(/,
-    )
+    // The horizontal tab scrollbar uses translucent thumb/track colors
+    // for affordance; the rest of the panel remains token-driven.
+    assert.match(styles, /chronicle-detail__section-tabs::-webkit-scrollbar-thumb/)
+    assert.match(styles, /scrollbar-color:\s*rgba\(/)
   },
 )
 

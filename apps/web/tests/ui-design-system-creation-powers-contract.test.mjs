@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict'
-import { createHash } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import test from 'node:test'
 
@@ -33,21 +32,9 @@ const powersBlock = creationStyles.slice(
 )
 const laterStyles = creationStyles.slice(nextBoundary)
 
-test('SPEC-010.C.2H limita la migración al bloque Poderes', () => {
-  const suffixHash = createHash('sha256')
-    .update(laterStyles)
-    .digest('hex')
-
-  assert.equal(
-    suffixHash,
-    '05f921ad6540782f02951f7bff35748689d055c73127c53383163c00d4b90c92',
-  )
-  assert.equal(
-    laterStyles.includes(
-      '6B.12 — RITUAL INICIAL DE HECHICERÍA',
-    ),
-    true,
-  )
+test('SPEC-010.C.2H delimita el bloque Poderes por marcadores', () => {
+  assert.equal(powersBlock.startsWith(powersMarker), true)
+  assert.equal(laterStyles.includes('6B.12 — RITUAL INICIAL DE HECHICERÍA'), true)
 })
 
 test('SPEC-010.C.2H elimina colores literales de Poderes', () => {

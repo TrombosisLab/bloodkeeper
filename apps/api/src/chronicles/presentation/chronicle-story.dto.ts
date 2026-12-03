@@ -11,6 +11,9 @@ import type {
   ChronicleStoryGuideCardState,
   ChronicleStoryGuideConnection,
   ChronicleStoryGuideConnectionColor,
+  ChronicleStoryGuideKnowledgeReference,
+  ChronicleStoryNarrativeContext,
+  ChronicleStoryNarrativeParticipant,
   ChronicleStoryStatus,
   ChronicleStoryType,
   ChronicleStoryVisibility,
@@ -40,6 +43,7 @@ export interface ChronicleStoryResponseDto {
   readonly resolution: string | null
   readonly narratorNotes: string | null
   readonly narratorGuide: ChronicleStoryGuide | null
+  readonly narrativeContext: ChronicleStoryNarrativeContext | null
   readonly sharedSummary: string | null
   readonly visibility: ChronicleStoryVisibility
   readonly status: ChronicleStoryStatus
@@ -55,6 +59,7 @@ export interface ChronicleStoryResponseDto {
     readonly key: ChronicleStoryMilestoneKey
     readonly sortOrder: number
     readonly note: string | null
+    readonly status: 'planned' | 'achieved' | 'discarded' | 'modified'
     readonly completed: boolean
     readonly completedAt: string | null
     readonly completedById: string | null
@@ -75,6 +80,7 @@ export interface ChronicleStoryResponseDto {
     readonly realDate: string | null
     readonly status: string
     readonly progressNotes: string | null
+    readonly scenes?: readonly { readonly id: string; readonly title: string; readonly sortOrder: number; readonly status: string }[]
   }[]
   readonly events: readonly {
     readonly id: string
@@ -99,12 +105,14 @@ export interface ChronicleStoryResponseDto {
     readonly category: string | null
     readonly parentLocationId: string | null
   }[]
+  readonly organizations?: readonly { readonly id: string; readonly name: string; readonly status: string }[]
   readonly counts: {
     readonly sessions: number
     readonly events: number
     readonly characters: number
     readonly npcs: number
     readonly locations: number
+    readonly organizations?: number
   }
   readonly closure: {
     readonly hasEligibleSession: boolean
@@ -285,12 +293,66 @@ function parseNarratorGuide(value: unknown): ChronicleStoryGuide {
   const ids = new Set<string>()
   const cards: ChronicleStoryGuideCard[] = guide.cards.map((item, index) => {
     const card = record(item)
-    supportedKeys(card, ['id', 'pageId', 'appearances', 'storyLinks', 'resourceIds', 'kind', 'state', 'title', 'summary', 'narratorNote', 'x', 'y'])
+    supportedKeys(card, ['id', 'pageId', 'appearances', 'storyLinks', 'resourceIds', 'knowledge', 'kind', 'state', 'title', 'summary', 'narratorNote', 'x', 'y'])
     const id = uuid(card.id, `narratorGuide.cards[${index}].id`)
     if (ids.has(id)) throw new InvalidChronicleStoryRequestError('narratorGuide card IDs must be unique')
     ids.add(id)
     if (!cardKinds.includes(card.kind as ChronicleStoryGuideCardKind) || !cardStates.includes(card.state as ChronicleStoryGuideCardState)) {
       throw new InvalidChronicleStoryRequestError(`narratorGuide.cards[${index}] has an invalid kind or state`)
+    }
+    let knowledge: ChronicleStoryGuideCard['knowledge']
+    if (card.knowledge !== undefined) {
+      if (card.kind !== 'clue' && card.kind !== 'document') throw new InvalidChronicleStoryRequestError(`narratorGuide.cards[${index}] knowledge is only valid for clues and documents`)
+      const profile = record(card.knowledge)
+      supportedKeys(profile, ['classification', 'whoKnows', 'knownBy', 'references'])
+      const classifications = ['confirmed', 'false', 'rumor', 'hypothesis'] as const
+      const classification = profile.classification
+      if (classification !== undefined && classification !== null && !classifications.includes(classification as typeof classifications[number])) {
+        throw new InvalidChronicleStoryRequestError(`narratorGuide.cards[${index}] has an invalid knowledge classification`)
+      }
+      let knownBy: NonNullable<ChronicleStoryGuideCard['knowledge']>['knownBy']
+      if (profile.knownBy !== undefined) {
+        if (!Array.isArray(profile.knownBy) || profile.knownBy.length > 50) throw new InvalidChronicleStoryRequestError(`narratorGuide.cards[${index}].knowledge.knownBy must contain at most 50 actors`)
+        const seenActors = new Set<string>()
+        knownBy = profile.knownBy.map((item, actorIndex) => {
+          const actor = record(item)
+          supportedKeys(actor, ['kind', 'id', 'state'])
+          if (actor.kind !== 'character' && actor.kind !== 'npc') throw new InvalidChronicleStoryRequestError(`narratorGuide.cards[${index}].knowledge.knownBy[${actorIndex}] has an invalid actor kind`)
+          const actorId = uuid(actor.id, `narratorGuide.cards[${index}].knowledge.knownBy[${actorIndex}].id`)
+          const actorKey = `${actor.kind}:${actorId}`
+          if (seenActors.has(actorKey)) throw new InvalidChronicleStoryRequestError('knowledge.knownBy actor references must be unique')
+          seenActors.add(actorKey)
+          if (!['knows', 'suspects', 'misled', 'unaware'].includes(String(actor.state))) throw new InvalidChronicleStoryRequestError(`narratorGuide.cards[${index}].knowledge.knownBy[${actorIndex}] has an invalid knowledge state`)
+          return { kind: actor.kind, id: actorId, state: actor.state as 'knows' | 'suspects' | 'misled' | 'unaware' }
+        })
+      }
+      let references: readonly ChronicleStoryGuideKnowledgeReference[] | undefined
+      if (profile.references !== undefined) {
+        const referenceKinds = ['character', 'npc', 'location', 'event', 'story', 'session', 'scene'] as const
+        if (!Array.isArray(profile.references) || profile.references.length > 24) {
+          throw new InvalidChronicleStoryRequestError(`narratorGuide.cards[${index}].knowledge.references must contain at most 24 entities`)
+        }
+        const seenReferences = new Set<string>()
+        references = profile.references.map((item, referenceIndex) => {
+          const reference = record(item)
+          supportedKeys(reference, ['kind', 'id'])
+          if (!referenceKinds.includes(reference.kind as typeof referenceKinds[number])) {
+            throw new InvalidChronicleStoryRequestError(`narratorGuide.cards[${index}].knowledge.references[${referenceIndex}] has an invalid entity kind`)
+          }
+          const referenceId = uuid(reference.id, `narratorGuide.cards[${index}].knowledge.references[${referenceIndex}].id`)
+          const referenceKey = `${reference.kind}:${referenceId}`
+          if (seenReferences.has(referenceKey)) throw new InvalidChronicleStoryRequestError('Duplicate knowledge entity reference')
+          seenReferences.add(referenceKey)
+          return { kind: reference.kind as typeof referenceKinds[number], id: referenceId }
+        })
+      }
+      knowledge = {
+        ...(classification === undefined || classification === null ? {} : { classification: classification as typeof classifications[number] }),
+        ...(profile.whoKnows === undefined ? {} : { whoKnows: optionalText(profile.whoKnows, `narratorGuide.cards[${index}].knowledge.whoKnows`, 1000) ?? '' }),
+        ...(knownBy === undefined ? {} : { knownBy }),
+        ...(references === undefined ? {} : { references }),
+      }
+      if (!knowledge.classification && !knowledge.whoKnows && !knowledge.knownBy?.length && !knowledge.references?.length) knowledge = undefined
     }
     const x = card.x
     const y = card.y
@@ -356,6 +418,7 @@ function parseNarratorGuide(value: unknown): ChronicleStoryGuide {
       ...(card.resourceIds === undefined ? {} : { resourceIds: uuidArray(card.resourceIds, 'resourceIds', 12) }),
       ...(pageId === undefined ? {} : { pageId }),
       ...(appearances === undefined ? {} : { appearances }),
+      ...(knowledge === undefined ? {} : { knowledge }),
       kind: card.kind as ChronicleStoryGuideCardKind,
       state: card.state as ChronicleStoryGuideCardState,
       title: requiredText(card.title, `narratorGuide.cards[${index}].title`, 140),
@@ -388,6 +451,54 @@ function parseNarratorGuide(value: unknown): ChronicleStoryGuide {
   })
 
   return { ...(pages === undefined ? {} : { pages }), cards, connections }
+}
+
+const storyNarrativeFields = [
+  'apparentObjective', 'hiddenTruth', 'conflictOrigin', 'conflictMotivation',
+  'opposingInterests', 'hiddenIntentions', 'beneficiaries', 'atRisk',
+  'inactionConsequences', 'pendingRevelations', 'resolutionConditions',
+  'currentState', 'plannedNextMoves', 'confirmedConsequences',
+] as const
+
+const participantNarrativeFields = [
+  'role', 'objective', 'motivation', 'hiddenInterest', 'knownInformation',
+  'hiddenInformation', 'willingness', 'participationStatus',
+] as const
+
+function parseStoryNarrativeContext(value: unknown): ChronicleStoryNarrativeContext | null {
+  if (value === null) return null
+  const context = record(value)
+  supportedKeys(context, [...storyNarrativeFields, 'participants'])
+  const participantsInput = context.participants ?? []
+  if (!Array.isArray(participantsInput) || participantsInput.length > 100) {
+    throw new InvalidChronicleStoryRequestError('narrativeContext.participants must contain at most 100 entries')
+  }
+  const seen = new Set<string>()
+  const participants: ChronicleStoryNarrativeParticipant[] = participantsInput.map((item, index) => {
+    const participant = record(item)
+    supportedKeys(participant, ['kind', 'id', ...participantNarrativeFields])
+    if (participant.kind !== 'character' && participant.kind !== 'npc' && participant.kind !== 'organization') {
+      throw new InvalidChronicleStoryRequestError(`narrativeContext.participants[${index}].kind is invalid`)
+    }
+    const id = uuid(participant.id, `narrativeContext.participants[${index}].id`)
+    const key = `${participant.kind}:${id}`
+    if (seen.has(key)) throw new InvalidChronicleStoryRequestError('narrativeContext participant entries must be unique')
+    seen.add(key)
+    const fields = Object.fromEntries(participantNarrativeFields.map((field) => [
+      field,
+      optionalText(participant[field] ?? null, `narrativeContext.participants[${index}].${field}`, 4000),
+    ]))
+    return { kind: participant.kind, id, ...fields } as ChronicleStoryNarrativeParticipant
+  })
+  const fields = Object.fromEntries(storyNarrativeFields.map((field) => [
+    field,
+    optionalText(context[field] ?? null, `narrativeContext.${field}`, 4000),
+  ]))
+  const parsed = { ...fields, participants } as unknown as ChronicleStoryNarrativeContext
+  if (JSON.stringify(parsed).length > 250_000) {
+    throw new InvalidChronicleStoryRequestError('narrativeContext is too large')
+  }
+  return parsed
 }
 
 function storyType(
@@ -518,6 +629,7 @@ export function parseCreateChronicleStoryRequest(
     'premise',
     'stakes',
     'narratorNotes',
+    'narrativeContext',
     'sharedSummary',
     'visibility',
   ])
@@ -557,6 +669,9 @@ export function parseCreateChronicleStoryRequest(
             'body.narratorNotes',
             12000,
           ),
+    ...(value.narrativeContext === undefined
+      ? {}
+      : { narrativeContext: parseStoryNarrativeContext(value.narrativeContext) }),
     sharedSummary:
       value.sharedSummary === undefined
         ? null
@@ -586,6 +701,7 @@ export function parseUpdateChronicleStoryRequest(
     'stakes',
     'narratorNotes',
     'narratorGuide',
+    'narrativeContext',
     'sharedSummary',
     'visibility',
   ] as const
@@ -647,6 +763,9 @@ export function parseUpdateChronicleStoryRequest(
     ...(value.narratorGuide === undefined
       ? {}
       : { narratorGuide: parseNarratorGuide(value.narratorGuide) }),
+    ...(value.narrativeContext === undefined
+      ? {}
+      : { narrativeContext: parseStoryNarrativeContext(value.narrativeContext) }),
     ...(value.sharedSummary === undefined
       ? {}
       : {
@@ -710,24 +829,35 @@ export function parseUpdateStoryMilestoneRequest(
   body: unknown,
 ): {
   readonly expectedRevision: number
-  readonly completed: boolean
+  readonly completed?: boolean
+  readonly status?: 'planned' | 'achieved' | 'discarded' | 'modified'
   readonly note?: string | null
 } {
   const value = record(body)
   supportedKeys(value, [
     'expectedRevision',
     'completed',
+    'status',
     'note',
   ])
-  if (typeof value.completed !== 'boolean') {
+  const statuses = ['planned', 'achieved', 'discarded', 'modified'] as const
+  if (value.status !== undefined && !statuses.includes(value.status as typeof statuses[number])) {
+    throw new InvalidChronicleStoryRequestError('body.status is invalid')
+  }
+  if (value.status !== undefined && value.completed !== undefined) {
+    throw new InvalidChronicleStoryRequestError('body must contain status or completed, not both')
+  }
+  if (value.completed !== undefined && typeof value.completed !== 'boolean') {
     throw new InvalidChronicleStoryRequestError(
       'body.completed must be boolean',
     )
   }
+  if (value.status === undefined && value.completed === undefined) throw new InvalidChronicleStoryRequestError('body must contain status or completed')
   return {
     expectedRevision:
       revision(value.expectedRevision),
-    completed: value.completed,
+    ...(value.completed === undefined ? {} : { completed: value.completed }),
+    ...(value.status === undefined ? {} : { status: value.status as typeof statuses[number] }),
     ...(value.note === undefined
       ? {}
       : {
@@ -818,6 +948,7 @@ export function parseReplaceStoryContextRequest(
   readonly characterIds: readonly string[]
   readonly npcIds: readonly string[]
   readonly locationIds: readonly string[]
+  readonly organizationIds: readonly string[]
 } {
   const value = record(body)
   supportedKeys(value, [
@@ -827,6 +958,7 @@ export function parseReplaceStoryContextRequest(
     'characterIds',
     'npcIds',
     'locationIds',
+    'organizationIds',
   ])
   return {
     expectedRevision: revision(value.expectedRevision),
@@ -835,6 +967,7 @@ export function parseReplaceStoryContextRequest(
     characterIds: uuidArray(value.characterIds, 'body.characterIds'),
     npcIds: uuidArray(value.npcIds, 'body.npcIds'),
     locationIds: uuidArray(value.locationIds, 'body.locationIds'),
+    organizationIds: value.organizationIds === undefined ? [] : uuidArray(value.organizationIds, 'body.organizationIds'),
   }
 }
 
@@ -878,6 +1011,7 @@ export function toChronicleStoryResponse(
     resolution: story.resolution,
     narratorNotes: story.narratorNotes,
     narratorGuide: story.narratorGuide,
+    narrativeContext: story.narrativeContext,
     sharedSummary: story.sharedSummary,
     visibility: story.visibility,
     status: story.status,
@@ -895,6 +1029,7 @@ export function toChronicleStoryResponse(
           sortOrder:
             milestone.sortOrder,
           note: milestone.note,
+          status: milestone.status,
           completed:
             milestone.completedAt !== null,
           completedAt:
@@ -923,6 +1058,7 @@ export function toChronicleStoryResponse(
       ),
     sessions: story.sessions.map((session) => ({
       ...session,
+      scenes: session.scenes,
       realDate: session.realDate === null
         ? null
         : session.realDate.toISOString(),
@@ -936,12 +1072,14 @@ export function toChronicleStoryResponse(
     characters: story.characters,
     npcs: story.npcs,
     locations: story.locations,
+    organizations: story.organizations ?? [],
     counts: {
       sessions: story.sessions.length,
       events: story.events.length,
       characters: story.characters.length,
       npcs: story.npcs.length,
       locations: story.locations.length,
+      organizations: (story.organizations ?? []).length,
     },
     closure: {
       ...story.closure,

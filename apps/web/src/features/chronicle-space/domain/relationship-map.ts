@@ -16,9 +16,10 @@ export const relationTypes = [
   { id: 'custom', label: 'Personalizada', color: '#c7bab1' },
 ] as const
 export type RelationType = typeof relationTypes[number]['id']
-export type RelationReference = { type: 'CHARACTER' | 'NPC'; id: string }
+export type RelationReference = { type: 'CHARACTER' | 'NPC' | 'ORGANIZATION'; id: string }
 export type RelationCard = ChronicleStoryGuideCard & { reference?: RelationReference; sourceId?: string; personStatus?: 'active' | 'deceased' | 'missing' }
-export type RelationEdge = ChronicleStoryGuideConnection & { relationType: RelationType; direction: 'forward' | 'both' | 'none'; customColor?: string }
+export type RelationNarrative = { origin:string; reason:string; currentState:string; sharedInterests:string; conflictingInterests:string; trustLevel:number|null; debtsAndFavors:string; commitments:string; dependencies:string; sharedSecrets:string; pendingConflicts:string; privateNotes:string }
+export type RelationEdge = ChronicleStoryGuideConnection & { relationType: RelationType; direction: 'forward' | 'both' | 'none'; customColor?: string; narrative?: RelationNarrative }
 export type RelationMap = Omit<ChronicleStoryGuide, 'cards' | 'connections'> & { cards: readonly RelationCard[]; connections: readonly RelationEdge[] }
 export type RelationSnapshot = { ownerId: string; revision: number; privateMap: RelationMap; sharedMap: RelationMap }
 export const relationColor = (edge: RelationEdge) => edge.relationType === 'custom' ? edge.customColor || '#c7bab1' : relationTypes.find(t => t.id === edge.relationType)!.color

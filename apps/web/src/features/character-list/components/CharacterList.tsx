@@ -237,7 +237,7 @@ export function CharacterList({
         : null}
 <section
         className="character-list"
-        aria-labelledby="character-list-title"
+        aria-label="Personajes guardados"
       >
 
 

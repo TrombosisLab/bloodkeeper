@@ -1,8 +1,9 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import type { PointerEvent as ReactPointerEvent } from 'react'
 import { backdropFingerprint, backdropId, emptyBackdrop, moveBackdropGroup, removeBackdropGroup, removeBackdropNote, statusLabels, timeLabels } from '../domain/chronicle-backdrop'
-import type { BackdropGroup, BackdropNote, BackdropSnapshot, BackdropState, ReferenceOption } from '../domain/chronicle-backdrop'
-import { BackdropApiError, loadBackdrop, loadBackdropReferences, saveBackdrop } from '../infrastructure/chronicle-backdrop.api'
+import type { BackdropGroup, BackdropNote, BackdropSnapshot, BackdropState, BackdropWorldMove, ReferenceOption } from '../domain/chronicle-backdrop'
+import { BackdropApiError, loadBackdrop, loadBackdropReferences, loadWorldMoveHistory, saveBackdrop } from '../infrastructure/chronicle-backdrop.api'
+import type { WorldMoveTransitionSnapshot } from '../infrastructure/chronicle-backdrop.api'
 import { routeGuideConnections } from '../domain/story-guide-routing'
 import { ancestry, descendants, layerBounds, projectLayers, reparentLayer, upgradeBackdrop, wrapLayer } from '../domain/backdrop-layers'
 import { BackdropReferences } from './BackdropReferences'
@@ -34,6 +35,8 @@ export function ChronicleBackdropWorkspace({ chronicleId, initialStoryId = '', o
   const [connectLabel, setConnectLabel] = useState('')
   const [connectTentative, setConnectTentative] = useState(false)
   const [showConnect, setShowConnect] = useState(false)
+  const [worldMoveHistory, setWorldMoveHistory] = useState<{ noteId: string; items: readonly WorldMoveTransitionSnapshot[]; loading: boolean; error: string } | null>(null)
+  const worldMoveHistoryAbort = useRef<AbortController | null>(null)
   const canvas = useRef<SVGSVGElement>(null)
   const abort = useRef<AbortController | null>(null)
   const marker = 'backdrop-' + useId().replace(/:/g, '')
@@ -41,6 +44,7 @@ export function ChronicleBackdropWorkspace({ chronicleId, initialStoryId = '', o
   const drag = useRef<{ pointer: number; x: number; y: number; base: BackdropState; view: typeof view; note?: string; group?: string; moved: boolean } | null>(null)
   useEffect(() => { onDirtyChange?.(dirty) }, [dirty, onDirtyChange])
   useEffect(() => () => abort.current?.abort(), [])
+  useEffect(() => () => worldMoveHistoryAbort.current?.abort(), [])
   useEffect(() => {
     const warn = (e: BeforeUnloadEvent) => { if (dirty) { e.preventDefault(); e.returnValue = '' } }
     const navigation = (e: MouseEvent) => {
@@ -55,8 +59,9 @@ export function ChronicleBackdropWorkspace({ chronicleId, initialStoryId = '', o
     return () => { window.removeEventListener('beforeunload', warn); document.removeEventListener('click', navigation, true) }
   }, [dirty])
   useEffect(() => {
+    worldMoveHistoryAbort.current?.abort()
     const controller = new AbortController(); abort.current = controller
-    setBusy(true); setError(''); setDenied(false); setSaved(null); setScope(''); setState(emptyBackdrop()); setOptions([]); setSelected(null); setSelectedGroup(null); setSelectedLink(null)
+    setBusy(true); setError(''); setDenied(false); setSaved(null); setScope(''); setState(emptyBackdrop()); setOptions([]); setSelected(null); setSelectedGroup(null); setSelectedLink(null); setWorldMoveHistory(null)
     void Promise.all([loadBackdrop(chronicleId, controller.signal), loadBackdropReferences(chronicleId, controller.signal)]).then(([snapshot, refs]) => {
       if (controller.signal.aborted) return
       const upgraded = upgradeBackdrop(snapshot.state)
@@ -92,9 +97,26 @@ export function ChronicleBackdropWorkspace({ chronicleId, initialStoryId = '', o
   }, [fullscreen])
   function choose(kind: 'note' | 'group' | 'link', id: string) { setBundleIds([]); setSelected(kind === 'note' ? id : null); setSelectedGroup(kind === 'group' ? id : null); setSelectedLink(kind === 'link' ? id : null) }
   function clear() { setSelected(null); setSelectedGroup(null); setSelectedLink(null); setBundleIds([]) }
+  async function fetchWorldMoveHistory(noteId: string) {
+    worldMoveHistoryAbort.current?.abort()
+    const controller = new AbortController()
+    worldMoveHistoryAbort.current = controller
+    setWorldMoveHistory({ noteId, items: [], loading: true, error: '' })
+    try {
+      const result = await loadWorldMoveHistory(chronicleId, noteId, controller.signal)
+      if (!controller.signal.aborted) setWorldMoveHistory({ noteId, items: result.items, loading: false, error: '' })
+    } catch (cause) {
+      if (!controller.signal.aborted) setWorldMoveHistory({ noteId, items: [], loading: false, error: cause instanceof Error ? cause.message : 'No se pudo consultar el historial.' })
+    }
+  }
   function enterLayer(id: string) { choose('group', id); if (automatic) setScope(id); setFocusRequest({ id, nonce: Date.now() }) }
   const endpointTitle = (id: string) => state.notes.find(n => n.id === id)?.title ?? state.groups.find(g => g.id === id)?.title ?? 'Elemento no disponible'
   function patchNote(p: Partial<BackdropNote>) { if (note && !busy) setState(s => ({ ...s, notes: s.notes.map(n => n.id === note.id ? { ...n, ...p } : n) })) }
+  function patchWorldMove(p: Partial<BackdropWorldMove>) {
+    if (!note || busy) return
+    const blank: BackdropWorldMove = { actor: null, objective: '', motivation: '', plannedAction: '', activationCondition: '', trigger: '', potentialConsequences: '', status: 'proposed', clock: null }
+    patchNote({ worldMove: { ...blank, ...note.worldMove, ...p } })
+  }
   function patchGroup(p: Partial<BackdropGroup>) { if (group && !busy) setState(s => ({ ...s, groups: s.groups.map(g => g.id === group.id ? { ...g, ...p } : g) })) }
   function origin() { return { x: Math.max(-19000, Math.min(19000, (60 - view.x) / view.scale)), y: Math.max(-19000, Math.min(19000, (60 - view.y) / view.scale)) } }
   function addNote() {
@@ -299,6 +321,18 @@ export function ChronicleBackdropWorkspace({ chronicleId, initialStoryId = '', o
           <label>Estado<select value={note.status} onChange={e => patchNote({ status: e.target.value as BackdropNote['status'] })}>{Object.entries(statusLabels).map(([v, label]) => <option key={v} value={v}>{label}</option>)}</select></label>
           <label>Momento<select value={note.time} onChange={e => patchNote({ time: e.target.value as BackdropNote['time'] })}>{Object.entries(timeLabels).map(([v, label]) => <option key={v} value={v}>{label}</option>)}</select></label>
           <label>Quién lo sabe en la ficción<textarea rows={2} maxLength={1000} value={note.knownBy} onChange={e => patchNote({ knownBy: e.target.value })} placeholder="Juan y Torres; Antonio lo desconoce…" /></label><small>Este campo no concede acceso ni publica la nota.</small>
+          <details className="chronicle-backdrop__world-move"><summary>Movimiento del mundo <small>Opcional · solo Narrador</small></summary>
+            <p>Un plan no ocurre automáticamente. Marca «Realizado» solo cuando haya sucedido en la ficción.</p>
+            <section className="chronicle-backdrop__move-history" aria-label="Historial del movimiento del mundo">
+              <button type="button" disabled={worldMoveHistory?.noteId === note.id && worldMoveHistory.loading} onClick={() => void fetchWorldMoveHistory(note.id)}>{worldMoveHistory?.noteId === note.id && worldMoveHistory.loading ? 'Consultando historial…' : worldMoveHistory?.noteId === note.id && !worldMoveHistory.error ? 'Actualizar historial' : 'Consultar historial de cambios'}</button>
+              {worldMoveHistory?.noteId === note.id ? worldMoveHistory.loading ? <p role="status">Cargando cambios guardados…</p> : worldMoveHistory.error ? <p role="alert">{worldMoveHistory.error}</p> : worldMoveHistory.items.length ? <ol>{worldMoveHistory.items.map(item => <li key={item.id}><strong>{{ created: 'Creado', removed: 'Retirado', status_changed: 'Estado cambiado', clock_changed: 'Reloj cambiado', details_changed: 'Detalles cambiados' }[item.action]}</strong><small>Revisión {item.backdropRevision} · {new Date(item.createdAt).toLocaleString('es-ES')}</small><details><summary>Ver estado anterior y nuevo</summary><pre>ANTES{'\n'}{JSON.stringify(item.beforeMove, null, 2) ?? '—'}{'\n\n'}DESPUÉS{'\n'}{JSON.stringify(item.afterMove, null, 2) ?? '—'}</pre></details></li>)}</ol> : <p>No hay cambios guardados para este movimiento.</p> : null}
+            </section>
+            <label>Actor<select value={note.worldMove?.actor ? JSON.stringify(note.worldMove.actor) : ''} onChange={e => { const option = options.find(item => JSON.stringify({ kind: item.kind, id: item.id }) === e.target.value); patchWorldMove({ actor: option ? { kind: option.kind as 'library' | 'resource', id: option.id } : null }) }}><option value="">Sin actor vinculado</option>{options.filter(item => item.kind === 'library' || item.kind === 'resource').map(item => <option key={item.kind + item.id} value={JSON.stringify({ kind: item.kind, id: item.id })}>{item.label}</option>)}</select></label>
+            {([['objective','Objetivo'],['motivation','Motivación'],['plannedAction','Acción prevista'],['activationCondition','Condición de activación'],['trigger','Plazo o desencadenante'],['potentialConsequences','Consecuencias potenciales']] as const).map(([key,label]) => <label key={key}>{label}<textarea rows={2} maxLength={2000} value={note.worldMove?.[key] ?? ''} onChange={e => patchWorldMove({ [key]: e.target.value })} /></label>)}
+            <label>Estado<select value={note.worldMove?.status ?? 'proposed'} onChange={e => patchWorldMove({ status: e.target.value as BackdropWorldMove['status'] })}><option value="proposed">Propuesto</option><option value="planned">Planificado</option><option value="realized">Realizado</option><option value="cancelled">Cancelado</option></select></label>
+            <label>Reloj narrativo<input aria-label="Nombre del reloj narrativo" maxLength={120} value={note.worldMove?.clock?.label ?? ''} onChange={e => patchWorldMove({ clock: { label: e.target.value, current: note.worldMove?.clock?.current ?? 0, total: note.worldMove?.clock?.total ?? 4 } })} placeholder="Ej. La policía estrecha el cerco" /></label>
+            <div className="chronicle-backdrop__coordinates"><label>Avance<input type="number" min={0} max={12} value={note.worldMove?.clock?.current ?? 0} onChange={e => patchWorldMove({ clock: { label: note.worldMove?.clock?.label ?? 'Reloj narrativo', current: Math.min(Number(e.target.value) || 0, note.worldMove?.clock?.total ?? 4), total: note.worldMove?.clock?.total ?? 4 } })} /></label><label>Segmentos<input type="number" min={1} max={12} value={note.worldMove?.clock?.total ?? 4} onChange={e => { const total = Math.max(1, Math.min(12, Number(e.target.value) || 1)); patchWorldMove({ clock: { label: note.worldMove?.clock?.label ?? 'Reloj narrativo', current: Math.min(note.worldMove?.clock?.current ?? 0, total), total } }) }} /></label></div>
+          </details>
           <label>Capa de la nota<select aria-label="Capa de la nota" value={note.groupId ?? ''} onChange={e => patchNote({ groupId: e.target.value || null })}><option value="">Nota libre</option>{state.groups.map(g => <option key={g.id} value={g.id}>{ancestry(state, g.id).map(parent => parent.title).join(' › ')}</option>)}</select></label>
           <div className="chronicle-backdrop__coordinates">{(['x', 'y'] as const).map(axis => <label key={axis}>{axis.toUpperCase()}<input type="number" min={-20000} max={20000} value={note[axis]} onChange={e => { const v = Number(e.target.value); if (Number.isFinite(v) && Math.abs(v) <= 20000) patchNote({ [axis]: v }) }} /></label>)}</div>
           <BackdropReferences references={note.references} options={options} onChange={references => patchNote({ references })} disabled={busy} />

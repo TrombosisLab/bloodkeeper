@@ -9,6 +9,7 @@ const note = id => ({ id, title: 'Idea', text: '', status: 'idea', time: 'unspec
 function fixture(role = 'narrator', owner = uid) {
   const calls = []
   const db = {
+    $transaction: async callback => callback(db),
     chronicle: { findUnique: async () => ({ narratorId: owner }) },
     chronicleBackdrop: {
       findUnique: async () => { calls.push('read'); return null },

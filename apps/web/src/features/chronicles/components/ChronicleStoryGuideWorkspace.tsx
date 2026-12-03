@@ -7,8 +7,10 @@ import type {
   ChronicleStoryGuideCard,
   ChronicleStoryGuideCardKind,
   ChronicleStoryGuideCardState,
+  ChronicleKnowledgeClassification,
   ChronicleStoryGuideConnection,
   ChronicleStoryGuideConnectionColor,
+  ChronicleStoryGuideKnowledgeReferenceKind,
 } from '../types/chronicle-story-api.types'
 
 import './chronicle-story-guide-workspace.css'
@@ -33,6 +35,12 @@ const cardStates: readonly { readonly value: ChronicleStoryGuideCardState; reado
   { value: 'discovered', label: 'Descubierto por la coterie' },
   { value: 'resolved', label: 'Resuelto' },
 ]
+const knowledgeClassifications = [
+  { value: 'confirmed', label: 'Hecho confirmado' },
+  { value: 'false', label: 'Información falsa' },
+  { value: 'rumor', label: 'Rumor' },
+  { value: 'hypothesis', label: 'Hipótesis' },
+] as const
 const colors: readonly { readonly value: ChronicleStoryGuideConnectionColor; readonly label: string }[] = [
   { value: 'rose', label: 'Carmesí · Peligro, conflicto o consecuencia negativa' },
   { value: 'gold', label: 'Oro · Pista, descubrimiento o información' },
@@ -83,6 +91,7 @@ export function ChronicleStoryGuideWorkspace({ chronicleId, guide, readOnly, sav
   const [targetStoryId, setTargetStoryId] = useState('')
   const [targetCardId, setTargetCardId] = useState('')
   const [storyLinkLabel, setStoryLinkLabel] = useState('')
+  const [knowledgeTarget, setKnowledgeTarget] = useState('')
   const [zoom, setZoom] = useState(1)
   const [newKind, setNewKind] = useState<ChronicleStoryGuideCardKind>('clue')
   const [newTitle, setNewTitle] = useState('')
@@ -116,10 +125,27 @@ export function ChronicleStoryGuideWorkspace({ chronicleId, guide, readOnly, sav
     setTargetStoryId('')
     setTargetCardId('')
     setStoryLinkLabel('')
+    setKnowledgeTarget('')
     setEditorOpen(true)
   }
 
   const selected = draft.cards.find((card) => card.id === selectedId) ?? null
+  const storyActors = stories.find((story) => story.id === storyId)
+  const knowledgeActors = [
+    ...(storyActors?.characters ?? []).map((actor) => ({ kind: 'character' as const, id: actor.id, label: `Personaje · ${actor.id.slice(0, 8)}` })),
+    ...(storyActors?.npcs ?? []).map((actor) => ({ kind: 'npc' as const, id: actor.id, label: `PNJ · ${actor.name}` })),
+  ]
+  const knowledgeReferenceOptions: { readonly kind: ChronicleStoryGuideKnowledgeReferenceKind; readonly id: string; readonly label: string }[] = [
+    ...(storyActors?.characters ?? []).map((item) => ({ kind: 'character' as const, id: item.id, label: `Personaje · ${item.id.slice(0, 8)}` })),
+    ...(storyActors?.npcs ?? []).map((item) => ({ kind: 'npc' as const, id: item.id, label: `PNJ · ${item.name}` })),
+    ...(storyActors?.locations ?? []).map((item) => ({ kind: 'location' as const, id: item.id, label: `Lugar · ${item.name}` })),
+    ...(storyActors?.events ?? []).map((item) => ({ kind: 'event' as const, id: item.id, label: `Suceso · ${item.title}` })),
+    ...(storyActors?.sessions ?? []).flatMap((item) => [
+      { kind: 'session' as const, id: item.id, label: `Sesión · ${item.title ?? (item.sessionNumber === null ? 'Sin título' : `Sesión ${item.sessionNumber}`)}` },
+      ...(item.scenes ?? []).map((scene) => ({ kind: 'scene' as const, id: scene.id, label: `Escena · ${scene.title}` })),
+    ]),
+    ...stories.filter((item) => item.id !== storyId).map((item) => ({ kind: 'story' as const, id: item.id, label: `Historia · ${item.title}` })),
+  ]
   const cardById = useMemo(() => new Map(draft.cards.map((card) => [card.id, card])), [draft.cards])
   const pages = draft.pages ?? []
   const currentPage = pages.find((page) => page.id === pageId)
@@ -282,6 +308,16 @@ export function ChronicleStoryGuideWorkspace({ chronicleId, guide, readOnly, sav
     updateCard(selected.id, { storyLinks: [...links, link] })
     setStoryLinkLabel('')
   }
+  function addKnowledgeReference() {
+    if (readOnly || selected === null || !knowledgeTarget) return
+    const separator = knowledgeTarget.indexOf(':')
+    const kind = knowledgeTarget.slice(0, separator) as ChronicleStoryGuideKnowledgeReferenceKind
+    const id = knowledgeTarget.slice(separator + 1)
+    const references = selected.knowledge?.references ?? []
+    if (separator < 0 || !id || references.length >= 24 || references.some((item) => item.kind === kind && item.id === id)) return
+    updateCard(selected.id, { knowledge: { ...selected.knowledge, references: [...references, { kind, id }] } })
+    setKnowledgeTarget('')
+  }
   const canvasHeight = Math.max(700, ...visibleCards.map((card) => card.y + 260), ...Array.from(routes.values(), route => route.labelY + route.labelLines.length * 14 + 24))
 
   return (
@@ -346,7 +382,7 @@ export function ChronicleStoryGuideWorkspace({ chronicleId, guide, readOnly, sav
               <div className="story-guide__empty"><span>✦</span><h3>Empieza con una pista</h3><p>Añade lo que la coterie encuentra primero. Después conecta esa pista con personas, lugares, documentos o decisiones.</p></div>
             ) : (
               <div className="story-guide__canvas-scale" style={{ width: canvasWidth * zoom, height: canvasHeight * zoom }}>
-                <div ref={canvasRef} className="story-guide__canvas" onClick={(event) => { if (!(event.target as HTMLElement).closest('.story-guide-card')) setSelectedId(null) }} style={{ width: canvasWidth, height: canvasHeight, transform: `scale(${zoom})` }}>
+                <div ref={canvasRef} className="story-guide__canvas" style={{ width: canvasWidth, height: canvasHeight, transform: `scale(${zoom})` }}>
                   <svg className="story-guide__edges" width={canvasWidth} height={canvasHeight} aria-label="Conexiones entre tarjetas">
                     <defs>{colors.map((color) => <marker key={color.value} id={`story-guide-arrow-${color.value}`} markerWidth="9" markerHeight="9" refX="7" refY="4.5" orient="auto"><path d="M0 0L9 4.5L0 9Z" /></marker>)}</defs>
                     {visibleConnections.map((connection) => {
@@ -372,7 +408,7 @@ export function ChronicleStoryGuideWorkspace({ chronicleId, guide, readOnly, sav
                     aria-pressed={selectedId === card.id}
                     onClick={() => setSelectedId(card.id)}
                     onDoubleClick={() => openEditor(card.id)}
-                    onKeyDown={(event) => { if (event.target === event.currentTarget && (event.key === 'Enter' || event.key === ' ')) { event.preventDefault(); openEditor(card.id) } }}
+                    onKeyDown={(event) => { if (event.target !== event.currentTarget) return; if (event.key === 'Escape') { setSelectedId(null); return } if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); openEditor(card.id) } }}
                     onPointerDown={(event) => onCardPointerDown(event, card)}
                     onPointerMove={(event) => onCardPointerMove(event, card)}
                     onPointerUp={(event) => { if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId) }}
@@ -430,6 +466,49 @@ export function ChronicleStoryGuideWorkspace({ chronicleId, guide, readOnly, sav
             <label className="story-guide__field">Descripción<textarea value={selected.summary} disabled={readOnly} maxLength={1200} rows={3} onChange={(event) => updateCard(selected.id, { summary: event.target.value })} placeholder="¿Qué encuentran o descubren?" /></label>
             <label className="story-guide__field">Nota privada del Narrador<textarea value={selected.narratorNote} disabled={readOnly} maxLength={4000} rows={3} onChange={(event) => updateCard(selected.id, { narratorNote: event.target.value })} placeholder="La verdad, condición o consecuencia…" /></label>
             <label className="story-guide__field">Estado<select value={selected.state} disabled={readOnly} onChange={(event) => updateCard(selected.id, { state: event.target.value as ChronicleStoryGuideCardState })}>{cardStates.map((state) => <option value={state.value} key={state.value}>{state.label}</option>)}</select></label>
+
+            {selected.kind === 'clue' || selected.kind === 'document' ? <details className="story-guide__knowledge">
+              <summary>Conocimiento y fiabilidad <small>Solo Narrador</small></summary>
+              <label className="story-guide__field">Naturaleza<select value={selected.knowledge?.classification ?? ''} disabled={readOnly} onChange={(event) => updateCard(selected.id, { knowledge: { ...selected.knowledge, classification: (event.target.value || undefined) as ChronicleKnowledgeClassification | undefined } })}>
+                <option value="">Sin clasificar</option>{knowledgeClassifications.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}
+              </select></label>
+              <label className="story-guide__field">Quién conoce esta información<textarea rows={2} maxLength={1000} value={selected.knowledge?.whoKnows ?? ''} disabled={readOnly} onChange={(event) => updateCard(selected.id, { knowledge: { ...selected.knowledge, whoKnows: event.target.value || undefined } })} placeholder="Ej. El Narrador; Alma sospecha; la coterie aún no lo sabe" /></label>
+              <fieldset className="story-guide__knowledge-references" disabled={readOnly}>
+                <legend>Entidades relacionadas</legend>
+                <div>
+                  <label className="story-guide__field">Vincular a esta pista<select aria-label="Entidad relacionada con la pista" value={knowledgeTarget} onChange={(event) => setKnowledgeTarget(event.target.value)}>
+                    <option value="">Selecciona personaje, lugar, suceso, historia o escena…</option>
+                    {knowledgeReferenceOptions.map((item) => <option key={`${item.kind}:${item.id}`} value={`${item.kind}:${item.id}`}>{item.label}</option>)}
+                  </select></label>
+                  <button type="button" disabled={!knowledgeTarget || (selected.knowledge?.references?.length ?? 0) >= 24} onClick={addKnowledgeReference}>Vincular</button>
+                </div>
+                {(selected.knowledge?.references ?? []).length ? <ul>
+                  {selected.knowledge!.references!.map((reference) => {
+                    const option = knowledgeReferenceOptions.find((item) => item.kind === reference.kind && item.id === reference.id)
+                    return <li key={`${reference.kind}:${reference.id}`}><span>{option?.label ?? `${reference.kind} · ${reference.id}`} <code>{reference.id}</code></span><button type="button" aria-label={`Quitar vínculo ${option?.label ?? reference.id}`} disabled={readOnly} onClick={() => updateCard(selected.id, { knowledge: { ...selected.knowledge, references: selected.knowledge?.references?.filter((item) => item.kind !== reference.kind || item.id !== reference.id) } })}>Quitar</button></li>
+                  })}
+                </ul> : <p className="story-guide__privacy-note">Los vínculos usan IDs de entidades enlazadas a esta crónica; documentos y otros recursos se gestionan en el selector de recursos.</p>}
+              </fieldset>
+              <fieldset className="story-guide__knowledge-actors" disabled={readOnly}>
+                <legend>Conocimiento por personaje (referencias vinculadas)</legend>
+                {knowledgeActors.length ? knowledgeActors.map((actor) => {
+                  const record = selected.knowledge?.knownBy?.find((item) => item.id === actor.id && item.kind === actor.kind)
+                  const knownBy = selected.knowledge?.knownBy ?? []
+                  return <div className="story-guide__knowledge-actor" key={`${actor.kind}:${actor.id}`}>
+                    <label><input type="checkbox" checked={!!record} onChange={(event) => {
+                      const next = event.target.checked
+                        ? [...knownBy, { kind: actor.kind, id: actor.id, state: 'knows' as const }]
+                        : knownBy.filter((item) => item.id !== actor.id || item.kind !== actor.kind)
+                      updateCard(selected.id, { knowledge: { ...selected.knowledge, knownBy: next.length ? next : undefined } })
+                    }} /> {actor.label}</label>
+                    {record ? <select aria-label={`Conocimiento de ${actor.label}`} value={record.state} onChange={(event) => updateCard(selected.id, { knowledge: { ...selected.knowledge, knownBy: knownBy.map((item) => item.id === actor.id && item.kind === actor.kind ? { ...item, state: event.target.value as typeof item.state } : item) } })}>
+                      <option value="knows">Lo conoce</option><option value="suspects">Lo sospecha</option><option value="misled">Está desinformado</option><option value="unaware">Lo desconoce</option>
+                    </select> : null}
+                  </div>
+                }) : <p className="story-guide__privacy-note">Vincula personajes o PNJ a la historia para asignarles un estado de conocimiento verificable.</p>}
+              </fieldset>
+              <p className="story-guide__privacy-note">La clasificación y el conocimiento no cambian el estado de la pista. El estado indica si sigue pendiente, se descubrió o se resolvió.</p>
+            </details> : null}
 
             <StoryGuideResources key={selected.id} chronicleId={chronicleId} ids={selected.resourceIds ?? []} readOnly={readOnly} onChange={resourceIds => updateCard(selected.id, { resourceIds })} />
             <form className="story-guide__connection-form" onSubmit={addStoryLink}>

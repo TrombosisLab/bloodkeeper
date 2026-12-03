@@ -19,6 +19,7 @@ import {
   ChronicleSessionPermissionError,
 } from '../dist/chronicles/application/chronicle-session-permission.js'
 import {
+  ChronicleSessionRevisionConflictError,
   ChronicleSessionNotFoundError,
   UpdateChronicleSessionUseCase,
 } from '../dist/chronicles/application/update-chronicle-session.use-case.js'
@@ -41,6 +42,7 @@ function snapshot(status = 'preparation') {
     title: null,
     realDate: null,
     status,
+    revision: 3,
     summary: 'Lo que ocurrió en la partida',
     narratorNotes: 'Secreto del Narrador',
     objective: 'Encontrar una pista fiable',
@@ -214,6 +216,22 @@ test(
     )
   },
 )
+
+test('la edición de sesión puede protegerse por revisión y rechaza escrituras concurrentes', async () => {
+  await assert.rejects(
+    new UpdateChronicleSessionUseCase(repository(snapshot()), participants()).execute(narratorId, {
+      chronicleId, sessionId, expectedRevision: 2, objective: 'Cambio obsoleto',
+    }),
+    ChronicleSessionRevisionConflictError,
+  )
+  const racedRepository = { ...repository(snapshot()), async update() { return null } }
+  await assert.rejects(
+    new UpdateChronicleSessionUseCase(racedRepository, participants()).execute(narratorId, {
+      chronicleId, sessionId, expectedRevision: 3, objective: 'Edición concurrente',
+    }),
+    ChronicleSessionRevisionConflictError,
+  )
+})
 
 test(
   '035-B completar es explicito e idempotente',

@@ -1987,8 +1987,11 @@ select:focus {
   .chronicle-play-workspace,
   .story-workspace,
   .chronicle-session-panel__workspace-layout,
-  .chronicle-event-panel__workspace,
-  .chronicle-resources-workspace__canvas {
+  .chronicle-event-panel__workspace {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+
+  .chronicle-detail .chronicle-resources-workspace__canvas {
     grid-template-columns: minmax(0, 1fr) !important;
   }
 

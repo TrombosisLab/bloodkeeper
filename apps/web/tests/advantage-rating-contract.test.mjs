@@ -127,7 +127,7 @@ test(
 )
 
 test(
-  'rating 7 es estructuralmente representable y depende de la definición',
+  'rating 7 es estructuralmente representable pero Aliados lo rechaza por definición',
   () => {
     const result =
       validateSelection({
@@ -163,12 +163,12 @@ test(
 
     assert.equal(
       result.againstDefinitions.valid,
-      true,
+      false,
     )
 
-    assert.deepEqual(
-      result.againstDefinitions.errors,
-      [],
+    assert.equal(
+      result.againstDefinitions.errors.some((error) => error.includes('no está permitida')),
+      true,
     )
   },
 )

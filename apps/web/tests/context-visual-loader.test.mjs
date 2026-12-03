@@ -19,12 +19,14 @@ async function run(options = {}) {
     assert.equal(init.cache, 'no-store')
     const path = url.slice(`/api/chronicles/${chronicle.id}`.length)
     let value
-    if (path.startsWith('/sessions?') || path.startsWith('/stories/shared?')) value = { items: [], nextOffset: null }
+    if (path.startsWith('/sessions?') || path.startsWith('/stories/shared?') || path.startsWith('/resources?')) value = { items: [], nextOffset: null }
     else if (path === '/notebook') value = { items: [], canManage: options.narrator === true, viewerUserId: options.narrator ? 'owner' : 'player' }
     else if (path.startsWith('/stories?')) value = { items: [], nextOffset: null }
     else if (path === '/notebook/context') value = options.context ?? baseContext()
     else if (path === '/space-board') value = { connections: [] }
     else if (path === '/relationships/shared') value = []
+    else if (path === '/relationships/me') value = { ownerId: 'owner', revision: 0, privateMap: { cards: [], connections: [] }, sharedMap: { cards: [], connections: [] } }
+    else if (path === '/backdrop') value = { revision: 0, state: { version: 1, notes: [], groups: [], links: [] } }
     else if (path === '/maps') {
       if (options.mapStatus) return new Response('Denied', { status: options.mapStatus })
       value = options.workspace ?? { chronicleId: chronicle.id, maps: [] }

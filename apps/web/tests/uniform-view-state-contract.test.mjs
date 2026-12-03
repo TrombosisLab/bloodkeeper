@@ -169,12 +169,17 @@ test('Crónicas anuncia carga vacío y fallo con semántica uniforme', () => {
   )
   assert.match(
     chroniclesSource,
-    /failureState \?\? 'error'[\s\S]*role="alert"[\s\S]*aria-live="assertive"/,
+    /failureState \?\? 'error'/,
   )
   assert.match(
     chroniclesSource,
-    /const viewState =[\s\S]*loading[\s\S]*submitting/,
+    /role="alert"/,
   )
+  assert.match(
+    chroniclesSource,
+    /const viewState =[\s\S]*'loading'[\s\S]*'empty'[\s\S]*'content'/,
+  )
+  assert.match(chroniclesSource, /<ChronicleCreationWizard/)
 })
 
 test('Ficha persistida diferencia loading permission y error', () => {

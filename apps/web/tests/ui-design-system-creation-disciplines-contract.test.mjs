@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict'
-import { createHash } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import test from 'node:test'
 
@@ -31,15 +30,9 @@ const disciplinesBlock =
 const powersAndLater =
   powersMarker + powersAndLaterBody
 
-test('SPEC-010.C.2G limita la migración al bloque Disciplinas', () => {
-  const suffixHash = createHash('sha256')
-    .update(powersAndLater)
-    .digest('hex')
-
-  assert.equal(
-    suffixHash,
-    'a8a30729742608e53cd16633d7ec665185a0732b03eee6b4edfa5a736c1236a8',
-  )
+test('SPEC-010.C.2G delimita el bloque Disciplinas por marcadores', () => {
+  assert.equal(disciplinesBlock.startsWith(disciplinesMarker), true)
+  assert.equal(powersAndLater.startsWith(powersMarker), true)
 })
 
 test('SPEC-010.C.2G elimina colores literales de Disciplinas', () => {

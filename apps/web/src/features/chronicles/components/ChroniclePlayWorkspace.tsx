@@ -365,7 +365,7 @@ export function ChroniclePlayWorkspace({ chronicleId, characterId, characterName
 
     <main className="chronicle-play-workspace__main">
       <header className="chronicle-play-workspace__hero">
-        <div className="chronicle-play-workspace__hero-title"><div><small>SESIÓN SELECCIONADA</small><h1 id="chronicle-play-title">{sessionTitle(session)}</h1></div></div>
+        <div className="chronicle-play-workspace__hero-title"><div><small>CONTEXTO INMEDIATO · SESIÓN SELECCIONADA</small><h1 id="chronicle-play-title">{sessionTitle(session)}</h1></div></div>
         <dl className="chronicle-play-workspace__situation"><div className="chronicle-play-workspace__situation-story"><dt>Historia</dt><dd>{linkedStory?.title ?? 'Sin historia vinculada'}</dd></div><div className="chronicle-play-workspace__situation-scene"><dt>Escena actual</dt><dd>{currentScene?.title ?? 'Esperando al Narrador'}</dd></div><div className={`chronicle-play-workspace__situation-location${location?.name ? '' : ' is-unlinked'}`}><dt>Ubicación</dt><dd>{location?.name ?? 'Sin localización vinculada'}</dd></div><div className="chronicle-play-workspace__situation-time"><dt>Momento narrativo</dt><dd>{latestEvent?.narrativeTimeLabel ?? formatDate(session?.realDate)}</dd></div></dl>
       </header>
 

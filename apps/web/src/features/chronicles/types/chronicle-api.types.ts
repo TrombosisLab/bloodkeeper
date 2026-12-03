@@ -76,7 +76,8 @@ export interface ChronicleNpcAttributesApiSnapshot { readonly strength:number; r
 
 export interface ChronicleNpcDisciplineApiSnapshot { readonly name:string; readonly rating:number; readonly powers:readonly string[] }
 
-export interface ChronicleNpcDeepProfileApiSnapshot { readonly alias:string|null; readonly clan:string|null; readonly generation:string|null; readonly sire:string|null; readonly sect:string|null; readonly title:string|null; readonly territory:string|null; readonly domain:string|null; readonly faction:string|null; readonly influence:number; readonly resources:number; readonly traits:readonly string[]; readonly disciplines:readonly string[]; readonly attributes:ChronicleNpcAttributesApiSnapshot; readonly disciplineDetails:readonly ChronicleNpcDisciplineApiSnapshot[]; readonly allies:readonly string[]; readonly rivals:readonly string[]; readonly history:string|null }
+  export interface ChronicleNpcNarrativeProfileApiSnapshot { readonly ambition:string|null; readonly currentDesire:string|null; readonly deeperMotivation:string|null; readonly internalConflict:string|null; readonly interests:string|null; readonly hiddenInterests:string|null; readonly fears:string|null; readonly loyalties:string|null; readonly personalLimits:string|null; readonly vulnerabilities:string|null; readonly currentPlan:string|null; readonly nextMove:string|null; readonly actionConditions:string|null; readonly threatResponse:string|null; readonly speakingStyle:string|null; readonly mannerisms:string|null; readonly attitudeToPlayers:string|null; readonly canOffer:string|null; readonly asksInReturn:string|null }
+  export interface ChronicleNpcDeepProfileApiSnapshot { readonly alias:string|null; readonly clan:string|null; readonly generation:string|null; readonly sire:string|null; readonly sect:string|null; readonly title:string|null; readonly territory:string|null; readonly domain:string|null; readonly faction:string|null; readonly influence:number; readonly resources:number; readonly traits:readonly string[]; readonly disciplines:readonly string[]; readonly attributes:ChronicleNpcAttributesApiSnapshot; readonly disciplineDetails:readonly ChronicleNpcDisciplineApiSnapshot[]; readonly allies:readonly string[]; readonly rivals:readonly string[]; readonly history:string|null; readonly narrative:ChronicleNpcNarrativeProfileApiSnapshot }
 
 export interface ChronicleNpcApiSnapshot {
   readonly id: string
@@ -272,6 +273,18 @@ export type ChronicleSessionApiStatus =
   | 'completed'
   | 'archived'
 
+export interface ChronicleSessionNarrativeContextApi {
+  readonly openingHook?: string
+  readonly startingSituation?: string
+  readonly plannedRevelations?: string
+  readonly keyConflicts?: string
+  readonly importantDecisions?: string
+  readonly possibleClosures?: string
+  readonly confirmedEvents?: string
+  readonly consequences?: string
+  readonly openThreads?: string
+}
+
 export interface ChronicleSessionApiSnapshot {
   readonly id: string
   readonly chronicleId: string
@@ -283,6 +296,8 @@ export interface ChronicleSessionApiSnapshot {
   readonly narratorNotes: string | null
   readonly objective: string | null
   readonly plannedSummary: string | null
+  readonly narrativeContext: ChronicleSessionNarrativeContextApi | null
+  readonly revision: number
   readonly createdAt: string
   readonly updatedAt: string
 }
@@ -295,9 +310,11 @@ export interface CreateChronicleSessionApiRequest {
   readonly narratorNotes: string | null
   readonly objective: string | null
   readonly plannedSummary: string | null
+  readonly narrativeContext: ChronicleSessionNarrativeContextApi | null
 }
 
 export interface UpdateChronicleSessionApiRequest {
+  readonly expectedRevision?: number
   readonly sessionNumber?: number | null
   readonly title?: string | null
   readonly realDate?: string | null
@@ -305,6 +322,7 @@ export interface UpdateChronicleSessionApiRequest {
   readonly narratorNotes?: string | null
   readonly objective?: string | null
   readonly plannedSummary?: string | null
+  readonly narrativeContext?: ChronicleSessionNarrativeContextApi | null
 }
 
 export interface ChronicleListQuery {

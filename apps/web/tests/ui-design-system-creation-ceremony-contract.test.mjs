@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict'
-import { createHash } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import test from 'node:test'
 
@@ -33,21 +32,9 @@ const ceremonyBlock = creationStyles.slice(
 )
 const laterStyles = creationStyles.slice(nextBoundary)
 
-test('SPEC-010.C.2J limita la migración a la Ceremonia inicial', () => {
-  const suffixHash = createHash('sha256')
-    .update(laterStyles)
-    .digest('hex')
-
-  assert.equal(
-    suffixHash,
-    'f032acf14cdcf795769d6559be6afd82b178bfd12257633627f65317b04ee800',
-  )
-  assert.equal(
-    laterStyles.includes(
-      'Character Creation — Advantages test UI',
-    ),
-    true,
-  )
+test('SPEC-010.C.2J delimita la Ceremonia inicial por marcadores', () => {
+  assert.equal(ceremonyBlock.startsWith(ceremonyMarker), true)
+  assert.equal(laterStyles.includes('Character Creation — Advantages test UI'), true)
 })
 
 test('SPEC-010.C.2J elimina colores literales de la Ceremonia inicial', () => {

@@ -31,6 +31,7 @@ const emptyProfile: ChronicleNpcDeepProfileApiSnapshot = {
   influence: 0, resources: 0, traits: [], disciplines: [],
   attributes: defaultAttributes, disciplineDetails: [],
   allies: [], rivals: [], history: null,
+  narrative: { ambition: null, currentDesire: null, deeperMotivation: null, internalConflict: null, interests: null, hiddenInterests: null, fears: null, loyalties: null, personalLimits: null, vulnerabilities: null, currentPlan: null, nextMove: null, actionConditions: null, threatResponse: null, speakingStyle: null, mannerisms: null, attitudeToPlayers: null, canOffer: null, asksInReturn: null },
 }
 
 type Tab = 'summary' | 'attributes' | 'disciplines' | 'relations' | 'history' | 'notes'
@@ -38,6 +39,19 @@ type AttributeKey = keyof ChronicleNpcAttributesApiSnapshot
 type ProfileTextKey = 'alias' | 'clan' | 'generation' | 'sire' | 'sect' | 'title' | 'territory' | 'domain' | 'faction'
 interface Context { readonly events: readonly ChronicleEventApiSnapshot[]; readonly stories: readonly ChronicleStoryApiSnapshot[]; readonly sessions: readonly { readonly id: string; readonly title: string; readonly date: string | null }[] }
 const emptyContext: Context = { events: [], stories: [], sessions: [] }
+const narrativeFields = [
+  ['ambition', 'Ambición'], ['currentDesire', 'Deseo inmediato'], ['deeperMotivation', 'Motivación de fondo'], ['internalConflict', 'Conflicto interno'],
+  ['interests', 'Intereses'], ['hiddenInterests', 'Intereses ocultos'], ['fears', 'Miedos'], ['loyalties', 'Lealtades'],
+  ['personalLimits', 'Límites personales'], ['vulnerabilities', 'Vulnerabilidades'], ['currentPlan', 'Plan actual'], ['nextMove', 'Próximo movimiento'],
+  ['actionConditions', 'Qué puede hacerle actuar'], ['threatResponse', 'Cómo responde a una amenaza'], ['speakingStyle', 'Forma de hablar'], ['mannerisms', 'Gestos y manías'],
+  ['attitudeToPlayers', 'Actitud hacia los personajes'], ['canOffer', 'Qué puede ofrecer'], ['asksInReturn', 'Qué pide a cambio'],
+] as const
+const narrativeGroups = [
+  ['Motivación', narrativeFields.slice(0, 4)],
+  ['Intereses y vínculos', narrativeFields.slice(4, 8)],
+  ['Decisiones y reacción', narrativeFields.slice(8, 14)],
+  ['En mesa', narrativeFields.slice(14)],
+] as const
 
 const attributeGroups: readonly { readonly title: string; readonly items: readonly { readonly key: AttributeKey; readonly label: string }[] }[] = [
   { title: 'Físicos', items: [{ key: 'strength', label: 'Fuerza' }, { key: 'dexterity', label: 'Destreza' }, { key: 'stamina', label: 'Resistencia' }] },
@@ -68,6 +82,7 @@ function normalizeProfile(value: ChronicleNpcDeepProfileApiSnapshot | null): Chr
   return {
     ...emptyProfile,
     ...legacy,
+    narrative: { ...emptyProfile.narrative, ...(legacy.narrative ?? {}) },
     traits: unique(legacy.traits ?? []), allies: unique(legacy.allies ?? []), rivals: unique(legacy.rivals ?? []),
     attributes: { ...defaultAttributes, ...(legacy.attributes ?? {}) },
     disciplineDetails,
@@ -146,6 +161,7 @@ export function ChronicleNpcDeepDossier({ chronicleId, npc, onChanged }: { reado
   }, [chronicleId, npc.id])
 
   function setField<K extends keyof ChronicleNpcDeepProfileApiSnapshot>(field: K, value: ChronicleNpcDeepProfileApiSnapshot[K]) { setProfile((current) => ({ ...current, [field]: value })); setSaved(false) }
+  function setNarrative(field: keyof ChronicleNpcDeepProfileApiSnapshot['narrative'], value: string) { setProfile((current) => ({ ...current, narrative: { ...current.narrative, [field]: value || null } })); setSaved(false) }
   function setAttribute(field: AttributeKey, value: number) { setProfile((current) => ({ ...current, attributes: { ...current.attributes, [field]: value } })); setSaved(false) }
   function setDisciplines(values: readonly ChronicleNpcDisciplineApiSnapshot[]) { setProfile((current) => ({ ...current, disciplineDetails: values, disciplines: values.map((item) => item.name) })); setSaved(false) }
   async function save() {
@@ -168,6 +184,7 @@ export function ChronicleNpcDeepDossier({ chronicleId, npc, onChanged }: { reado
       <section className="npc-dossier__editor-wide"><h4>Disciplinas y poderes</h4><DisciplineEditor values={profile.disciplineDetails} onChange={setDisciplines} /></section>
       <section className="npc-dossier__editor-wide npc-dossier__token-grid"><TokenEditor label="Rasgos clave" values={profile.traits} onChange={(values) => setField('traits', values)} /><TokenEditor label="Aliados" values={profile.allies} onChange={(values) => setField('allies', values)} /><TokenEditor label="Rivales" values={profile.rivals} onChange={(values) => setField('rivals', values)} /></section>
       <section className="npc-dossier__editor-wide"><h4>Historia</h4><label><span>Trayectoria y secretos del PNJ</span><textarea rows={6} value={profile.history ?? ''} onChange={(event) => setField('history', event.target.value || null)} /></label></section>
+      <section className="npc-dossier__editor-wide npc-dossier__narrative-editor"><h4>Motivaciones e intereses <small>Solo Narrador</small></h4><p>Guía privada para interpretar al PNJ y reaccionar a decisiones imprevistas. No se comparte con jugadores.</p>{narrativeGroups.map(([group, fields]) => <section key={group}><h5>{group}</h5><div>{fields.map(([key, label]) => <label key={key}><span>{label}</span><textarea rows={3} maxLength={5000} value={profile.narrative[key] ?? ''} onChange={(event) => setNarrative(key, event.target.value)} /></label>)}</div></section>)}</section>
     </div><footer className="npc-dossier__editor-actions"><span>Los cambios se guardan en el dossier de este PNJ.</span><button type="button" disabled={saving} onClick={() => void save()}>{saving ? 'Guardando…' : 'Guardar dossier'}</button></footer></section> : null}
     {!editing ? <div className="npc-dossier__body">
       {tab === 'summary' ? <><div className="npc-dossier__summary-grid"><article><h4>Identidad</h4><dl><dt>Alias</dt><dd>{shown(profile.alias)}</dd><dt>Nombre de pila</dt><dd>{npc.name}</dd><dt>Clan</dt><dd>{shown(profile.clan)}</dd><dt>Sire</dt><dd>{shown(profile.sire)}</dd><dt>Estatus</dt><dd>{npc.status === 'active' ? 'Activo' : 'Archivado'}</dd></dl></article><article><h4>Afiliaciones y posición</h4><dl><dt>Secta / Corte</dt><dd>{shown(profile.sect)}</dd><dt>Título</dt><dd>{shown(profile.title)}</dd><dt>Territorio</dt><dd>{shown(profile.territory)}</dd><dt>Facción</dt><dd>{shown(profile.faction)}</dd><dt>Influencia</dt><dd><Dots value={profile.influence} /></dd><dt>Recursos</dt><dd><Dots value={profile.resources} /></dd></dl></article></div><article className="npc-dossier__wide-card"><h4>Descripción narrativa</h4><p>{shown(npc.description)}</p></article><div className="npc-dossier__lower-grid"><article><h4>Rasgos clave</h4><Tags values={profile.traits} /></article><article><h4>Relaciones destacadas</h4><strong>Aliados</strong><Tags values={profile.allies} /><strong>Rivales</strong><Tags values={profile.rivals} /></article><article><h4>Recursos relacionados</h4><ul><li>{context.events.length} sucesos</li><li>{context.stories.length} historias</li><li>{context.sessions.length} sesiones</li></ul></article><article className="npc-dossier__private"><small>SOLO NARRADOR</small><h4>Notas privadas</h4><p>{shown(npc.notes)}</p></article><article><h4>Acciones rápidas</h4><button type="button" onClick={() => setEditing(true)}>Editar perfil profundo</button></article><article><h4>Última actualización</h4><p>{date(npc.updatedAt)}</p></article></div></> : null}
@@ -176,6 +193,7 @@ export function ChronicleNpcDeepDossier({ chronicleId, npc, onChanged }: { reado
       {tab === 'relations' ? <article className="npc-dossier__tab-panel"><h4>Aliados</h4><Tags values={profile.allies} /><h4>Rivales</h4><Tags values={profile.rivals} /></article> : null}
       {tab === 'history' ? <article className="npc-dossier__tab-panel"><h4>Historia del PNJ</h4><p>{shown(profile.history)}</p></article> : null}
       {tab === 'notes' ? <article className="npc-dossier__tab-panel npc-dossier__private"><small>SOLO NARRADOR</small><h4>Notas privadas</h4><p>{shown(npc.notes)}</p></article> : null}
+      {tab === 'summary' && Object.values(profile.narrative).some(Boolean) ? <article className="npc-dossier__wide-card npc-dossier__private"><small>SOLO NARRADOR</small><h4>Motivaciones e intereses</h4><dl className="npc-dossier__narrative-view">{narrativeFields.filter(([key]) => profile.narrative[key]).map(([key, label]) => <div key={key}><dt>{label}</dt><dd>{profile.narrative[key]}</dd></div>)}</dl></article> : null}
     </div> : null}
     <aside className="npc-dossier__context"><article><small>CONTEXTO NARRATIVO</small><h4>Apariciones en eventos</h4>{contextLoading ? <p>Cargando vínculos…</p> : context.events.length ? <ol className="npc-dossier__timeline">{context.events.slice(0, 8).map((event) => <li key={event.id}><strong>{event.title}</strong><span>{event.realDate ? date(event.realDate) : event.narrativeTimeLabel ?? 'Sin fecha'}</span></li>)}</ol> : <p>Sin apariciones vinculadas.</p>}</article><article><h4>Historias y sesiones vinculadas</h4>{context.stories.length ? <ul>{context.stories.slice(0, 5).map((story) => <li key={story.id}><strong>{story.title}</strong><span>{story.status}</span></li>)}</ul> : <p>Sin historias vinculadas.</p>}{context.sessions.length ? <ul>{context.sessions.slice(0, 5).map((session) => <li key={session.id}><strong>{session.title}</strong><span>{session.date ? date(session.date) : 'Sin fecha'}</span></li>)}</ul> : null}</article><article className="npc-dossier__private"><small>PRIVADO</small><h4>Nota del Narrador</h4><p>{shown(npc.notes)}</p></article></aside>
   </section>

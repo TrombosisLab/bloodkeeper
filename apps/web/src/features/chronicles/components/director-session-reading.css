@@ -1,0 +1,71 @@
+/* Narrator sessions only: the archive no longer consumes a column beside the scene. */
+.chronicle-detail .chronicle-session-panel .chronicle-session-panel__workspace-layout.session-layout-with-footer {
+  display: grid !important;
+  grid-template-columns: minmax(0, 1fr) !important;
+}
+@container sessions-workspace (min-width: 1000px) {
+  .chronicle-detail .chronicle-session-panel .chronicle-session-panel__workspace-layout.session-layout-with-footer:has(> .session-operational-sidebar) {
+    grid-template-columns: minmax(0, 1fr) minmax(16rem, 25%) !important;
+  }
+  .chronicle-detail .chronicle-session-panel .session-layout-with-footer > .session-operational-sidebar {
+    grid-column: 2 !important;
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.chronicle-session-panel .session-history-jump {
+  display: block; width: fit-content; margin: .4rem .65rem .25rem auto;
+  min-height: 44px; padding: .4rem .75rem; color: #dec59d; cursor: pointer;
+}
+.session-history-footer {
+  margin-top: 1rem; min-width: 0; border: 1px solid #534248;
+  border-radius: .45rem; background: #191517; color: #f5ebe6;
+}
+.session-history-footer > summary {
+  display: flex; align-items: center; min-height: 44px; gap: .65rem;
+  padding: .4rem .9rem; cursor: pointer; list-style: none;
+}
+.session-history-footer > summary::-webkit-details-marker { display: none; }
+.session-history-footer summary > span { color: #d0aa76; }
+.session-history-footer summary > small { margin-inline-start: auto; color: #d2bba9; }
+.session-history-footer:not([open]) .when-open, .session-history-footer[open] .when-folded { display: none; }
+.session-history-body { padding: .85rem; border-top: 1px solid #46363c; }
+.session-history-body .chronicle-session-panel__list {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+}
+.director-resources ul.director-reading-links {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+}
+.director-resources .director-reading-links li { min-width: 0; background: transparent; padding: 0; }
+.director-resources .director-reading-links button {
+  display: flex; width: 100%; height: 100%; justify-content: space-between; align-items: center;
+  gap: .75rem; text-align: start; padding: .65rem .8rem; border-inline-start: 3px solid #aa885c;
+}
+.director-reading-links button span:first-child { display: grid; min-width: 0; overflow-wrap: anywhere; }
+.director-reading-links button span:last-child { flex: none; font-size: .8rem; color: #ebc78d; }
+.director-reading-sheet {
+  box-sizing: border-box; padding: 0; width: min(42rem, calc(100% - 1.5rem)); max-width: none;
+  max-height: calc(100vh - 2rem); max-height: calc(100dvh - 2rem); margin: auto;
+  border: 1px solid #876c58; border-radius: .7rem; background: #191416; color: #f4ece4;
+  box-shadow: 0 1rem 4rem #0009; overflow: hidden;
+}
+.director-reading-sheet[open] { display: flex; flex-direction: column; }
+.director-reading-sheet::backdrop { background: rgb(8 6 8 / 74%); }
+.director-reading-sheet > header {
+  flex: none; display: flex; justify-content: space-between; align-items: center; gap: .7rem;
+  flex-wrap: wrap; padding: .85rem 1rem; background: #271d20; border-bottom: 1px solid #554147;
+}
+.director-reading-sheet header > div { min-width: 0; flex: 1 1 12rem; }
+.director-reading-sheet header h2 { margin: .2rem 0 0; font-size: 1.35rem; overflow-wrap: anywhere; max-height: 3.6em; overflow: auto; }
+.director-reading-sheet header button { min-height: 44px; }
+.director-reading-scroll { min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 1rem; overflow-wrap: anywhere; }
+.director-reading-scroll > :first-child { margin-top: 0; }
+.director-reading-scroll section { margin-bottom: .85rem; padding: .8rem; background: #221c1e; border-radius: .4rem; }
+.director-reading-scroll .director-reading-private { border-inline-start: 3px solid #9a616c; }
+.director-reading-scroll :is(p, dd) { white-space: pre-wrap; line-height: 1.5; margin: .35rem 0; color: #e4d9d3; }
+.director-reading-scroll .director-reading-image { display: block; max-width: 100%; max-height: 13rem; object-fit: contain; margin: 0 auto 1rem; }
+.director-reading-scroll summary { min-height: 44px; align-content: center; cursor: pointer; }
+.director-reading-scroll dt { color: #dabc91; font-weight: 600; }
+.director-reading-scroll dl > div { padding-block: .45rem; border-bottom: 1px solid #45353b; }
+.director-reading-scroll .director-reading-visibility { color: #ccb9ae; font-size: .85rem; }
+.session-history-footer summary:focus-visible, .director-reading-links button:focus-visible,
+.director-reading-sheet :focus-visible { outline: 2px solid #ebc78d; outline-offset: -3px; }

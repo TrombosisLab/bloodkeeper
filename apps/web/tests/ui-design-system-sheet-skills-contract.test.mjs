@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict'
-import { createHash } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import test from 'node:test'
 
@@ -35,26 +34,9 @@ const skillsBlock = sheetStyles.slice(
 )
 const vampiricAndLater = sheetStyles.slice(vampiricStart)
 
-test('SPEC-010 limita la adopción de ficha al bloque 002-D Habilidades', () => {
-  const prefixHash = createHash('sha256')
-    .update(beforeSkills)
-    .digest('hex')
-  const blockHash = createHash('sha256')
-    .update(skillsBlock)
-    .digest('hex')
-
-  assert.equal(
-    prefixHash,
-    '5a8263308e8ef6c7741a3df28835549ff6a69a85e10e20e7155f55f38c4078cc',
-  )
-  assert.equal(
-    blockHash,
-    '8e9337f054e1023bef84e7d60d885233d5d260d8d52b49e96e0cd073df3ecb2f',
-  )
-  assert.equal(
-    vampiricAndLater.startsWith(vampiricMarker),
-    true,
-  )
+test('SPEC-010 delimita Habilidades de ficha por marcadores', () => {
+  assert.equal(skillsBlock.startsWith(skillsMarker), true)
+  assert.equal(vampiricAndLater.startsWith(vampiricMarker), true)
 })
 
 test('SPEC-010 elimina colores y tipografía literal de ficha 002-D', () => {

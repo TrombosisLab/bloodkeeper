@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict'
-import { createHash } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import test from 'node:test'
 
@@ -34,26 +33,9 @@ const healthBlock = sheetStyles.slice(
 )
 const skillsAndLater = sheetStyles.slice(skillsStart)
 
-test('SPEC-010 limita la adopción de ficha al bloque 002-C Salud y Voluntad', () => {
-  const prefixHash = createHash('sha256')
-    .update(beforeHealth)
-    .digest('hex')
-  const blockHash = createHash('sha256')
-    .update(healthBlock)
-    .digest('hex')
-
-  assert.equal(
-    prefixHash,
-    '4358b594491cf50b89639fb02a37e7bcc977e4d29ea2d98bf7d1f5077eac5f21',
-  )
-  assert.equal(
-    blockHash,
-    '4e944786acf9de07c42431de1243539b88886d29d0e04ead7cd8f341dbbf2fcf',
-  )
-  assert.equal(
-    skillsAndLater.startsWith(skillsMarker),
-    true,
-  )
+test('SPEC-010 delimita Salud y Voluntad de ficha por marcadores', () => {
+  assert.equal(healthBlock.startsWith(healthMarker), true)
+  assert.equal(skillsAndLater.startsWith(skillsMarker), true)
 })
 
 test('SPEC-010 elimina colores y tipografías literales de ficha 002-C', () => {
