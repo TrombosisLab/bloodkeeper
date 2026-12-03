@@ -216,6 +216,17 @@
 }
 
 @media (max-width: 560px) {
+  .story-workspace .story-detail__title {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .story-workspace .story-detail__title input,
+  .story-workspace .story-detail__title select {
+    grid-column: 1;
+    width: 100%;
+    box-sizing: border-box;
+  }
+
   .story-compact-grid { grid-template-columns: 1fr; }
   .story-narrative__fields { grid-template-columns: 1fr; }
   .story-milestones__track { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }

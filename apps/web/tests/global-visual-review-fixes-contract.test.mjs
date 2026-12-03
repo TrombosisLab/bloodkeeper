@@ -29,6 +29,16 @@ test('selected story title gets its own full-width header row', () => {
   assert.match(css, /\.story-detail__header\s*\{\s*grid-template-columns:\s*minmax\(0,\s*1fr\);\s*\}/)
 })
 
+test('resource navigator and detail stack in narrow chronicle panels despite global desktop columns', () => {
+  const css = read('styles/bloodkeeper-visual-system.css')
+  assert.match(css, /@container chronicle-panel \(max-width: 48rem\)[\s\S]*?\.chronicle-detail \.chronicle-resources-workspace__canvas\s*\{\s*grid-template-columns:\s*minmax\(0, 1fr\) !important;/)
+})
+
+test('story title and arc selector use separate full-width rows on mobile', () => {
+  const css = read('features/chronicles/components/chronicle-story-workspace.css')
+  assert.match(css, /@media \(max-width: 560px\)[\s\S]*?\.story-workspace \.story-detail__title\s*\{\s*grid-template-columns:\s*minmax\(0, 1fr\);\s*\}[\s\S]*?\.story-workspace \.story-detail__title input,[\s\S]*?\.story-workspace \.story-detail__title select\s*\{\s*grid-column: 1;\s*width: 100%;\s*box-sizing: border-box;/)
+})
+
 test('dice history renders the description value instead of a literal template token', () => {
   const source = read('features/dice/components/DiceHistoryPanel.tsx')
   assert.match(source, /item\.description !== null \? `\$\{item\.description\} · `/)
