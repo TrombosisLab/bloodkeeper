@@ -65,7 +65,7 @@ export const globalHistoryGateway = {
 
   update(
     entryId: string,
-    input: GlobalHistoryEntryInput,
+    input: Partial<GlobalHistoryEntryInput> & { readonly expectedUpdatedAt?: string },
   ): Promise<GlobalHistoryEntry> {
     return request(
       `/history/${encodeURIComponent(entryId)}`,

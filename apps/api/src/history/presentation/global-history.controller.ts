@@ -2,6 +2,7 @@ import {
   BadRequestException,
   Body,
   Controller,
+  ConflictException,
   ForbiddenException,
   Get,
   NotFoundException,
@@ -754,6 +755,15 @@ export class GlobalHistoryController {
       })
     }
 
+    const expectedUpdatedAt = body.expectedUpdatedAt === undefined
+      ? undefined
+      : typeof body.expectedUpdatedAt === 'string' && !Number.isNaN(Date.parse(body.expectedUpdatedAt))
+        ? new Date(body.expectedUpdatedAt)
+        : null
+    if (expectedUpdatedAt === null) {
+      throw new BadRequestException({ code: 'INVALID_GLOBAL_HISTORY_ENTRY', message: 'expectedUpdatedAt no es válido' })
+    }
+
     const data: RecordValue = {}
     if (body.references !== undefined) {
       const existing = await (this.database as any).globalHistoryEntry.findUnique({ where: { id }, select: { references: true } })
@@ -887,6 +897,7 @@ export class GlobalHistoryController {
           endYear: true,
           endMonth: true,
           endDay: true,
+          updatedAt: true,
         },
       })
     const nextDatePart = (field: string): number | null => {
@@ -908,12 +919,22 @@ export class GlobalHistoryController {
     )
     if (dateError) invalidHistoryDate(dateError)
 
-    const updated =
-      await database.globalHistoryEntry.update({
-        where: { id },
-        data,
-        include: this.include(),
+    const { chronicles, ...scalarData } = data
+    const updated = await database.$transaction(async (transaction: any) => {
+      const result = await transaction.globalHistoryEntry.updateMany({
+        where: { id, ...(expectedUpdatedAt ? { updatedAt: expectedUpdatedAt } : {}) },
+        data: Object.keys(scalarData).length ? scalarData : { updatedAt: new Date() },
       })
+      if (result.count !== 1) {
+        if (expectedUpdatedAt) throw new ConflictException({ code: 'GLOBAL_HISTORY_ENTRY_REVISION_CONFLICT' })
+        throw new NotFoundException({ code: 'GLOBAL_HISTORY_ENTRY_NOT_FOUND' })
+      }
+      if (chronicles !== undefined) {
+        await transaction.globalHistoryEntry.update({ where: { id }, data: { chronicles } })
+      }
+      return transaction.globalHistoryEntry.findUnique({ where: { id }, include: this.include() })
+    })
+    if (!updated) throw new NotFoundException({ code: 'GLOBAL_HISTORY_ENTRY_NOT_FOUND' })
     const readable = new Set<string>(
       (
         await this.chronicleCatalog(

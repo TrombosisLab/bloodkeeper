@@ -103,7 +103,7 @@ export class ChronicleAiProposalAuditController {
     if (!batch) throw new NotFoundException({ code: 'AI_PROPOSAL_AUDIT_NOT_FOUND' })
     const auditItem = await this.db.chronicleAiProposalImportItem.findFirst({ where: { id: itemId, batchId }, select: { operation: true, status: true } })
     if (!auditItem || auditItem.status !== 'pending') throw new NotFoundException({ code: 'AI_PROPOSAL_AUDIT_ITEM_NOT_PENDING' })
-    const timestampGuardedOperations = ['update_resource', 'update_npc', 'update_npc_motivation', 'update_npc_mechanics']
+    const timestampGuardedOperations = ['update_resource', 'update_npc', 'update_npc_motivation', 'update_npc_mechanics', 'update_global_history_entry']
     if (resultUpdatedAt && (body.status !== 'applied' || !timestampGuardedOperations.includes(auditItem.operation))) throw new BadRequestException({ code: 'INVALID_AI_PROPOSAL_AUDIT' })
     const updated = await this.db.chronicleAiProposalImportItem.updateMany({ where: { id: itemId, batchId, status: 'pending' }, data: { status: body.status as string, resultCode: body.resultCode as string | undefined, ...(resultUpdatedAt ? { resultUpdatedAt } : {}) } })
     if (updated.count !== 1) throw new NotFoundException({ code: 'AI_PROPOSAL_AUDIT_ITEM_NOT_PENDING' })

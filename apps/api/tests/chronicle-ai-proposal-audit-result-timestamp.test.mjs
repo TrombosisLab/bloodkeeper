@@ -12,7 +12,7 @@ test('audit persists a server-produced post-update timestamp for reversible guar
   assert.match(schema, /resultUpdatedAt\s+DateTime\?\s+@db\.Timestamptz\(3\)/)
   assert.match(migration, /ADD COLUMN "resultUpdatedAt" TIMESTAMPTZ\(3\)/)
   assert.match(controller, /'resultUpdatedAt'/)
-  assert.match(controller, /timestampGuardedOperations = \['update_resource', 'update_npc', 'update_npc_motivation', 'update_npc_mechanics'\]/)
+  assert.match(controller, /timestampGuardedOperations = \['update_resource', 'update_npc', 'update_npc_motivation', 'update_npc_mechanics', 'update_global_history_entry'\]/)
   assert.match(controller, /resultUpdatedAt \? \{ resultUpdatedAt \} : \{\}/)
   assert.match(controller, /resultUpdatedAt: item\.resultUpdatedAt\?\.toISOString\(\) \?\? null/)
 })

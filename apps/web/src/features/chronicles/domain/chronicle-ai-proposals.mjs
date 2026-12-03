@@ -6,10 +6,10 @@ export const MAX_PROPOSAL_BYTES = 1_048_576
 export const MAX_PROPOSALS = 50
 
 const OPERATIONS = new Set([
-  'create_npc', 'create_resource', 'update_resource', 'update_npc', 'create_story', 'update_story_milestone', 'create_scene',
+  'create_npc', 'create_resource', 'update_resource', 'update_npc', 'create_story', 'update_story', 'update_story_milestone', 'create_scene',
   'link_resources', 'create_event', 'update_npc_motivation', 'record_consequence',
   'resolve_clue', 'update_relationship', 'update_story_context', 'update_scene', 'update_npc_mechanics',
-  'update_session',
+  'create_session', 'update_session', 'create_global_history_entry', 'update_global_history_entry',
   'update_world_move',
   'update_story_participant',
   'update_knowledge_card',
@@ -28,6 +28,7 @@ const NPC_DOSSIER_FIELDS = new Set([
   'influence', 'resources', 'traits', 'disciplines', 'disciplineDetails', 'allies', 'rivals',
   'history', 'attributes', 'skills', 'playerVisible', 'narrative',
 ])
+const NPC_DOSSIER_UPDATE_FIELDS = new Set([...NPC_DOSSIER_FIELDS].filter(field => !['playerVisible', 'narrative'].includes(field)))
 const NPC_PUBLIC_FIELDS = new Set(['alias', 'clan', 'generation', 'sire', 'sect', 'title', 'territory', 'domain', 'faction', 'traits', 'disciplines', 'allies', 'rivals', 'attributes', 'skills'])
 const NPC_ATTRIBUTES = new Set(['Fuerza', 'Destreza', 'Resistencia', 'Carisma', 'Manipulación', 'Compostura', 'Inteligencia', 'Astucia', 'Resolución'])
 const NPC_SKILLS = new Set(['Atletismo', 'Pelea', 'Conducir', 'Armas de fuego', 'Sigilo', 'Supervivencia', 'Trato con animales', 'Etiqueta', 'Interpretación', 'Intimidación', 'Liderazgo', 'Perspicacia', 'Subterfugio', 'Artesanía', 'Investigación', 'Medicina', 'Ocultismo', 'Política', 'Ciencia', 'Tecnología'])
@@ -53,6 +54,9 @@ const SCENE_FIELDS = new Set([
   'alternativesAndTransitions',
 ])
 const SESSION_CONTEXT_FIELDS = new Set(['openingHook', 'startingSituation', 'plannedRevelations', 'keyConflicts', 'importantDecisions', 'possibleClosures', 'confirmedEvents', 'consequences', 'openThreads'])
+const GLOBAL_HISTORY_FIELDS = new Set(['title', 'periodLabel', 'startYear', 'startMonth', 'startDay', 'endYear', 'endMonth', 'endDay', 'category', 'summary', 'content', 'sourceKind', 'tags'])
+const GLOBAL_HISTORY_CATEGORIES = new Set(['event', 'era', 'person', 'organization', 'place', 'other'])
+const GLOBAL_HISTORY_SOURCE_KINDS = new Set(['canon', 'custom', 'alternate'])
 
 function record(value, label) {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error(`${label} debe ser un objeto.`)
@@ -312,10 +316,13 @@ function validateNpcFields(fields, { creation = false, motivationOnly = false } 
   const narrative = [...fields.keys()].filter(field => field.startsWith('narrative.'))
   if (narrative.some(field => !NPC_NARRATIVE_FIELDS.has(field.slice('narrative.'.length)))) throw new Error('La propuesta contiene un campo narrativo de PNJ no permitido.')
   if (fields.has('npcDossier') && !creation) throw new Error('npcDossier completo solo se admite al crear un PNJ.')
-  if ([...fields.keys()].some(field => !allowedBase.has(field) && field !== 'npcDossier' && !field.startsWith('narrative.'))) throw new Error('La propuesta de PNJ contiene cambios no permitidos.')
+  const dossierChanges = [...fields.keys()].filter(field => field.startsWith('npcDossier.'))
+  if (dossierChanges.some(field => !NPC_DOSSIER_UPDATE_FIELDS.has(field.slice('npcDossier.'.length)))) throw new Error('La propuesta de PNJ contiene campos de dossier no permitidos.')
+  if ([...fields.keys()].some(field => !allowedBase.has(field) && field !== 'npcDossier' && !field.startsWith('narrative.') && !field.startsWith('npcDossier.'))) throw new Error('La propuesta de PNJ contiene cambios no permitidos.')
   if (motivationOnly && [...fields.keys()].some(field => !field.startsWith('narrative.'))) throw new Error('La motivación solo puede cambiar campos narrativos privados del PNJ.')
   if (creation && (!fields.has('name') || typeof fields.get('name') !== 'string' || !fields.get('name').trim())) throw new Error('Crear PNJ requiere un nombre.')
   if (fields.has('npcDossier')) validateNpcDossier(fields.get('npcDossier'))
+  for (const field of dossierChanges) validateNpcDossier({ [field.slice('npcDossier.'.length)]: fields.get(field) })
   for (const [field, value] of fields) {
     if (field === 'name') text(value, field, 160)
     else if (field === 'summary') text(value, field, 5000, true)
@@ -334,6 +341,7 @@ function validateNpcWrite(proposal, motivationOnly = false) {
   const fields = changeMap(proposal)
   validateNpcFields(fields, { motivationOnly })
   validateExpectedFields(proposal)
+  if (typeof proposal.expected?.updatedAt !== 'string' || Number.isNaN(Date.parse(proposal.expected.updatedAt))) throw new Error('Actualizar un PNJ requiere expected.updatedAt válido para evitar sobrescribir cambios concurrentes.')
 }
 function validateCreateNpc(proposal) {
   if (proposal.target !== null || proposal.expected !== null) throw new Error('Crear PNJ no admite target ni expected.')
@@ -350,8 +358,25 @@ function validateCreateStory(proposal) {
   if (fields.has('narratorNotes')) text(fields.get('narratorNotes'), 'narratorNotes', 12000, true)
   if (fields.has('narrativeContext')) {
     const context = record(fields.get('narrativeContext'), 'El contexto de historia')
-    onlyKeys(context, STORY_CONTEXT_FIELDS, 'El contexto de historia')
-    for (const [key, value] of Object.entries(context)) text(value, `narrativeContext.${key}`, 4000, true)
+    onlyKeys(context, new Set([...STORY_CONTEXT_FIELDS, 'participants']), 'El contexto de historia')
+    for (const [key, value] of Object.entries(context)) {
+      if (key === 'participants') validateStoryParticipants(value, 'narrativeContext.participants')
+      else text(value, `narrativeContext.${key}`, 4000, true)
+    }
+  }
+}
+function validateStoryParticipants(value, label) {
+  if (!Array.isArray(value) || value.length > 100) throw new Error(`${label} debe ser una lista de hasta 100 actores.`)
+  const fields = new Set(['role', 'objective', 'motivation', 'hiddenInterest', 'knownInformation', 'hiddenInformation', 'willingness', 'participationStatus'])
+  const seen = new Set()
+  for (const [index, raw] of value.entries()) {
+    const participant = record(raw, `${label}[${index}]`)
+    onlyKeys(participant, new Set(['kind', 'id', ...fields]), `${label}[${index}]`)
+    if (!['character', 'npc', 'organization'].includes(participant.kind) || typeof participant.id !== 'string' || !UUID.test(participant.id)) throw new Error(`${label}[${index}] debe identificar un actor vinculado mediante kind e ID persistente.`)
+    const key = `${participant.kind}:${participant.id}`
+    if (seen.has(key)) throw new Error(`${label} no admite actores duplicados.`)
+    seen.add(key)
+    for (const field of fields) if (Object.hasOwn(participant, field)) text(participant[field], `${label}[${index}].${field}`, 4000, true)
   }
 }
 function validateUpdateStoryContext(proposal) {
@@ -364,6 +389,92 @@ function validateUpdateStoryContext(proposal) {
   validateExpectedFields(proposal)
   const expected = new Set(proposal.expected.fields.map(item => item.field))
   if (expected.size !== fields.size || [...expected].some(field => !fields.has(field))) throw new Error('Los valores esperados deben corresponder exactamente a los campos que cambian.')
+}
+function validateUpdateStory(proposal) {
+  requireRevisionTarget(proposal, 'story')
+  const fields = changeMap(proposal)
+  const scalar = new Set(['title', 'type', 'premise', 'stakes', 'narratorNotes', 'sharedSummary'])
+  const context = new Set([...STORY_CONTEXT_FIELDS].map(field => `narrativeContext.${field}`))
+  const allowed = new Set([...scalar, ...context, 'narrativeContext.participants'])
+  if (!fields.size || [...fields.keys()].some(field => !allowed.has(field))) throw new Error('La actualización de historia contiene campos no permitidos o está vacía.')
+  if (fields.has('title')) text(fields.get('title'), 'title', 160)
+  if (fields.has('type') && !['main_arc', 'secondary_arc', 'personal_arc'].includes(fields.get('type'))) throw new Error('El tipo de historia no es válido.')
+  for (const field of ['premise', 'stakes']) if (fields.has(field)) text(fields.get(field), field, 4000, true)
+  if (fields.has('narratorNotes')) text(fields.get('narratorNotes'), 'narratorNotes', 12000, true)
+  if (fields.has('sharedSummary')) text(fields.get('sharedSummary'), 'sharedSummary', 8000, true)
+  for (const [field, value] of fields) {
+    if (context.has(field)) text(value, field, 4000, true)
+    if (field === 'narrativeContext.participants') validateStoryParticipants(value, field)
+  }
+  validateExpectedFields(proposal)
+  const expected = new Set(proposal.expected.fields.map(item => item.field))
+  if (expected.size !== fields.size || [...expected].some(field => !fields.has(field))) throw new Error('Los valores esperados deben corresponder exactamente a los campos que cambian.')
+}
+function validateCreateSession(proposal) {
+  if (proposal.target !== null || proposal.expected !== null) throw new Error('Crear sesión no admite target ni expected.')
+  const fields = changeMap(proposal)
+  const allowed = new Set(['sessionNumber', 'title', 'realDate', 'summary', 'narratorNotes', 'objective', 'plannedSummary', 'narrativeContext'])
+  if (!fields.size || [...fields.keys()].some(field => !allowed.has(field))) throw new Error('La sesión contiene campos no permitidos o está vacía.')
+  if (fields.has('sessionNumber') && fields.get('sessionNumber') !== null && (!Number.isInteger(fields.get('sessionNumber')) || fields.get('sessionNumber') < 0)) throw new Error('El número de sesión debe ser un entero no negativo o null.')
+  if (fields.has('realDate') && fields.get('realDate') !== null && (typeof fields.get('realDate') !== 'string' || Number.isNaN(Date.parse(fields.get('realDate'))))) throw new Error('La fecha de sesión no es válida.')
+  for (const field of ['title', 'objective', 'plannedSummary']) if (fields.has(field)) text(fields.get(field), field, 2000, true)
+  if (fields.has('summary')) throw new Error('Una sesión nueva queda en preparación; summary registra resultados de juego y no puede importarse al crearla.')
+  if (fields.has('narratorNotes')) text(fields.get('narratorNotes'), 'narratorNotes', 12000, true)
+  if (fields.has('narrativeContext')) {
+    const context = record(fields.get('narrativeContext'), 'El contexto de sesión')
+    onlyKeys(context, SESSION_CONTEXT_FIELDS, 'El contexto de sesión')
+    for (const [field, value] of Object.entries(context)) text(value, `narrativeContext.${field}`, 4000, true)
+  }
+}
+function validateCreateGlobalHistoryEntry(proposal) {
+  if (proposal.target !== null || proposal.expected !== null) throw new Error('Crear entrada de historia global no admite target ni expected.')
+  const fields = changeMap(proposal)
+  if ([...fields.keys()].some(field => !GLOBAL_HISTORY_FIELDS.has(field)) || !fields.size) throw new Error('La entrada de historia global contiene campos no permitidos o está vacía.')
+  validateGlobalHistoryFields(fields, true)
+  validateGlobalHistoryDates(fields)
+}
+function validateGlobalHistoryFields(fields, requireTitle = false) {
+  if (requireTitle || fields.has('title')) text(fields.get('title'), 'title', 160)
+  if (fields.has('periodLabel')) text(fields.get('periodLabel'), 'periodLabel', 120, true)
+  if (fields.has('category') && !GLOBAL_HISTORY_CATEGORIES.has(fields.get('category'))) throw new Error('La categoría de historia global no es válida.')
+  if (fields.has('sourceKind') && !GLOBAL_HISTORY_SOURCE_KINDS.has(fields.get('sourceKind'))) throw new Error('La procedencia de historia global no es válida.')
+  if (fields.has('summary')) text(fields.get('summary'), 'summary', 1000, true)
+  if (fields.has('content')) text(fields.get('content'), 'content', 20000, true)
+  for (const field of ['startYear', 'endYear']) if (fields.has(field) && fields.get(field) !== null && (!Number.isInteger(fields.get(field)) || fields.get(field) < -100000 || fields.get(field) > 100000)) throw new Error(`${field} debe estar entre -100000 y 100000 o ser null.`)
+  for (const field of ['startMonth', 'endMonth']) if (fields.has(field) && fields.get(field) !== null && (!Number.isInteger(fields.get(field)) || fields.get(field) < 1 || fields.get(field) > 12)) throw new Error(`${field} debe estar entre 1 y 12 o ser null.`)
+  for (const field of ['startDay', 'endDay']) if (fields.has(field) && fields.get(field) !== null && (!Number.isInteger(fields.get(field)) || fields.get(field) < 1 || fields.get(field) > 31)) throw new Error(`${field} debe estar entre 1 y 31 o ser null.`)
+  if (fields.has('tags') && (!Array.isArray(fields.get('tags')) || fields.get('tags').length > 20 || fields.get('tags').some(tag => typeof tag !== 'string' || !tag.trim() || tag.trim().length > 40))) throw new Error('tags admite hasta 20 etiquetas de 1 a 40 caracteres.')
+}
+function validateUpdateGlobalHistoryEntry(proposal) {
+  if (proposal.target?.kind !== 'global_history_entry' || !UUID.test(proposal.target.id)) throw new Error('La actualización necesita el UUID de una entrada de historia global.')
+  const fields = changeMap(proposal)
+  if (!fields.size || [...fields.keys()].some(field => !GLOBAL_HISTORY_FIELDS.has(field))) throw new Error('La actualización de historia global contiene campos no permitidos o está vacía.')
+  if (typeof proposal.expected?.updatedAt !== 'string' || Number.isNaN(Date.parse(proposal.expected.updatedAt))) throw new Error('La actualización de historia global requiere expected.updatedAt válido.')
+  validateGlobalHistoryFields(fields)
+  validateExpectedFields(proposal)
+  const expected = new Set(proposal.expected.fields.map(item => item.field))
+  if (expected.size !== fields.size || [...expected].some(field => !fields.has(field))) throw new Error('Los valores esperados deben corresponder exactamente a los campos que cambian.')
+}
+function validateGlobalHistoryDates(fields) {
+  for (const prefix of ['start', 'end']) {
+    const year = fields.get(`${prefix}Year`) ?? null
+    const month = fields.get(`${prefix}Month`) ?? null
+    const day = fields.get(`${prefix}Day`) ?? null
+    if (year === null && (month !== null || day !== null)) throw new Error(`${prefix}Month y ${prefix}Day requieren ${prefix}Year.`)
+    if ((month === null) !== (day === null)) throw new Error(`${prefix}Month y ${prefix}Day deben indicarse juntos.`)
+    if (month !== null && day !== null) {
+      const monthLength = month === 2 ? (year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0) ? 29 : 28) : [4, 6, 9, 11].includes(month) ? 30 : 31
+      if (day > monthLength) throw new Error(`La fecha ${prefix} no existe en el calendario.`)
+    }
+  }
+  const start = [fields.get('startYear'), fields.get('startMonth') ?? 1, fields.get('startDay') ?? 1]
+  const end = [fields.get('endYear'), fields.get('endMonth') ?? 12, fields.get('endDay') ?? 31]
+  if (start[0] !== null && start[0] !== undefined && end[0] !== null && end[0] !== undefined) {
+    for (let index = 0; index < start.length; index += 1) {
+      if (start[index] < end[index]) break
+      if (start[index] > end[index]) throw new Error('La fecha final no puede ser anterior a la fecha inicial.')
+    }
+  }
 }
 function validateCreateEvent(proposal) {
   if (proposal.target !== null || proposal.expected !== null) throw new Error('Registrar suceso no admite target ni expected.')
@@ -538,9 +649,13 @@ export function parseProposalDocument(source, chronicleId) {
     if (item.operation === 'update_scene') validateUpdateScene(item)
     if (item.operation === 'update_npc_mechanics') validateUpdateNpcMechanics(item)
     if (item.operation === 'update_session') validateUpdateSession(item)
+    if (item.operation === 'create_session') validateCreateSession(item)
+    if (item.operation === 'create_global_history_entry') validateCreateGlobalHistoryEntry(item)
+    if (item.operation === 'update_global_history_entry') validateUpdateGlobalHistoryEntry(item)
+    if (item.operation === 'update_story') validateUpdateStory(item)
     if (item.operation === 'update_world_move') validateUpdateWorldMove(item)
     if (item.operation === 'update_story_participant') validateUpdateStoryParticipant(item)
-    return { ...item, supported: ['create_scene', 'update_story_milestone', 'link_resources', 'create_npc', 'create_resource', 'update_resource', 'update_npc', 'update_npc_motivation', 'create_story', 'create_event', 'record_consequence', 'resolve_clue', 'update_relationship', 'update_story_context', 'update_scene', 'update_npc_mechanics', 'update_session', 'update_world_move', 'update_story_participant', 'update_knowledge_card'].includes(item.operation) }
+    return { ...item, supported: ['create_scene', 'update_story_milestone', 'link_resources', 'create_npc', 'create_resource', 'update_resource', 'update_npc', 'update_npc_motivation', 'create_story', 'update_story', 'create_event', 'record_consequence', 'resolve_clue', 'update_relationship', 'update_story_context', 'update_scene', 'update_npc_mechanics', 'create_session', 'update_session', 'create_global_history_entry', 'update_global_history_entry', 'update_world_move', 'update_story_participant', 'update_knowledge_card'].includes(item.operation) }
   })
   return { schema: root.schema, schemaVersion: root.schemaVersion, chronicleId: root.chronicleId, sourceExport, proposals }
 }

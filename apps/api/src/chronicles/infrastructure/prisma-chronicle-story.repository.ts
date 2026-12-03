@@ -518,7 +518,7 @@ export class PrismaChronicleStoryRepository
               },
             })
 
-          return transaction.chronicleStory.create({
+          const created = await transaction.chronicleStory.create({
             data: {
               chronicleId: data.chronicleId,
               createdById: data.createdById,
@@ -559,6 +559,34 @@ export class PrismaChronicleStoryRepository
             },
             include: storyDetails,
           })
+          const participants = data.narrativeContext?.participants ?? []
+          if (participants.length > 0) {
+            const references = await this.assertContextReferences(transaction, {
+              actorUserId: data.createdById,
+              chronicleId: data.chronicleId,
+              storyId: created.id,
+              expectedRevision: created.revision,
+              sessionIds: [],
+              eventIds: [],
+              characterIds: participants.filter((item) => item.kind === 'character').map((item) => item.id),
+              npcIds: participants.filter((item) => item.kind === 'npc').map((item) => item.id),
+              locationIds: [],
+              organizationIds: participants.filter((item) => item.kind === 'organization').map((item) => item.id),
+            })
+            await Promise.all([
+              participants.some((item) => item.kind === 'character')
+                ? transaction.chronicleStoryCharacter.createMany({ data: participants.filter((item) => item.kind === 'character').map((item) => ({ storyId: created.id, chronicleId: data.chronicleId, characterId: item.id })) })
+                : Promise.resolve(),
+              references.legacyNpcIds.length
+                ? transaction.chronicleStoryNpc.createMany({ data: references.legacyNpcIds.map((npcId) => ({ storyId: created.id, chronicleId: data.chronicleId, npcId })) })
+                : Promise.resolve(),
+              references.libraryNpcIds.length + references.organizationIds.length
+                ? transaction.chronicleStoryResource.createMany({ data: [...references.libraryNpcIds, ...references.organizationIds].map((resourceId) => ({ storyId: created.id, chronicleId: data.chronicleId, resourceId })) })
+                : Promise.resolve(),
+            ])
+            return this.requiredStoryInTransaction(transaction, data.chronicleId, created.id)
+          }
+          return created
         },
       )
 

@@ -122,13 +122,21 @@ test('validates canonical NPC create/update proposals and keeps motivations priv
   const create = { clientId: 'npc-create', operation: 'create_npc', target: null, expected: null,
     changes: [{ field: 'name', value: 'La testigo' }, { field: 'narrative.currentPlan', value: 'Ocultar la carta' }] }
   const update = { clientId: 'npc-update', operation: 'update_npc_motivation', target: { kind: 'npc', id: resourceId },
-    expected: { fields: [{ field: 'narrative.currentPlan', value: null }] },
+    expected: { updatedAt: '2026-12-01T12:00:00.000Z', fields: [{ field: 'narrative.currentPlan', value: null }] },
     changes: [{ field: 'narrative.currentPlan', value: 'Buscar a Lorna' }] }
   assert.equal(parse([create]).proposals[0].supported, true)
   assert.equal(parse([update]).proposals[0].supported, true)
   assert.throws(() => parse([{ ...create, changes: [...create.changes, { field: 'legacyNpc.attributes', value: {} }] }]), /no permitidos/)
   assert.throws(() => parse([{ ...update, expected: null }]), /valores actuales esperados/)
   assert.throws(() => parse([{ ...update, changes: [{ field: 'npcDossier', value: { alias: 'No' } }] }]), /solo se admite al crear/)
+})
+
+test('update_npc accepts existing dossier capabilities but never edits player-visible allowlists', () => {
+  const proposal = { clientId: 'npc-dossier-update', operation: 'update_npc', target: { kind: 'npc', id: resourceId }, expected: { updatedAt: '2026-12-01T12:00:00.000Z', fields: [{ field: 'npcDossier.attributes', value: { Fuerza: 2 } }] },
+    changes: [{ field: 'npcDossier.attributes', value: { Fuerza: 4 } }] }
+  assert.equal(parse([proposal]).proposals[0].supported, true)
+  assert.throws(() => parse([{ ...proposal, changes: [{ field: 'npcDossier.playerVisible', value: ['attributes'] }] }]), /dossier no permitidos/)
+  assert.throws(() => parse([{ ...proposal, expected: { fields: proposal.expected.fields } }]), /expected.updatedAt válido/)
 })
 
 test('accepts complete narrator-only dossiers when creating every canonical resource kind', () => {
@@ -262,8 +270,38 @@ test('accepts narrator-only story creation and requires explicit confirmation fo
   const event = { clientId: 'event-create', operation: 'create_event', target: null, expected: null,
     changes: [{ field: 'title', value: 'El archivo desapareció' }, { field: 'confirmed', value: true }] }
   assert.equal(parse([story, event]).proposals.every(item => item.supported), true)
-  assert.throws(() => parse([{ ...story, changes: story.changes.map(change => change.field === 'narrativeContext' ? { ...change, value: { hiddenTruth: 'Secreto', participants: [{ id: resourceId, kind: 'npc' }] } } : change) }]), /El contexto de historia contiene campos no permitidos/)
+  const withParticipant = { ...story, changes: story.changes.map(change => change.field === 'narrativeContext' ? { ...change, value: { hiddenTruth: 'Secreto', participants: [{ id: resourceId, kind: 'npc', role: 'Testigo' }] } } : change) }
+  assert.equal(parse([withParticipant]).proposals[0].supported, true)
+  assert.throws(() => parse([{ ...withParticipant, changes: withParticipant.changes.map(change => change.field === 'narrativeContext' ? { ...change, value: { hiddenTruth: 'Secreto', participants: [{ id: resourceId, kind: 'npc', isLinked: true }] } } : change) }]), /campos no permitidos/)
   assert.throws(() => parse([{ ...event, changes: event.changes.map(change => change.field === 'confirmed' ? { ...change, value: false } : change) }]), /Solo se puede registrar un suceso confirmado/)
+})
+
+test('create_session only creates preparation and cannot import realized summary or status', () => {
+  const proposal = { clientId: 'session-create', operation: 'create_session', target: null, expected: null,
+    changes: [{ field: 'sessionNumber', value: 8 }, { field: 'plannedSummary', value: 'La coterie busca el archivo.' }, { field: 'narrativeContext', value: { openThreads: '¿Quién cambió el registro?' } }] }
+  assert.equal(parse([proposal]).proposals[0].supported, true)
+  assert.throws(() => parse([{ ...proposal, changes: [...proposal.changes, { field: 'summary', value: 'La escena ya ocurrió.' }] }]), /sesión nueva queda en preparación/)
+  assert.throws(() => parse([{ ...proposal, changes: [...proposal.changes, { field: 'status', value: 'played' }] }]), /campos no permitidos/)
+})
+
+test('update_story requires current revision and exact previous values while preserving permission fields', () => {
+  const proposal = { clientId: 'story-update', operation: 'update_story', target: { kind: 'story', id: storyId }, expected: { revision: 4, fields: [{ field: 'sharedSummary', value: null }, { field: 'narrativeContext.participants', value: [] }] },
+    changes: [{ field: 'sharedSummary', value: 'Una versión breve.' }, { field: 'narrativeContext.participants', value: [{ kind: 'npc', id: resourceId, role: 'Testigo' }] }] }
+  assert.equal(parse([proposal]).proposals[0].supported, true)
+  assert.throws(() => parse([{ ...proposal, changes: [...proposal.changes, { field: 'visibility', value: 'chronicle_participants' }] }]), /campos no permitidos/)
+  assert.throws(() => parse([{ ...proposal, expected: { ...proposal.expected, fields: proposal.expected.fields.slice(0, 1) } }]), /Falta el valor esperado/)
+})
+
+test('global history proposals use bounded dates, current value guards, and cannot publish or link entries', () => {
+  const create = { clientId: 'history-create', operation: 'create_global_history_entry', target: null, expected: null,
+    changes: [{ field: 'title', value: 'La caída del puente' }, { field: 'startYear', value: 1892 }, { field: 'startMonth', value: 4 }, { field: 'startDay', value: 12 }, { field: 'category', value: 'event' }] }
+  const update = { clientId: 'history-update', operation: 'update_global_history_entry', target: { kind: 'global_history_entry', id: resourceId }, expected: { updatedAt: '2026-12-01T12:00:00.000Z', fields: [{ field: 'content', value: 'Versión anterior' }] },
+    changes: [{ field: 'content', value: 'Versión revisada' }] }
+    const partialDateUpdate = { ...update, clientId: 'history-date-update', expected: { updatedAt: update.expected.updatedAt, fields: [{ field: 'startMonth', value: 3 }] }, changes: [{ field: 'startMonth', value: 4 }] }
+    assert.equal(parse([create, update, partialDateUpdate]).proposals.every(item => item.supported), true)
+  assert.throws(() => parse([{ ...create, changes: [...create.changes, { field: 'status', value: 'published' }] }]), /campos no permitidos/)
+  assert.throws(() => parse([{ ...create, changes: [{ field: 'title', value: 'Fecha imposible' }, { field: 'startYear', value: 1900 }, { field: 'startMonth', value: 2 }, { field: 'startDay', value: 30 }] }]), /no existe en el calendario/)
+  assert.throws(() => parse([{ ...update, expected: { fields: update.expected.fields } }]), /expected.updatedAt válido/)
 })
 test('rejects an unknown operation, repeated fields and untrusted extra fields', () => {
   assert.throws(() => parse([{ ...scene, operation: 'run_shell' }]), /Operación desconocida/)
@@ -298,6 +336,12 @@ test('the narrator UI requires explicit selection and delegates writes to existi
   assert.match(component, /metadata\.organizationDossier = \{ \.\.\.dossier, sharedFields: Array\.isArray\(dossier\.sharedFields\) \? dossier\.sharedFields : \[\] \}/)
   assert.match(component, /visibility: 'narrator_only'/)
   assert.match(component, /storyGateway\.create/)
+  assert.match(component, /proposal\.operation === 'update_story'/)
+  assert.match(component, /proposal\.operation === 'create_session'/)
+  assert.match(component, /proposal\.operation === 'create_global_history_entry'/)
+  assert.match(component, /proposal\.operation === 'update_global_history_entry'/)
+  assert.match(component, /visibility: 'narrators_only', status: 'draft', tags: Array\.isArray\(fields\.tags\).*chronicleIds: \[\]/)
+  assert.match(component, /expectedUpdatedAt: fresh\.updatedAt/)
   assert.match(component, /const currentStories = await storyGateway\.list\(chronicle\.id\)/)
   assert.match(component, /const currentWorkspace = await sessionWorkspaceApi\.load\(chronicle\.id, sessionId\)/)
   assert.match(component, /const currentRelationSnapshot = await relationshipMapApi\.me\(chronicle\.id\)/)

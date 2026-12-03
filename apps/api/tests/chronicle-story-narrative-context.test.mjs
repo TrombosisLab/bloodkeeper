@@ -66,6 +66,11 @@ test('new stories can persist private narrative context in the same create reque
   const repo = await readFile(resolve(root, 'src/chronicles/infrastructure/prisma-chronicle-story.repository.ts'), 'utf8')
   const createRepo = repo.slice(repo.indexOf('async create('), repo.indexOf('async update('))
   assert.match(createRepo, /narrativeContext: data\.narrativeContext/)
+  assert.match(createRepo, /data\.narrativeContext\?\.participants/)
+  assert.match(createRepo, /this\.assertContextReferences\(transaction, \{[\s\S]*?createdById/)
+  assert.match(createRepo, /chronicleStoryCharacter\.createMany/)
+  assert.match(createRepo, /chronicleStoryNpc\.createMany/)
+  assert.match(createRepo, /chronicleStoryResource\.createMany/)
 })
 
 test('knowledge cards validate unique structured references and require actors already linked to the story', () => {
