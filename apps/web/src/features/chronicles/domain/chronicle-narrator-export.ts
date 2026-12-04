@@ -10,7 +10,8 @@ import type { RelationSnapshot } from '../../chronicle-space/domain/relationship
 
 export interface NarratorExportSources {
   resources?: readonly GuideResource[]
-  narratorNpcs?: readonly { readonly id: string; readonly chronicleId: string; readonly kind: string; readonly name: string; readonly metadata: unknown }[]
+  resourceCatalog?: readonly { readonly id: string; readonly kind: string; readonly name: string; readonly summary: string | null; readonly status: 'active' | 'archived'; readonly createdAt: string; readonly updatedAt: string; readonly linkedToCurrentChronicle: boolean }[]
+  narratorNpcs?: readonly { readonly id: string; readonly chronicleId: string; readonly kind: string; readonly name: string; readonly summary?: string | null; readonly narratorNotes?: string | null; readonly updatedAt?: string; readonly metadata?: unknown }[]
   playerCharacters?: readonly NarratorPlayerCharacterMechanics[]
   shared: ChronicleExportSources
   narratorId: string
@@ -228,6 +229,11 @@ function npcDossier(metadata: unknown): Record<string, unknown> {
     if (dossier && typeof dossier === 'object' && !Array.isArray(dossier)) return dossier as Record<string, unknown>
   }
   return source
+}
+const npcEditableDossierFields = ['alias', 'clan', 'generation', 'sire', 'sect', 'title', 'territory', 'domain', 'faction', 'influence', 'resources', 'traits', 'disciplines', 'disciplineDetails', 'allies', 'rivals', 'history', 'attributes', 'skills'] as const
+function npcEditableDossier(metadata: unknown): Record<string, unknown> {
+  const source = npcDossier(metadata)
+  return Object.fromEntries(npcEditableDossierFields.filter(field => Object.hasOwn(source, field)).map(field => [field, source[field]]))
 }
 function npcTextFields(source: Record<string, unknown>, fields: readonly string[]): Record<string, string> {
   return Object.fromEntries(fields.flatMap(field => {
@@ -568,7 +574,7 @@ export function buildNarratorJson(input: NarratorExportSources, generatedAt = ne
   if (includePlayerMechanics && !Array.isArray(input.playerCharacters)) throw new Error('Las fichas mecánicas de PJ no se han consultado; no se genera un documento parcial.')
   if (!input.viewerUserId || input.viewerUserId !== input.narratorId) throw new Error('Solo el narrador de esta crónica puede generar este documento.')
   const payload = {
-    schema: 'bloodkeeper.ai-narrative-context', schemaVersion: '1.2.0', privacy: 'narrator_private', generatedAt,
+    schema: 'bloodkeeper.ai-narrative-context', schemaVersion: '1.4.0', privacy: 'narrator_private', generatedAt,
     selection: {
       scope: input.selection?.scope ?? 'complete',
       includedStoryCount: input.selection?.includedStoryCount ?? input.stories.length,
@@ -582,14 +588,16 @@ export function buildNarratorJson(input: NarratorExportSources, generatedAt = ne
     },
     chronicle: { id: input.shared.chronicle.id, name: input.shared.chronicle.name, premise: input.shared.chronicle.description },
     semantics: { plannedIsNotCanon: true, statusMeans: 'workflow_state_not_occurrence', ids: 'Database identifiers are stable references; local Markdown refs are not used in JSON.' },
-    sessions: input.shared.sessions.map(session => ({ id: session.id, revision: session.revision, number: session.sessionNumber, title: session.title, realDate: session.realDate, status: session.status, summary: session.summary, objective: session.objective, plannedSummary: session.plannedSummary, narratorNotes: session.narratorNotes, narrativeContext: session.narrativeContext, scenes: (input.sessionWorkspaces ?? []).find(workspace => workspace.sessionId === session.id)?.scenes ?? [] })),
+    sessions: input.shared.sessions.map(session => ({ id: session.id, revision: session.revision, number: session.sessionNumber, title: session.title, realDate: session.realDate, status: session.status, summary: session.summary, objective: session.objective, plannedSummary: session.plannedSummary, narratorNotes: session.narratorNotes, narrativeContext: session.narrativeContext, scenes: (input.sessionWorkspaces ?? []).find(workspace => workspace.sessionId === session.id)?.scenes.map(scene => ({ ...scene, completed: scene.status === 'completed' })) ?? [] })),
     stories: input.stories.map(story => ({ id: story.id, revision: story.revision, title: story.title, type: story.type, status: story.status, visibility: story.visibility, premise: story.premise, stakes: story.stakes, narrativeContext: story.narrativeContext, narratorNotes: story.narratorNotes, sharedSummary: story.sharedSummary, resolution: story.resolution, milestones: story.milestones, guide: story.narratorGuide, sessionIds: story.sessions.map(item => item.id), eventIds: story.events.map(item => item.id), participantIds: story.characters.map(item => item.id), npcIds: story.npcs.map(item => item.id), locationIds: story.locations.map(item => item.id), organizationIds: (story.organizations ?? []).map(item => item.id) })),
-    resources: (input.resources ?? []).map(resource => ({ id: resource.id, name: resource.name, kind: resource.kind, status: resource.status, inChronicle: resource.inChronicle, summary: resource.summary, narratorNotes: resource.narratorNotes, metadata: safeResourceDossier(resource.kind, resource.metadata) })),
-    narratorNpcs: (input.narratorNpcs ?? []).map(npc => ({ id: npc.id, name: npc.name, ...(includeNpcMechanics ? npcCapabilities(npc.metadata) : {}), narrative: npcNarrative(npc.metadata) })),
+    resources: (input.resources ?? []).map(resource => ({ id: resource.id, name: resource.name, kind: resource.kind, status: resource.status, inChronicle: resource.inChronicle, summary: resource.summary, narratorNotes: resource.narratorNotes, ...(resource.updatedAt ? { updatedAt: resource.updatedAt } : {}), metadata: safeResourceDossier(resource.kind.toLowerCase(), resource.metadata) })),
+    resourceCatalog: (input.resourceCatalog ?? []).map(({ id, kind, name, summary, status, createdAt, updatedAt, linkedToCurrentChronicle }) => ({ id, kind, name, summary, status, createdAt, updatedAt, linkedToCurrentChronicle })),
+    narratorNpcs: (input.narratorNpcs ?? []).map(npc => ({ id: npc.id, name: npc.name, summary: npc.summary ?? null, narratorNotes: npc.narratorNotes ?? null, ...(npc.updatedAt ? { updatedAt: npc.updatedAt } : {}), dossier: npcEditableDossier(npc.metadata), ...(includeNpcMechanics ? npcCapabilities(npc.metadata) : {}), narrative: npcNarrative(npc.metadata) })),
     ...(includePlayerMechanics ? { playerCharacters: (input.playerCharacters ?? []).map(safePlayerCharacter).filter((character): character is Record<string, unknown> => character !== null) } : {}),
     narratorNotes: input.notes.filter(note => note.author.id === input.viewerUserId && note.visibility === 'PRIVATE').map(note => ({ id: note.id, title: note.title, content: note.content, sessionId: note.sessionId })),
-    worldMoves: (input.backdrop?.notes ?? []).filter(note => note.worldMove).map(note => ({ id: note.id, revision: input.backdropRevision ?? null, title: note.title, status: note.worldMove!.status, actor: note.worldMove!.actor, objective: note.worldMove!.objective, motivation: note.worldMove!.motivation, plannedAction: note.worldMove!.plannedAction, activationCondition: note.worldMove!.activationCondition, trigger: note.worldMove!.trigger, potentialConsequences: note.worldMove!.potentialConsequences, clock: note.worldMove!.clock, references: note.references })),
-    privateRelationships: { ownerId: input.privateRelationships?.ownerId ?? null, connections: (input.privateRelationships?.privateMap.connections ?? []).map(edge => ({ id: edge.id, from: edge.from, to: edge.to, direction: edge.direction, relationType: edge.relationType, label: edge.label, narrative: edge.narrative ?? null })) },
+    worldMoveBoardRevision: input.backdropRevision ?? 0,
+    worldMoves: (input.backdrop?.notes ?? []).filter(note => note.worldMove).map(note => ({ id: note.id, revision: input.backdropRevision ?? 0, title: note.title, text: note.text, status: note.status, time: note.time, knownBy: note.knownBy, worldMove: { actor: note.worldMove!.actor, objective: note.worldMove!.objective, motivation: note.worldMove!.motivation, plannedAction: note.worldMove!.plannedAction, activationCondition: note.worldMove!.activationCondition, trigger: note.worldMove!.trigger, potentialConsequences: note.worldMove!.potentialConsequences, status: note.worldMove!.status, clock: note.worldMove!.clock }, actor: note.worldMove!.actor, objective: note.worldMove!.objective, motivation: note.worldMove!.motivation, plannedAction: note.worldMove!.plannedAction, activationCondition: note.worldMove!.activationCondition, trigger: note.worldMove!.trigger, potentialConsequences: note.worldMove!.potentialConsequences, clock: note.worldMove!.clock, references: note.references })),
+    privateRelationships: { ownerId: input.privateRelationships?.ownerId ?? null, revision: input.privateRelationships?.revision ?? 0, cards: (input.privateRelationships?.privateMap.cards ?? []).map(card => ({ id: card.id, title: card.title, kind: card.kind, reference: card.reference ?? null })), connections: (input.privateRelationships?.privateMap.connections ?? []).map(edge => ({ id: edge.id, from: edge.from, to: edge.to, direction: edge.direction, relationType: edge.relationType, label: edge.label, color: edge.color, customColor: edge.customColor ?? null, narrative: edge.narrative ?? null })) },
     sharedContext: { characters: input.shared.context.characters.map(item => ({ id: item.id, name: item.name })), npcs: input.shared.context.npcs.map(item => ({ id: item.id, name: item.name, description: item.description })), locations: input.shared.context.locations.map(item => ({ id: item.id, name: item.name, description: item.description })), resources: input.shared.context.resources.filter(item => item.visibility === 'chronicle_participants').map(item => ({ id: item.id, name: item.name, kind: item.kind, summary: item.summary })) },
   }
   const result = JSON.stringify(payload, null, 2)

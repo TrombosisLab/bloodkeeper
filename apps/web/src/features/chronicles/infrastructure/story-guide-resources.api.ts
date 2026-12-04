@@ -6,6 +6,7 @@ export interface GuideResource {
   readonly narratorNotes: string | null
   readonly status: string
   readonly inChronicle: boolean
+  readonly updatedAt?: string
   readonly metadata?: Record<string, unknown> | null
 }
 export async function readGuideResource<T>(chronicleId: string, path: string, signal: AbortSignal): Promise<T | null> {

@@ -29,6 +29,10 @@ const npcMechanicsUpdate = { clientId: 'npc-mechanics-1', operation: 'update_npc
   changes: [{ field: 'npcDossier.attributes', value: { Fuerza: 4 } }] }
 const resourceLink = { clientId: 'link-1', operation: 'link_resources', target: { kind: 'scene', id: sceneId }, expected: null,
   changes: [{ field: 'sessionId', value: sessionId }, { field: 'resourceId', value: resourceId }, { field: 'resourceKind', value: 'npc' }] }
+const worldMoveCreate = { clientId:'move-create-1', operation:'create_world_move', target:null, expected:{revision:0}, changes:[{field:'title',value:'La policía rastrea el refugio'},{field:'worldMove.objective',value:'Encontrar a la coterie'},{field:'worldMove.status',value:'proposed'}] }
+const relationshipCreate = { clientId:'relationship-create-1', operation:'create_relationship', target:null, expected:{revision:0}, changes:[{field:'fromCardId',value:sceneId},{field:'toCardId',value:resourceId},{field:'relationType',value:'enemy'},{field:'direction',value:'forward'},{field:'narrative.reason',value:'Una deuda antigua'}] }
+const knowledgeCreate = { clientId:'knowledge-create-1', operation:'create_knowledge_card', target:{kind:'story',id:storyId}, expected:{revision:4}, changes:[{field:'card.kind',value:'clue'},{field:'card.title',value:'La carta sellada'},{field:'knowledge.classification',value:'rumor'},{field:'knowledge.references',value:[{kind:'npc',id:resourceId}]}] }
+const participantLink = { clientId:'participant-link-1', operation:'link_story_participant', target:{kind:'story',id:storyId}, expected:{revision:4,fields:[{field:'participant.linked',value:false}]}, changes:[{field:'participant.id',value:resourceId},{field:'participant.kind',value:'npc'}] }
 
 function parse(proposals = [scene]) { return parseProposalDocument(JSON.stringify({ ...base, proposals }), chronicleId) }
 
@@ -43,6 +47,15 @@ test('accepts proposals based on the additive narrator export schema 1.1.0', () 
 })
 test('accepts proposals based on narrator export schema 1.2.0 with opt-in player mechanics', () => {
   const document = { ...base, sourceExport: { ...base.sourceExport, schemaVersion: '1.2.0' }, proposals: [scene] }
+  assert.equal(parseProposalDocument(JSON.stringify(document), chronicleId).proposals[0].supported, true)
+})
+test('accepts additive narrator export schema 1.3.0 while retaining older contracts', () => {
+  const document = { ...base, sourceExport: { ...base.sourceExport, schemaVersion: '1.3.0' }, proposals: [scene] }
+  assert.equal(parseProposalDocument(JSON.stringify(document), chronicleId).proposals[0].supported, true)
+  for (const schemaVersion of ['1.0.0','1.1.0','1.2.0']) assert.equal(parseProposalDocument(JSON.stringify({ ...base, sourceExport:{...base.sourceExport,schemaVersion}, proposals:[scene] }), chronicleId).proposals[0].supported, true)
+})
+test('accepts narrator export schema 1.4.0 with the global owner resource catalog', () => {
+  const document = { ...base, sourceExport: { ...base.sourceExport, schemaVersion: '1.4.0' }, proposals: [scene] }
   assert.equal(parseProposalDocument(JSON.stringify(document), chronicleId).proposals[0].supported, true)
 })
 test('accepts a revision-bound story milestone proposal', () => {
@@ -66,11 +79,23 @@ test('accepts revision-bound private participant perspectives and rejects incomp
   assert.throws(() => parse([{ ...storyParticipantUpdate, changes: storyParticipantUpdate.changes.map(change => change.field === 'participant.kind' ? { ...change, value: 'player' } : change) }]), /actor válido/)
   assert.throws(() => parse([{ ...storyParticipantUpdate, changes: [...storyParticipantUpdate.changes, { field: 'participant.isPublic', value: true }] }]), /no permitidos/)
 })
-test('accepts revision-bound edits to an existing scene without changing its workflow status', () => {
+test('accepts revision-bound edits to an existing scene including its operational status', () => {
   assert.equal(parse([sceneUpdate]).proposals[0].supported, true)
+  assert.equal(parse([{...sceneUpdate, expected:{...sceneUpdate.expected, fields:[...sceneUpdate.expected.fields,{field:'completed',value:false}]}, changes:[...sceneUpdate.changes,{field:'completed',value:true}]}]).proposals[0].supported, true)
   assert.throws(() => parse([{ ...sceneUpdate, expected: { revision: 2, fields: [] } }]), /exactamente/)
-  assert.throws(() => parse([{ ...sceneUpdate, changes: [...sceneUpdate.changes, { field: 'completed', value: true }] }]), /no permitidos/)
+  assert.throws(() => parse([{ ...sceneUpdate, expected: { ...sceneUpdate.expected, fields: [...sceneUpdate.expected.fields, { field: 'completed', value: false }] }, changes: [...sceneUpdate.changes, { field: 'completed', value: 'yes' }] }]), /debe ser booleano/)
   assert.throws(() => parse([{ ...sceneUpdate, expected: { revision: 2, fields: [...sceneUpdate.expected.fields, { field: 'title', value: 'T' }] } }]), /exactamente/)
+})
+test('accepts create operations for world moves and private relations with an empty-board revision', () => {
+  assert.equal(parse([worldMoveCreate]).proposals[0].supported, true)
+  assert.equal(parse([relationshipCreate]).proposals[0].supported, true)
+  assert.throws(() => parse([{...relationshipCreate, changes:relationshipCreate.changes.map(item=>item.field==='fromCardId'?{...item,value:'not-a-uuid'}:item)}]), /dos tarjetas existentes/)
+})
+test('accepts knowledge-card creation and successive participant association proposals', () => {
+  assert.equal(parse([knowledgeCreate]).proposals[0].supported, true)
+  assert.equal(parse([participantLink]).proposals[0].supported, true)
+  assert.throws(() => parse([{...participantLink,expected:{revision:4,fields:[{field:'participant.linked',value:true}]}}]), /confirmar que el actor todavía no está asociado/)
+  assert.throws(() => parse([{...knowledgeCreate,changes:knowledgeCreate.changes.map(item=>item.field==='card.kind'?{...item,value:'npc'}:item)}]), /tipo pista o documento/)
 })
 test('accepts revision-bound session preparation edits and rejects public workflow fields', () => {
   assert.equal(parse([sessionUpdate]).proposals[0].supported, true)
@@ -319,6 +344,10 @@ test('the narrator UI requires explicit selection and delegates writes to existi
   assert.match(component, /expectedUpdatedAt: fresh\.updatedAt, metadata: \{ \.\.\.metadata, npcDossier: nextDossier \}/)
   assert.match(component, /proposal\.operation === 'update_npc_mechanics'/)
   assert.match(component, /proposal\.operation === 'update_scene'/)
+  assert.equal((component.match(/expected\.field === 'completed' \? scene\.status === 'completed'/g) ?? []).length, 2)
+  assert.equal((component.match(/expected\.field === 'completed' && expected\.value === null \? false : expected\.value/g) ?? []).length, 2)
+  const narratorExport = readFileSync(fileURLToPath(new URL('../src/features/chronicles/domain/chronicle-narrator-export.ts', import.meta.url)), 'utf8')
+  assert.match(narratorExport, /completed: scene\.status === 'completed'/)
   assert.match(component, /proposal\.operation === 'update_story_context'/)
   assert.match(component, /proposal\.operation === 'update_story_participant'/)
   assert.match(component, /proposal\.operation === 'update_knowledge_card'/)
@@ -329,6 +358,8 @@ test('the narrator UI requires explicit selection and delegates writes to existi
   assert.match(component, /library\/resources\/for-chronicle\/\$\{chronicle\.id\}/)
   assert.match(component, /proposal\.operation === 'create_resource'/)
   assert.match(component, /proposal\.operation === 'update_resource'/)
+  assert.match(component, /const resource = editableResources\.get\(proposal\.target\.id\)/)
+  assert.match(component, /if \(!resource \|\| resource\.status !== 'active' \|\| resource\.kind !== proposal\.target\.kind\) return \{ level: 'blocked'/)
   assert.match(component, /expectedUpdatedAt: latest\.updatedAt/)
   assert.match(component, /resources\/\$\{latest\.id\}.*method: 'PATCH'/)
   assert.match(component, /loadAllEditableResources\(chronicle\.id, kind\)/)
@@ -361,4 +392,15 @@ test('proposal review uses guarded session pagination both at import and immedia
   assert.match(component, /await loadAllSessions\(chronicle\.id\)/)
   assert.match(component, /sessionWorkspaceApi\.load\(chronicle\.id, sessionId\)/)
   assert.doesNotMatch(component, /limit: 100/)
+})
+
+test('new AI operations write through private revision-guarded application endpoints', () => {
+  const component = readFileSync(fileURLToPath(new URL('../src/features/chronicles/components/ChronicleAiProposalImport.tsx', import.meta.url)), 'utf8')
+  assert.match(component, /proposal\.operation === 'create_world_move'[\s\S]*?saveChronicleBackdrop\(chronicle\.id, \{ revision: currentBackdrop\.revision, state: nextState \}\)/)
+  assert.match(component, /proposal\.operation === 'create_relationship'[\s\S]*?relationshipMapApi\.save\(chronicle\.id, 'private', currentRelationSnapshot\.revision, nextMap\)/)
+  assert.match(component, /proposal\.operation === 'create_knowledge_card'[\s\S]*?expectedRevision: story\.revision, narratorGuide/)
+  assert.match(component, /proposal\.operation === 'link_story_participant'[\s\S]*?storyGateway\.replaceContext\(chronicle\.id, story\.id, \{[\s\S]*?expectedRevision: story\.revision/)
+  assert.match(component, /completed: typeof fields\.completed === 'boolean' \? fields\.completed : scene\.status === 'completed'/)
+  assert.match(component, /if \(currentBackdrop\.revision !== proposal\.expected\?\.revision\)/)
+  assert.match(component, /if \(currentRelationSnapshot\.revision !== proposal\.expected\?\.revision\)/)
 })

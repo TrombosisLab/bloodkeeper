@@ -1,7 +1,7 @@
 const PROPOSAL_SCHEMA = 'bloodkeeper.ai-proposals'
 const PROPOSAL_VERSION = '1.0.0'
 const EXPORT_SCHEMA = 'bloodkeeper.ai-narrative-context'
-const EXPORT_VERSIONS = new Set(['1.0.0', '1.1.0', '1.2.0'])
+const EXPORT_VERSIONS = new Set(['1.0.0', '1.1.0', '1.2.0', '1.3.0', '1.4.0'])
 export const MAX_PROPOSAL_BYTES = 1_048_576
 export const MAX_PROPOSALS = 50
 
@@ -13,6 +13,7 @@ const OPERATIONS = new Set([
   'update_world_move',
   'update_story_participant',
   'update_knowledge_card',
+  'create_world_move', 'create_relationship', 'create_knowledge_card', 'link_story_participant',
 ])
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
 const MILESTONES = new Set(['hook', 'first_turn', 'revelation', 'climax', 'resolution'])
@@ -93,11 +94,12 @@ function validateCreateScene(proposal) {
 function validateUpdateScene(proposal) {
   requireRevisionTarget(proposal, 'scene')
   const fields = changeMap(proposal)
-  const allowed = new Set(['sessionId', 'title', 'purpose', 'narrativePhase', 'intensity', ...[...SCENE_FIELDS].map(field => `narrativeContext.${field}`)])
+  const allowed = new Set(['sessionId', 'title', 'purpose', 'narrativePhase', 'intensity', 'completed', ...[...SCENE_FIELDS].map(field => `narrativeContext.${field}`)])
   if ([...fields.keys()].some(field => !allowed.has(field))) throw new Error('La actualización contiene campos de escena no permitidos.')
   if (typeof fields.get('sessionId') !== 'string' || !UUID.test(fields.get('sessionId'))) throw new Error('La propuesta de escena debe indicar una sesión válida.')
   if (fields.size === 1) throw new Error('La propuesta no contiene cambios en la escena.')
   if (fields.has('title')) text(fields.get('title'), 'El título de escena', 160)
+  if (fields.has('completed') && typeof fields.get('completed') !== 'boolean') throw new Error('El estado operativo de la escena debe ser booleano.')
   for (const field of ['purpose', 'narrativePhase']) if (fields.has(field)) text(fields.get(field), field, 2000, true)
   if (fields.has('intensity') && fields.get('intensity') !== null && (!Number.isInteger(fields.get('intensity')) || fields.get('intensity') < 0 || fields.get('intensity') > 5)) throw new Error('La intensidad de escena debe estar entre 0 y 5.')
   for (const [field, value] of fields) if (field.startsWith('narrativeContext.')) text(value, field, 2000, true)
@@ -143,6 +145,48 @@ function validateUpdateWorldMove(proposal) {
   if (!Array.isArray(proposal.expected.fields)) throw new Error('La propuesta necesita los valores actuales esperados del movimiento.')
   const expected = new Set(proposal.expected.fields.map(item => item.field))
   if (expected.size !== fields.size || [...expected].some(field => !fields.has(field))) throw new Error('Los valores esperados deben corresponder exactamente a los campos que cambian.')
+}
+function validateCreateWorldMove(proposal) {
+  if (proposal.target !== null || !proposal.expected || !Number.isInteger(proposal.expected.revision) || proposal.expected.revision < 0) throw new Error('Crear movimiento del mundo requiere la revisión de la pizarra privada y no admite target.')
+  const fields = changeMap(proposal)
+  const allowed = new Set(['title', 'text', 'knownBy', 'worldMove.actor', 'worldMove.objective', 'worldMove.motivation', 'worldMove.plannedAction', 'worldMove.activationCondition', 'worldMove.trigger', 'worldMove.potentialConsequences', 'worldMove.status', 'worldMove.clock'])
+  if ([...fields.keys()].some(field => !allowed.has(field))) throw new Error('La creación contiene campos de movimiento del mundo no permitidos.')
+  text(fields.get('title'), 'title', 160)
+  for (const field of ['text', 'knownBy', 'worldMove.objective', 'worldMove.motivation', 'worldMove.plannedAction', 'worldMove.activationCondition', 'worldMove.trigger', 'worldMove.potentialConsequences']) if (fields.has(field)) text(fields.get(field), field, field === 'text' ? 5000 : 2000, true)
+  if (fields.has('worldMove.status') && !['proposed', 'planned', 'realized', 'cancelled'].includes(fields.get('worldMove.status'))) throw new Error('El estado del movimiento del mundo no es válido.')
+  if (fields.has('worldMove.actor')) {
+    const actor = fields.get('worldMove.actor')
+    if (actor !== null) {
+      record(actor, 'El actor del movimiento')
+      onlyKeys(actor, new Set(['kind', 'id', 'cardId']), 'El actor del movimiento')
+      if (!['story', 'card', 'library', 'resource'].includes(actor.kind) || typeof actor.id !== 'string' || !UUID.test(actor.id) || (actor.cardId !== undefined && (typeof actor.cardId !== 'string' || !UUID.test(actor.cardId)))) throw new Error('El actor debe ser una referencia persistente válida.')
+    }
+  }
+  if (fields.has('worldMove.clock')) {
+    const clock = fields.get('worldMove.clock')
+    if (clock !== null) {
+      record(clock, 'El reloj narrativo')
+      onlyKeys(clock, new Set(['label', 'current', 'total']), 'El reloj narrativo')
+      text(clock.label, 'worldMove.clock.label', 120)
+      if (!Number.isInteger(clock.total) || clock.total < 1 || clock.total > 12 || !Number.isInteger(clock.current) || clock.current < 0 || clock.current > clock.total) throw new Error('El avance del reloj narrativo no es válido.')
+    }
+  }
+}
+function validateCreateRelationship(proposal) {
+  if (proposal.target !== null || !proposal.expected || !Number.isInteger(proposal.expected.revision) || proposal.expected.revision < 0) throw new Error('Crear relación requiere la revisión del mapa privado y no admite target.')
+  const fields = changeMap(proposal)
+  const allowed = new Set(['fromCardId', 'toCardId', 'relationType', 'direction', 'label', 'customColor', ...[...RELATION_NARRATIVE_FIELDS].map(field => `narrative.${field}`)])
+  if ([...fields.keys()].some(field => !allowed.has(field)) || !fields.size) throw new Error('La relación contiene campos no permitidos o está vacía.')
+  for (const field of ['fromCardId', 'toCardId']) if (typeof fields.get(field) !== 'string' || !UUID.test(fields.get(field))) throw new Error('La relación debe identificar dos tarjetas existentes del mapa privado.')
+  if (fields.get('fromCardId') === fields.get('toCardId')) throw new Error('Una relación necesita dos entidades distintas.')
+  if (!['family','sire','mentor','friendship','alliance','love','rivalry','enemy','authority','debt','blood','manipulation','suspicion','custom'].includes(fields.get('relationType'))) throw new Error('El tipo de relación no es válido.')
+  if (fields.has('direction') && !['forward','both','none'].includes(fields.get('direction'))) throw new Error('La dirección de la relación no es válida.')
+  if (fields.has('label')) text(fields.get('label'), 'label', 120, true)
+  if (fields.has('customColor') && fields.get('customColor') !== null && (typeof fields.get('customColor') !== 'string' || !/^#[0-9a-f]{6}$/i.test(fields.get('customColor')))) throw new Error('El color personalizado no es válido.')
+  for (const [field, value] of fields) if (field.startsWith('narrative.')) {
+    if (field === 'narrative.trustLevel') { if (value !== null && (!Number.isInteger(value) || value < 0 || value > 5)) throw new Error('El nivel de confianza debe estar entre 0 y 5 o ser null.') }
+    else text(value, field, 2000, true)
+  }
 }
 function validateUpdateStoryParticipant(proposal) {
   requireRevisionTarget(proposal, 'story')
@@ -520,6 +564,30 @@ function validateUpdateKnowledgeCard(proposal) {
   if (fields.has('knowledge.references')) validateKnowledgeReferences(fields.get('knowledge.references'))
   if (fields.has('knowledge.knownBy')) validateKnowledgeActors(fields.get('knowledge.knownBy'))
 }
+function validateCreateKnowledgeCard(proposal) {
+  requireRevisionTarget(proposal, 'story')
+  const fields = changeMap(proposal)
+  const allowed = new Set(['card.kind', 'card.title', 'card.summary', 'card.narratorNote', 'card.resourceIds', 'knowledge.classification', 'knowledge.whoKnows', 'knowledge.knownBy', 'knowledge.references'])
+  if ([...fields.keys()].some(field => !allowed.has(field))) throw new Error('La tarjeta de conocimiento contiene campos no permitidos.')
+  if (!['clue','document'].includes(fields.get('card.kind'))) throw new Error('Una tarjeta de conocimiento debe ser de tipo pista o documento.')
+  text(fields.get('card.title'), 'card.title', 140)
+  if (fields.has('card.summary')) text(fields.get('card.summary'), 'card.summary', 1200, true)
+  if (fields.has('card.narratorNote')) text(fields.get('card.narratorNote'), 'card.narratorNote', 4000, true)
+  if (fields.has('card.resourceIds')) {
+    const ids = fields.get('card.resourceIds')
+    if (!Array.isArray(ids) || ids.length > 12 || ids.some(id => typeof id !== 'string' || !UUID.test(id)) || new Set(ids).size !== ids.length) throw new Error('card.resourceIds debe contener hasta 12 recursos únicos existentes.')
+  }
+  if (fields.has('knowledge.classification') && fields.get('knowledge.classification') !== null && !['confirmed', 'false', 'rumor', 'hypothesis'].includes(fields.get('knowledge.classification'))) throw new Error('La clasificación del conocimiento no es válida.')
+  if (fields.has('knowledge.whoKnows')) text(fields.get('knowledge.whoKnows'), 'knowledge.whoKnows', 1000, true)
+  if (fields.has('knowledge.references')) validateKnowledgeReferences(fields.get('knowledge.references'))
+  if (fields.has('knowledge.knownBy')) validateKnowledgeActors(fields.get('knowledge.knownBy'))
+}
+function validateLinkStoryParticipant(proposal) {
+  requireRevisionTarget(proposal, 'story')
+  const fields = changeMap(proposal)
+  if ([...fields.keys()].some(field => !['participant.id', 'participant.kind'].includes(field)) || typeof fields.get('participant.id') !== 'string' || !UUID.test(fields.get('participant.id')) || !['character','npc','organization'].includes(fields.get('participant.kind'))) throw new Error('La vinculación debe identificar un personaje, PNJ u organización existente.')
+  if (!Array.isArray(proposal.expected.fields) || proposal.expected.fields.length !== 1 || proposal.expected.fields[0].field !== 'participant.linked' || proposal.expected.fields[0].value !== false) throw new Error('La vinculación requiere confirmar que el actor todavía no está asociado a la historia.')
+}
 function validateKnowledgeReferences(value) {
   if (!Array.isArray(value) || value.length > 24) throw new Error('knowledge.references admite hasta 24 entidades.')
   const kinds = new Set(['character', 'npc', 'location', 'event', 'story', 'session', 'scene'])
@@ -603,7 +671,7 @@ export function parseProposalDocument(source, chronicleId) {
     if (item.expected !== null) {
       const expected = record(item.expected, `expected de ${item.clientId}`)
       onlyKeys(expected, new Set(['revision', 'updatedAt', 'fields']), `expected de ${item.clientId}`)
-      if (expected.revision !== undefined && (!Number.isInteger(expected.revision) || expected.revision < 1)) throw new Error(`Revisión esperada no válida en ${item.clientId}.`)
+      if (expected.revision !== undefined && (!Number.isInteger(expected.revision) || expected.revision < 0)) throw new Error(`Revisión esperada no válida en ${item.clientId}.`)
       if (expected.updatedAt !== undefined && (typeof expected.updatedAt !== 'string' || Number.isNaN(Date.parse(expected.updatedAt)))) throw new Error(`expected.updatedAt no válido en ${item.clientId}.`)
       if (expected.fields !== undefined && (!Array.isArray(expected.fields) || expected.fields.length > 20)) throw new Error(`Campos esperados no válidos en ${item.clientId}.`)
       if (expected.fields !== undefined) {
@@ -655,7 +723,11 @@ export function parseProposalDocument(source, chronicleId) {
     if (item.operation === 'update_story') validateUpdateStory(item)
     if (item.operation === 'update_world_move') validateUpdateWorldMove(item)
     if (item.operation === 'update_story_participant') validateUpdateStoryParticipant(item)
-    return { ...item, supported: ['create_scene', 'update_story_milestone', 'link_resources', 'create_npc', 'create_resource', 'update_resource', 'update_npc', 'update_npc_motivation', 'create_story', 'update_story', 'create_event', 'record_consequence', 'resolve_clue', 'update_relationship', 'update_story_context', 'update_scene', 'update_npc_mechanics', 'create_session', 'update_session', 'create_global_history_entry', 'update_global_history_entry', 'update_world_move', 'update_story_participant', 'update_knowledge_card'].includes(item.operation) }
+    if (item.operation === 'create_world_move') validateCreateWorldMove(item)
+    if (item.operation === 'create_relationship') validateCreateRelationship(item)
+    if (item.operation === 'create_knowledge_card') validateCreateKnowledgeCard(item)
+    if (item.operation === 'link_story_participant') validateLinkStoryParticipant(item)
+    return { ...item, supported: ['create_scene', 'update_story_milestone', 'link_resources', 'create_npc', 'create_resource', 'update_resource', 'update_npc', 'update_npc_motivation', 'create_story', 'update_story', 'create_event', 'record_consequence', 'resolve_clue', 'update_relationship', 'update_story_context', 'update_scene', 'update_npc_mechanics', 'create_session', 'update_session', 'create_global_history_entry', 'update_global_history_entry', 'update_world_move', 'update_story_participant', 'update_knowledge_card', 'create_world_move', 'create_relationship', 'create_knowledge_card', 'link_story_participant'].includes(item.operation) }
   })
   return { schema: root.schema, schemaVersion: root.schemaVersion, chronicleId: root.chronicleId, sourceExport, proposals }
 }

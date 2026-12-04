@@ -16,7 +16,8 @@ test('las ventajas de valor fijo se seleccionan o quitan sin controles de nivel'
   assert.match(advantagesStep, /Seleccionar/)
   assert.match(advantagesStep, /Seleccionada · \{selected\.rating\}/)
   assert.match(advantagesStep, />\s*Quitar\s*</)
-  assert.match(advantagesStep, /fixedRating =\s*definition\.allowedRatings\.length === 1/)
+  assert.match(advantagesStep, /getSelectionAllowedRatings\(definition, selected\)/)
+  assert.match(advantagesStep, /fixedRating =\s*allowedRatings\.length === 1/)
 })
 
 test('la selección fija se distingue visualmente con borde y estado destacado', () => {

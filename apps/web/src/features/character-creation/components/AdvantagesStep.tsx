@@ -18,8 +18,12 @@ import {
 } from '../domain/advantage-visibility-rules'
 
 import {
-  getActiveCharacterAdvantageDefinitions,
-} from '../domain/advantage-catalog-rules'
+  getAdvantageRatingsForParent,
+  getOptionalAdvantageParentSelections,
+  getRequiredChildAdvantageDefinitions,
+  getStandaloneCharacterAdvantageDefinitions,
+  isAdvantageParentSelectionEligible,
+} from '../domain/advantage-parent-catalog'
 
 import {
   getCharacterAdvantageNarrativeState,
@@ -173,17 +177,9 @@ function getDefinitionSelections(
 function getChildAdvantageDefinitions(
   parentDefinitionKey: string,
 ) {
-  return getActiveCharacterAdvantageDefinitions(
+  return getRequiredChildAdvantageDefinitions(
     characterAdvantageDefinitions,
-  ).filter(
-    (definition) =>
-      (
-        definition.requiresParentSelection === true ||
-        definition.allowsOptionalParentSelection === true
-      ) &&
-      definition.allowedParentDefinitionKeys?.includes(
-        parentDefinitionKey,
-      ),
+    parentDefinitionKey,
   )
 }
 
@@ -339,6 +335,32 @@ export function AdvantagesStep({
     )?.selectionId
   }
 
+  function getSelectionAllowedRatings(
+    definition: CharacterAdvantageDefinition,
+    selection: CharacterAdvantageSelectionDraft,
+  ): readonly number[] {
+    const parent = selection.parentSelectionId
+      ? value.selections.find(
+          (candidate) => candidate.selectionId === selection.parentSelectionId,
+        )
+      : undefined
+
+    if (!parent) return definition.allowedRatings
+
+    if (
+      definition.key === 'enemy' &&
+      parent.definitionKey === 'allies' &&
+      parent.details?.kind === 'allies'
+    ) {
+      const expectedRating = parent.details.effectiveness - 2
+      return definition.allowedRatings.includes(expectedRating)
+        ? [expectedRating]
+        : definition.allowedRatings
+    }
+
+    return getAdvantageRatingsForParent(definition, parent)
+  }
+
   function addSelection(
     definition: CharacterAdvantageDefinition,
     rating: number,
@@ -443,6 +465,47 @@ export function AdvantagesStep({
     })
   }
 
+  function updateSelectionParent(
+    selectionId: string,
+    definition: CharacterAdvantageDefinition,
+    parentSelectionId?: string,
+  ) {
+    const current = value.selections.find(
+      (selection) => selection.selectionId === selectionId,
+    )
+    if (!current) return
+
+    const parent = parentSelectionId
+      ? value.selections.find(
+          (selection) => selection.selectionId === parentSelectionId,
+        )
+      : undefined
+
+    let rating = current.rating
+    if (
+      definition.key === 'enemy' &&
+      parent?.definitionKey === 'allies' &&
+      parent.details?.kind === 'allies'
+    ) {
+      rating = parent.details.effectiveness - 2
+    } else if (parent) {
+      const allowedRatings = getAdvantageRatingsForParent(definition, parent)
+      if (!allowedRatings.includes(rating)) {
+        rating = allowedRatings[0] ?? definition.allowedRatings[0]
+      }
+    } else if (!definition.allowedRatings.includes(rating)) {
+      rating = definition.allowedRatings[0]
+    }
+
+    onChange({
+      selections: value.selections.map((selection) =>
+        selection.selectionId === selectionId
+          ? { ...selection, parentSelectionId, rating }
+          : selection,
+      ),
+    })
+  }
+
   function updateSelectionDetails(
     updated: CharacterAdvantageSelectionDraft,
   ) {
@@ -468,6 +531,36 @@ export function AdvantagesStep({
             definition.key === editingDetailsSelection.definitionKey,
         )
       : undefined
+
+  const linkedParentGroups = value.selections
+    .filter((selection) =>
+      selection.origin === 'creation' &&
+      selection.definitionKey !== 'haven',
+    )
+    .map((parent) => {
+      const parentDefinition = characterAdvantageDefinitions.find(
+        (definition) => definition.key === parent.definitionKey,
+      )
+      if (!parentDefinition) return null
+
+      const children = getChildAdvantageDefinitions(parent.definitionKey)
+        .filter((definition) =>
+          isAdvantageParentSelectionEligible(definition, parent),
+        )
+        .filter((definition) =>
+          sessionZero
+            ? isHumanAdvantageDefinitionAllowed(definition)
+            : canShowAdvantageDefinition(definition, value, { clanKey, generation }),
+        )
+        .filter((definition) =>
+          filterAdvantageCatalogDefinitions([definition], catalogSearchTerm).length > 0,
+        )
+
+      return children.length > 0
+        ? { parent, parentDefinition, children }
+        : null
+    })
+    .filter((group): group is NonNullable<typeof group> => group !== null)
 
   return (
     <div className="advantages-step">
@@ -690,37 +783,14 @@ export function AdvantagesStep({
       {categories.map(
         (category) => {
           const definitions =
-            getActiveCharacterAdvantageDefinitions(
+            getStandaloneCharacterAdvantageDefinitions(
               characterAdvantageDefinitions,
               category,
             ).filter(
               (definition) =>
-                definition.instanceDetailsKind !==
-                'loresheet',
-            ).filter(
-              (definition) =>
-                !definition.allowedParentDefinitionKeys
-                  ?.length,
-            ).filter(
-              (definition) =>
-                (
-                  definition.requiresParentSelection !== true ||
-                  definition.allowsOptionalParentSelection === true
-                ) &&
-                (
-                  sessionZero
-                    ? isHumanAdvantageDefinitionAllowed(
-                        definition,
-                      )
-                    : canShowAdvantageDefinition(
-                        definition,
-                        value,
-                        {
-                          clanKey,
-                          generation,
-                        },
-                      )
-                ),
+                sessionZero
+                  ? isHumanAdvantageDefinitionAllowed(definition)
+                  : canShowAdvantageDefinition(definition, value, { clanKey, generation }),
             ).filter(
               (definition) =>
                 definition.allowMultiple ||
@@ -1229,10 +1299,13 @@ export function AdvantagesStep({
                             (() => {
                               const selected =
                                 selections[0]
+                              const allowedRatings = selected
+                                ? getSelectionAllowedRatings(definition, selected)
+                                : definition.allowedRatings
                               const fixedRating =
-                                definition.allowedRatings.length === 1
+                                allowedRatings.length === 1
                               const rating =
-                                definition.allowedRatings[0]
+                                allowedRatings[0] ?? definition.allowedRatings[0]
 
                               if (!selected) {
                                 if (fixedRating) {
@@ -1262,14 +1335,10 @@ export function AdvantagesStep({
                                 return (
                                   <AdvantageRatingControl
                                     value={0}
-                                    allowedRatings={
-                                      definition.allowedRatings
-                                    }
+                                    allowedRatings={allowedRatings}
                                     min={0}
                                     max={
-                                      definition.allowedRatings[
-                                        definition.allowedRatings.length - 1
-                                      ]
+                                      allowedRatings[allowedRatings.length - 1]
                                     }
                                     onChange={(rating) =>
                                       addSelection(
@@ -1310,16 +1379,12 @@ export function AdvantagesStep({
                                     selected.rating
                                   }
                                   min={
-                                    definition.allowedRatings[0]
+                                    allowedRatings[0]
                                   }
                                   max={
-                                    definition.allowedRatings[
-                                      definition.allowedRatings.length - 1
-                                    ]
+                                    allowedRatings[allowedRatings.length - 1]
                                   }
-                                  allowedRatings={
-                                    definition.allowedRatings
-                                  }
+                                  allowedRatings={allowedRatings}
                                   onChange={(
                                     rating,
                                   ) =>
@@ -1372,6 +1437,72 @@ export function AdvantagesStep({
                               )
                             },
                           )}
+
+                        {definition.allowsOptionalParentSelection === true &&
+                          selections.map((selection) => {
+                            const optionalParents =
+                              getOptionalAdvantageParentSelections(
+                                definition,
+                                value.selections,
+                                characterAdvantageDefinitions,
+                              ).filter((parent) => {
+                                if (
+                                  definition.key === 'enemy' &&
+                                  parent.definitionKey === 'allies' &&
+                                  parent.details?.kind === 'allies'
+                                ) {
+                                  return definition.allowedRatings.includes(
+                                    parent.details.effectiveness - 2,
+                                  )
+                                }
+                                return true
+                              })
+
+                            return (
+                              <label
+                                key={selection.selectionId}
+                                className="advantage-optional-parent-link"
+                              >
+                                <span>Vincular opcionalmente a</span>
+                                <select
+                                  aria-label={`Vincular ${definition.name} con otra selección`}
+                                  value={selection.parentSelectionId ?? ''}
+                                  onChange={(event) =>
+                                    updateSelectionParent(
+                                      selection.selectionId,
+                                      definition,
+                                      event.currentTarget.value || undefined,
+                                    )
+                                  }
+                                >
+                                  <option value="">Sin vincular</option>
+                                  {optionalParents.map((parent, index) => {
+                                    const parentDefinition =
+                                      characterAdvantageDefinitions.find(
+                                        (candidate) => candidate.key === parent.definitionKey,
+                                      )
+                                    const identity =
+                                      parent.details &&
+                                      'identity' in parent.details &&
+                                      typeof parent.details.identity === 'string'
+                                        ? parent.details.identity
+                                        : undefined
+
+                                    return (
+                                      <option
+                                        key={parent.selectionId}
+                                        value={parent.selectionId}
+                                      >
+                                        {parentDefinition?.name ?? parent.definitionKey}
+                                        {' · nivel '}{parent.rating}
+                                        {identity ? ` · ${identity}` : ` · instancia ${index + 1}`}
+                                      </option>
+                                    )
+                                  })}
+                                </select>
+                              </label>
+                            )
+                          })}
 
                         {simple &&
                           !definition.allowMultiple &&
@@ -1590,6 +1721,9 @@ export function AdvantagesStep({
                     getChildAdvantageDefinitionsByCategory(
                       'haven',
                         'merit',
+                    ).filter(
+                      (definition) =>
+                        isAdvantageParentSelectionEligible(definition, haven),
                     ).map(
                       (definition) => (
                         <article
@@ -1633,6 +1767,8 @@ export function AdvantagesStep({
                                     selection.parentSelectionId ===
                                     haven.selectionId,
                                 )
+                              const allowedRatings =
+                                getAdvantageRatingsForParent(definition, haven)
 
                               if (!selected) {
                                 return (
@@ -1659,13 +1795,9 @@ export function AdvantagesStep({
                                   }
                                   min={1}
                                   max={
-                                    definition.allowedRatings[
-                                      definition.allowedRatings.length - 1
-                                    ]
+                                    allowedRatings[allowedRatings.length - 1]
                                   }
-                                  allowedRatings={
-                                    definition.allowedRatings
-                                  }
+                                  allowedRatings={allowedRatings}
                                   onChange={(
                                     rating,
                                   ) =>
@@ -1728,6 +1860,9 @@ export function AdvantagesStep({
                       getChildAdvantageDefinitionsByCategory(
                         'haven',
                         'flaw',
+                      ).filter(
+                        (definition) =>
+                          isAdvantageParentSelectionEligible(definition, haven),
                       ).map(
                         (definition) => (
                           <article
@@ -1760,6 +1895,8 @@ export function AdvantagesStep({
                                         selection.parentSelectionId ===
                                         haven.selectionId,
                                     )
+                                  const allowedRatings =
+                                    getAdvantageRatingsForParent(definition, haven)
 
                                   if (!selected) {
                                     return (
@@ -1783,10 +1920,8 @@ export function AdvantagesStep({
                                     <AdvantageRatingControl
                                       value={selected.rating}
                                       min={1}
-                                      max={definition.allowedRatings[definition.allowedRatings.length - 1]}
-                                      allowedRatings={
-                                        definition.allowedRatings
-                                      }
+                                      max={allowedRatings[allowedRatings.length - 1]}
+                                      allowedRatings={allowedRatings}
                                       onChange={(rating) =>
                                         updateSelectionRating(
                                           selected.selectionId,
@@ -1809,6 +1944,150 @@ export function AdvantagesStep({
               </div>
             </section>
           )}
+
+      {linkedParentGroups.length > 0 && (
+        <section className="advantages-linked-configuration">
+          <header className="advantages-category__heading">
+            <div>
+              <span>Configuración de relaciones</span>
+              <h3>Rasgos ligados a otros Trasfondos</h3>
+              <p>
+                Aquí aparecen las opciones que requieren una selección compatible, como Fama, Máscara, Mawla o un Refugio Móvil.
+              </p>
+            </div>
+            <strong>{linkedParentGroups.length} seleccionados</strong>
+          </header>
+
+          {linkedParentGroups.map(({ parent, parentDefinition, children }) => {
+            const identity =
+              parent.details &&
+              'identity' in parent.details &&
+              typeof parent.details.identity === 'string'
+                ? parent.details.identity
+                : undefined
+
+            return (
+              <details
+                key={parent.selectionId}
+                className="advantages-linked-parent"
+                open={catalogSearchTerm.trim() ? true : undefined}
+              >
+                <summary>
+                  <span>{parentDefinition.name}{identity ? ` · ${identity}` : ''}</span>
+                  <small>Nivel {parent.rating} · {children.length} rasgos disponibles</small>
+                </summary>
+
+                {categories.map((category) => {
+                  const categoryChildren = children.filter(
+                    (definition) => definition.category === category,
+                  )
+                  if (categoryChildren.length === 0) return null
+
+                  return (
+                    <section key={category} className="advantages-linked-category">
+                      <h4>{categoryLabels[category]}</h4>
+                      <div className={`advantages-catalog-grid advantages-catalog-grid--${category}`}>
+                        {categoryChildren.map((definition) => {
+                          const allowedRatings = getAdvantageRatingsForParent(definition, parent)
+                          const linkedSelections = getDefinitionSelections(value, definition.key)
+                            .filter((selection) => selection.parentSelectionId === parent.selectionId)
+                          const visibleSelections = definition.allowMultiple
+                            ? linkedSelections
+                            : linkedSelections.slice(0, 1)
+                          const canAdd = visibleSelections.length === 0 || definition.allowMultiple
+
+                          return (
+                            <article
+                              key={`${definition.key}-${parent.selectionId}`}
+                              className={visibleSelections.length > 0
+                                ? 'advantage-sheet-entry advantage-sheet-entry--selected'
+                                : 'advantage-sheet-entry'}
+                            >
+                              <header className="advantage-sheet-entry__compact-header">
+                                <h5>{definition.name}</h5>
+                                <button
+                                  type="button"
+                                  className="advantage-catalog-info-button"
+                                  aria-label={`Información sobre ${definition.name}`}
+                                  onClick={() => void openCatalogInfo(definition)}
+                                >
+                                  i
+                                </button>
+                              </header>
+
+                              <div className="advantage-catalog-card__ratings">
+                                {visibleSelections.map((selection) =>
+                                  allowedRatings.length === 1 ? (
+                                    <div
+                                      key={selection.selectionId}
+                                      className="advantage-fixed-rating-control advantage-fixed-rating-control--selected"
+                                    >
+                                      <span className="advantage-fixed-rating-control__status">
+                                        Seleccionado · {selection.rating} {selection.rating === 1 ? 'punto' : 'puntos'}
+                                      </span>
+                                      <button
+                                        type="button"
+                                        className="advantage-action-button"
+                                        onClick={() => removeSelection(selection.selectionId)}
+                                      >
+                                        Quitar
+                                      </button>
+                                    </div>
+                                  ) : (
+                                    <AdvantageRatingControl
+                                      key={selection.selectionId}
+                                      value={selection.rating}
+                                      min={allowedRatings[0]}
+                                      max={allowedRatings[allowedRatings.length - 1]}
+                                      allowedRatings={allowedRatings}
+                                      onChange={(rating) => updateSelectionRating(selection.selectionId, rating)}
+                                      onRemove={() => removeSelection(selection.selectionId)}
+                                    />
+                                  ),
+                                )}
+
+                                {canAdd && allowedRatings.length === 1 && (
+                                  <button
+                                    type="button"
+                                    className="advantage-action-button"
+                                    onClick={() => addSelection(definition, allowedRatings[0], parent.selectionId)}
+                                  >
+                                    Configurar
+                                  </button>
+                                )}
+                                {canAdd && allowedRatings.length > 1 && (
+                                  <AdvantageRatingControl
+                                    value={0}
+                                    min={0}
+                                    max={allowedRatings[allowedRatings.length - 1]}
+                                    allowedRatings={allowedRatings}
+                                    onChange={(rating) => addSelection(definition, rating, parent.selectionId)}
+                                  />
+                                )}
+                              </div>
+
+                              {definition.requiresInstanceDetails && visibleSelections.map((selection) => (
+                                <button
+                                  key={`${selection.selectionId}-details`}
+                                  type="button"
+                                  className="advantage-action-button"
+                                  onClick={() => setEditingDetailsSelectionId(selection.selectionId)}
+                                >
+                                  Editar detalles
+                                </button>
+                              ))}
+                            </article>
+                          )
+                        })}
+                      </div>
+                    </section>
+                  )
+                })}
+              </details>
+            )
+          })}
+        </section>
+      )}
 
       {editingDetailsSelection && editingDetailsDefinition ? (
         <AdvantageInstanceDetailsDialog

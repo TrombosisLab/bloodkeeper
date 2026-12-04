@@ -45,7 +45,8 @@ export class ChronicleAiProposalAuditController {
       const target = item.target === null || item.target === undefined ? null : object(item.target)
       if (target && (Object.keys(target).some((key) => !['kind', 'id'].includes(key)) || typeof target.kind !== 'string' || !/^[a-z][a-z0-9_]{0,39}$/.test(target.kind) || typeof target.id !== 'string' || !UUID.test(target.id))) throw new BadRequestException({ code: 'INVALID_AI_PROPOSAL_AUDIT' })
       const expected = item.expected === null || item.expected === undefined ? null : object(item.expected)
-      if (expected && (Object.keys(expected).some((key) => !['revision', 'updatedAt', 'fields'].includes(key)) || (expected.revision !== undefined && (!Number.isSafeInteger(expected.revision) || Number(expected.revision) < 1)) || (expected.updatedAt !== undefined && (typeof expected.updatedAt !== 'string' || Number.isNaN(Date.parse(expected.updatedAt)))) || (expected.fields !== undefined && (!Array.isArray(expected.fields) || expected.fields.length > 20)))) throw new BadRequestException({ code: 'INVALID_AI_PROPOSAL_AUDIT' })
+      const minimumExpectedRevision = item.operation === 'create_world_move' ? 0 : 1
+      if (expected && (Object.keys(expected).some((key) => !['revision', 'updatedAt', 'fields'].includes(key)) || (expected.revision !== undefined && (!Number.isSafeInteger(expected.revision) || Number(expected.revision) < minimumExpectedRevision)) || (expected.updatedAt !== undefined && (typeof expected.updatedAt !== 'string' || Number.isNaN(Date.parse(expected.updatedAt)))) || (expected.fields !== undefined && (!Array.isArray(expected.fields) || expected.fields.length > 20)))) throw new BadRequestException({ code: 'INVALID_AI_PROPOSAL_AUDIT' })
       const expectedNames = new Set<string>()
       const expectedFields = expected?.fields === undefined ? undefined : (expected.fields as unknown[]).map((rawField) => {
         const field = object(rawField)

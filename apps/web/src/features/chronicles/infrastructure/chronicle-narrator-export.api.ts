@@ -19,6 +19,8 @@ const MAX_PLAYER_CHARACTERS = 100
 const MAX_CHARACTER_LIST_ROWS = 500
 const MAX_CHARACTER_DETAIL_BYTES = 512 * 1024
 const MAX_PLAYER_MECHANICS_BYTES = 8 * 1024 * 1024
+const MAX_RESOURCE_CATALOG_PAGE_BYTES = 1024 * 1024
+const MAX_RESOURCE_CATALOG_BYTES = 8 * 1024 * 1024
 
 async function readBoundedJson(response: Response, maxBytes: number): Promise<unknown> {
   if (!response.ok || !response.body) throw new Error('No se pudo consultar una ficha; se cancela la exportación para no omitir datos.')
@@ -40,6 +42,39 @@ async function readBoundedJson(response: Response, maxBytes: number): Promise<un
   for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength }
   try { return JSON.parse(new TextDecoder().decode(bytes)) as unknown }
   catch { throw new Error('La respuesta de una ficha no es JSON válido; exportación cancelada.') }
+}
+
+type ResourceCatalogEntry = NonNullable<NarratorExportSources['resourceCatalog']>[number]
+
+async function loadNarratorResourceCatalog(linkedResourceIds: ReadonlySet<string>, signal: AbortSignal): Promise<ResourceCatalogEntry[]> {
+  const result: ResourceCatalogEntry[] = []
+  const seen = new Set<string>()
+  let totalBytes = 0
+  for (const status of ['active', 'archived'] as const) {
+    let offset: number | null = 0
+    while (offset !== null) {
+      signal.throwIfAborted()
+      const response = await globalThis.fetch(`/api/library/resources/catalog?status=${status}&limit=100&offset=${offset}`, { credentials: 'include', cache: 'no-store', signal, headers: { Accept: 'application/json' } })
+      const raw = await readBoundedJson(response, MAX_RESOURCE_CATALOG_PAGE_BYTES)
+      totalBytes += new TextEncoder().encode(JSON.stringify(raw)).byteLength
+      if (totalBytes > MAX_RESOURCE_CATALOG_BYTES) throw new Error('El inventario privado del narrador supera 8 MiB; no se genera una exportación parcial.')
+      if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new Error('El catálogo de recursos no es válido.')
+      const page = raw as { items?: unknown; nextOffset?: unknown }
+      if (!Array.isArray(page.items) || !(page.nextOffset === null || Number.isSafeInteger(page.nextOffset) && (page.nextOffset as number) > (offset as number))) throw new Error('Paginación del catálogo inválida; no se genera una exportación parcial.')
+      if (page.items.length > 100 || page.nextOffset !== null && (page.items.length !== 100 || page.nextOffset !== offset + 100)) throw new Error('Paginación del catálogo incompleta; no se genera una exportación parcial.')
+      for (const value of page.items) {
+        if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('Una ficha del catálogo no es válida.')
+        const row = value as Record<string, unknown>
+        const allowedKind = typeof row.kind === 'string' && ['npc', 'location', 'organization', 'artifact', 'document'].includes(row.kind.toLowerCase())
+        const validDate = (date: unknown) => typeof date === 'string' && !Number.isNaN(Date.parse(date))
+        if (typeof row.id !== 'string' || !row.id || seen.has(row.id) || !allowedKind || typeof row.name !== 'string' || !row.name.trim() || row.status !== status || !(row.summary === null || typeof row.summary === 'string') || !validDate(row.createdAt) || !validDate(row.updatedAt)) throw new Error('Una ficha del catálogo está duplicada o contiene datos incompletos; exportación cancelada.')
+        seen.add(row.id)
+        result.push({ id: row.id, kind: (row.kind as string).toLowerCase(), name: row.name, summary: row.summary as string | null, status, createdAt: row.createdAt as string, updatedAt: row.updatedAt as string, linkedToCurrentChronicle: status === 'active' && linkedResourceIds.has(row.id) })
+      }
+      offset = page.nextOffset as number | null
+    }
+  }
+  return result.sort((left, right) => left.name.localeCompare(right.name) || left.kind.localeCompare(right.kind) || left.id.localeCompare(right.id))
 }
 
 function projectPlayerCharacter(character: CharacterDraftApiSnapshot): NarratorPlayerCharacterMechanics {
@@ -186,35 +221,49 @@ export async function loadNarratorExport(chronicle: ChronicleApiSnapshot, signal
   const shared = await loadChronicleExport(chronicle, signal)
   // El endpoint exige rol de narrador y lista todos los recursos vinculados a esta crónica.
   // Exportar solo PNJ aquí dejaba fuera las fichas independientes no citadas en guiones.
-  const linkedResources: (GuideResource & { readonly chronicleId: string; readonly metadata: unknown })[] = []
+  const linkedResources: (GuideResource & { readonly chronicleId: string })[] = []
   let resourceOffset: number | null = 0
   while (resourceOffset !== null) {
-    const page: { items: (GuideResource & { readonly chronicleId: string; readonly metadata: unknown })[]; nextOffset: number | null } = await get(`/resources?limit=50&offset=${resourceOffset}`)
+    const page: { items: (GuideResource & { readonly chronicleId: string })[]; nextOffset: number | null } = await get(`/resources?limit=50&offset=${resourceOffset}`)
     if (!Array.isArray(page.items) || !(page.nextOffset === null || Number.isInteger(page.nextOffset) && page.nextOffset > resourceOffset)) throw new Error('Paginación de recursos inválida; no se genera un documento parcial.')
-    if (page.items.some(item => item.chronicleId !== chronicle.id || !['npc', 'location', 'organization', 'artifact', 'document'].includes(item.kind))) throw new Error('Recurso de otra crónica o tipo inesperado; exportación cancelada.')
+    if (page.items.some(item => item.chronicleId !== chronicle.id || !['npc', 'location', 'organization', 'artifact', 'document'].includes(item.kind.toLowerCase()))) throw new Error('Recurso de otra crónica o tipo inesperado; exportación cancelada.')
     linkedResources.push(...page.items)
     if (linkedResources.length > 200 || linkedResources.length === 200 && page.nextOffset !== null) throw new Error('El límite es 200 recursos vinculados; no se trunca el documento.')
     resourceOffset = page.nextOffset
   }
-  const narratorNpcs = linkedResources.filter(item => item.kind === 'npc')
+  const resourceCatalog = await loadNarratorResourceCatalog(new Set(linkedResources.map(item => item.id)), signal)
+  const narratorNpcById = new Map(linkedResources.filter(item => item.kind.toLowerCase() === 'npc').map(item => [item.id, { ...item, kind: 'npc' }]))
   const backdrop: BackdropSnapshot = await get<BackdropSnapshot>('/backdrop')
   const sessionWorkspaces: SessionWorkspaceSnapshot[] = []
   for (const session of shared.sessions) {
     signal.throwIfAborted()
     const workspace = await sessionWorkspaceApi.load(chronicle.id, session.id, signal)
     if (workspace.sessionId !== session.id) throw new Error('Respuesta de preparación de otra sesión; exportación cancelada.')
-    sessionWorkspaces.push(workspace)
+    const scenes = await Promise.all(workspace.scenes.map(async scene => {
+      const response = await fetch(`${base}/sessions/${encodeURIComponent(session.id)}/workspace/scenes/${encodeURIComponent(scene.id)}/resources`, { credentials: 'include', signal, cache: 'no-store', headers: { Accept: 'application/json' } })
+      if (!response.ok) throw new Error('No se pudieron consultar los recursos vinculados a una escena; exportación cancelada para no omitir datos.')
+      const rows = await response.json().catch(() => null)
+      if (!Array.isArray(rows) || rows.some(item => !item || typeof item.id !== 'string' || typeof item.name !== 'string')) throw new Error('La lista de recursos de una escena no es válida; exportación cancelada.')
+      return { ...scene, resourceIds: rows.map(item => item.id as string) }
+    }))
+    sessionWorkspaces.push({ ...workspace, scenes })
   }
   const resourceIds = [...new Set([
     ...stories.flatMap(story => story.narratorGuide?.cards.flatMap(card => card.resourceIds ?? []) ?? []),
     ...backdrop.state.notes.flatMap(note => note.worldMove?.actor && (note.worldMove.actor.kind === 'resource' || note.worldMove.actor.kind === 'library') ? [note.worldMove.actor.id] : []),
+    ...sessionWorkspaces.flatMap(workspace => workspace.scenes.flatMap(scene => scene.resourceIds ?? [])),
   ])]
   if (resourceIds.length > 200) throw new Error('La exportación supera 200 recursos relacionados; no se genera un documento parcial.')
-  const resourcesById = new Map<string, GuideResource>(linkedResources.filter(item => item.kind !== 'npc').map(item => [item.id, item]))
+  const resourcesById = new Map<string, GuideResource>(linkedResources.filter(item => item.kind.toLowerCase() !== 'npc').map(item => [item.id, item]))
   for (const id of resourceIds) {
     const resource = await readGuideResource<GuideResource>(chronicle.id, '/' + encodeURIComponent(id), signal)
-    if (resource) {
-      if (resource.id !== id) throw new Error('Referencia de recurso inválida.')
+    if (!resource) throw new Error('Un recurso citado ya no está disponible; se cancela la exportación para no omitir contexto relacionado.')
+    if (resource.id !== id) throw new Error('Referencia de recurso inválida.')
+    const linked = linkedResources.find(item => item.id === resource.id)
+    if (resource.kind.toLowerCase() === 'npc') {
+      const npc = linked ?? { ...resource, chronicleId: chronicle.id }
+      narratorNpcById.set(resource.id, { ...npc, kind: 'npc' })
+    } else {
       resourcesById.set(resource.id, resource)
     }
   }
@@ -222,5 +271,5 @@ export async function loadNarratorExport(chronicle: ChronicleApiSnapshot, signal
   const resourceBytes = resources.reduce((total, resource) => total + new TextEncoder().encode(JSON.stringify(resource)).length, 0)
   if (resourceBytes > 8 * 1024 * 1024) throw new Error('Las fichas vinculadas superan 8 MiB.')
   signal.throwIfAborted()
-  return { shared, stories, resources, narratorNpcs, backdrop: backdrop.state, backdropRevision: backdrop.revision, sessionWorkspaces, privateRelationships, notes: notebook.items.filter(note => note.author.id === notebook.viewerUserId && note.visibility === 'PRIVATE'), narratorId: chronicle.narratorId, viewerUserId: notebook.viewerUserId }
+  return { shared, stories, resources, resourceCatalog, narratorNpcs: [...narratorNpcById.values()], backdrop: backdrop.state, backdropRevision: backdrop.revision, sessionWorkspaces, privateRelationships, notes: notebook.items.filter(note => note.author.id === notebook.viewerUserId && note.visibility === 'PRIVATE'), narratorId: chronicle.narratorId, viewerUserId: notebook.viewerUserId }
 }
