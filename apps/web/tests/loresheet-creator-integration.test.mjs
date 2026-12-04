@@ -207,7 +207,7 @@ test(
 )
 
 test(
-  'SPEC-026.L2 AdvantagesStep usa el selector específico y oculta el contenedor del catálogo genérico',
+  'SPEC-026.L2 AdvantagesStep usa el selector específico y excluye Loresheets del catálogo raíz',
   async () => {
     const source = await readFile(
       new URL(
@@ -224,6 +224,19 @@ test(
 
     assert.match(
       source,
+      /getStandaloneCharacterAdvantageDefinitions\(/,
+    )
+
+    const parentCatalog = await readFile(
+      new URL(
+        '../src/features/character-creation/domain/advantage-parent-catalog.ts',
+        import.meta.url,
+      ),
+      'utf8',
+    )
+
+    assert.match(
+      parentCatalog,
       /definition\.instanceDetailsKind\s*!==\s*[\n\s]*'loresheet'/,
     )
   },

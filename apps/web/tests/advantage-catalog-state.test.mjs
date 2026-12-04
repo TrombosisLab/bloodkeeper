@@ -121,11 +121,16 @@ test(
 )
 
 test(
-  '026-A el creador filtra el catálogo activo de forma centralizada',
+  '026-A el creador separa el catálogo independiente y las opciones vinculadas',
   () => {
     assert.match(
       advantagesStep,
-      /getActiveCharacterAdvantageDefinitions\(/,
+      /getStandaloneCharacterAdvantageDefinitions\(/,
+    )
+
+    assert.match(
+      advantagesStep,
+      /getRequiredChildAdvantageDefinitions\(/,
     )
   },
 )

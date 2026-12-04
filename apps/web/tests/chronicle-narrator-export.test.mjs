@@ -74,7 +74,7 @@ test('la exportación privada incluye capacidades mecánicas de PNJ y excluye cl
   } } }]
   const json = JSON.parse(buildNarratorJson(data))
   const npc = json.narratorNpcs[0]
-  assert.equal(json.schemaVersion, '1.2.0')
+  assert.equal(json.schemaVersion, '1.4.0')
   assert.equal(npc.identity.clan, 'Nosferatu')
   assert.deepEqual(npc.capabilities.attributes, { Fuerza:4, Destreza:3 })
   assert.deepEqual(npc.capabilities.skills, { Pelea:4, Sigilo:5 })
@@ -117,7 +117,7 @@ test('las capacidades mecánicas de PJ son opt-in, allowlist privada y nunca pas
   const json = JSON.parse(buildNarratorJson(data, '2026-12-02T12:00:00.000Z', options))
   const markdown = buildNarratorContext(data, '2026-12-02T12:00:00.000Z', options)
   const character = json.playerCharacters[0]
-  assert.equal(json.schemaVersion, '1.2.0')
+  assert.equal(json.schemaVersion, '1.4.0')
   assert.deepEqual(json.selection, { scope:'complete', includedStoryCount:1, totalStoryCount:1, includedSessionCount:0, totalSessionCount:0, relatedResourcesIncluded:true, npcMechanicsIncluded:true, playerMechanicsIncluded:true, playerCharacterCount:1 })
   assert.deepEqual(Object.keys(character).sort(), ['advantages','attributes','blood','bloodSorceryRituals','damage','disciplines','humanity','id','identity','name','nature','oblivionCeremonies','skillSpecialties','skills','thinBloodAlchemy','thinBloodTraits'].sort())
   assert.deepEqual(character.attributes, { strength:4 })
@@ -238,15 +238,16 @@ test('versioned JSON includes private planning without treating pending scenes a
   const data = input()
   data.shared.sessions = [{ id:'session-db-id', revision:4, sessionNumber:1, title:'La noche', realDate:null, status:'preparation', summary:null, objective:null, plannedSummary:null, narratorNotes:null, narrativeContext:{ openingHook:'GANCHO_PRIVADO' } }]
   data.sessionWorkspaces = [{ sessionId:'session-db-id', scenes:[{ id:'scene-db-id', title:'La estación', status:'pending', purpose:'PENDIENTE_PRIVADO', narrativeContext:{ activationCondition:'Al regresar' } }] }]
-  data.backdrop = { version:1, groups:[], links:[], notes:[{ id:'move-db-id', title:'La policía avanza', references:[], worldMove:{ actor:null, objective:'Objetivo', motivation:'Motivo', plannedAction:'Acción', activationCondition:'Condición', trigger:'Mañana', potentialConsequences:'Riesgo', status:'planned', clock:{label:'Alerta',current:1,total:4} } }] }
+  data.backdrop = { version:1, groups:[], links:[], notes:[{ id:'move-db-id', title:'La policía avanza', status:'idea', time:'future', knownBy:'Narrador', text:'', references:[], worldMove:{ actor:null, objective:'Objetivo', motivation:'Motivo', plannedAction:'Acción', activationCondition:'Condición', trigger:'Mañana', potentialConsequences:'Riesgo', status:'planned', clock:{label:'Alerta',current:1,total:4} } }] }
   data.backdropRevision = 7
   data.privateRelationships = { ownerId:'n', privateMap:{ cards:[], connections:[{ id:'edge-db-id', from:'a', to:'b', direction:'forward', relationType:'alliance', label:'', narrative:{ origin:'favor antiguo', trustLevel:2 } }] } }
   const json = JSON.parse(buildNarratorJson(data, '2026-11-30T00:00:00.000Z'))
-  assert.equal(json.schemaVersion, '1.2.0')
+  assert.equal(json.schemaVersion, '1.4.0')
   assert.equal(json.sessions[0].revision, 4)
   assert.equal(json.sessions[0].narrativeContext.openingHook, 'GANCHO_PRIVADO')
   assert.equal(json.sessions[0].scenes[0].status, 'pending')
-  assert.equal(json.worldMoves[0].status, 'planned')
+  assert.equal(json.worldMoves[0].status, 'idea')
+  assert.equal(json.worldMoves[0].worldMove.status, 'planned')
   assert.equal(json.worldMoves[0].revision, 7)
   assert.equal(json.privateRelationships.connections[0].narrative.trustLevel, 2)
   assert.ok(!JSON.stringify(json).includes('PLAYER_SECRET'))
@@ -347,6 +348,16 @@ test('authorized load queries only the narrator own private map and never other 
     if (url.endsWith('/notebook/context')) return Response.json(shared().context)
     if (url.endsWith('/space-board')) return Response.json(shared().board)
     if (url.endsWith('/relationships/shared')) return Response.json([])
+    if (url.startsWith('/api/library/resources/catalog?')) {
+      const requestUrl = new URL(url, 'http://bloodkeeper.test')
+      const status = requestUrl.searchParams.get('status')
+      const offset = Number(requestUrl.searchParams.get('offset'))
+      const catalogRow = (id, name, kind, rowStatus) => ({ id, name, kind, status: rowStatus, summary: `${name} summary`, createdAt: '2026-12-01T10:00:00.000Z', updatedAt: '2026-12-02T10:00:00.000Z' })
+      if (status === 'active' && offset === 0) return Response.json({ items: [catalogRow('npc-id', 'PNJ QA', 'npc', 'active'), ...Array.from({ length: 99 }, (_, index) => catalogRow(`extra-${index}`, `Recurso ${index}`, 'artifact', 'active'))], nextOffset: 100 })
+      if (status === 'active' && offset === 100) return Response.json({ items: [catalogRow('unlinked-id', 'PNJ sin vínculo', 'npc', 'active')], nextOffset: null })
+      if (status === 'archived' && offset === 0) return Response.json({ items: [catalogRow('archived-id', 'Recurso archivado', 'document', 'archived')], nextOffset: null })
+      throw new Error('Unexpected resource catalog page')
+    }
     throw new Error('Unexpected endpoint: ' + url)
   }
   try {
@@ -354,6 +365,14 @@ test('authorized load queries only the narrator own private map and never other 
     assert.equal(loaded.notes.length, 1)
     assert.equal(loaded.notes[0].author.id, 'n')
     const exported = JSON.parse(buildNarratorJson(loaded))
+    assert.equal(loaded.resourceCatalog.length, 102)
+    assert.equal(loaded.resourceCatalog.find(item => item.id === 'npc-id').linkedToCurrentChronicle, true)
+    assert.equal(loaded.resourceCatalog.find(item => item.id === 'unlinked-id').linkedToCurrentChronicle, false)
+    assert.equal(loaded.resourceCatalog.find(item => item.id === 'archived-id').status, 'archived')
+    assert.equal(exported.resourceCatalog.length, 102)
+    assert.equal(exported.resourceCatalog.find(item => item.id === 'unlinked-id').linkedToCurrentChronicle, false)
+    assert.ok(!JSON.stringify(exported.resourceCatalog).includes('narratorNotes'))
+    assert.ok(!JSON.stringify(exported.resourceCatalog).includes('metadata'))
     assert.deepEqual(exported.resources.map(resource => resource.id).sort(), ['artifact-id', 'document-id', 'location-id', 'organization-id'])
     assert.deepEqual(exported.narratorNpcs.map(npc => npc.id), ['npc-id'])
     for (const id of ['location-id', 'organization-id', 'artifact-id', 'document-id']) assert.equal(exported.resources.find(resource => resource.id === id).inChronicle, true)
@@ -399,4 +418,67 @@ test('private AI instructions distinguish planning and do not claim technical ac
   assert.match(NARRATOR_EXPORT_INSTRUCTIONS, /secretos y notas privadas/)
   assert.match(NARRATOR_EXPORT_INSTRUCTIONS, /no son acontecimientos ni personajes distintos/)
   assert.match(NARRATOR_EXPORT_INSTRUCTIONS, /usa únicamente el bloque compartido/)
+})
+
+test('AI export v1.4 includes safe NPC updates and the private library catalog', () => {
+  const data = input()
+  data.shared.sessions = [{ id: 'session-id', sessionNumber: 1, title: 'Preparación', status: 'preparation', revision: 6 }]
+  data.sessionWorkspaces = [{ sessionId: 'session-id', scenes: [{ id: 'scene-id', title: 'Entrada', status: 'pending', revision: 3, resourceIds: ['npc-id'] }] }]
+  data.resourceCatalog = [{ id: 'npc-id', kind: 'npc', name: 'María de los Santos', summary: 'Archivista', status: 'active', createdAt: '2026-12-01T10:00:00.000Z', updatedAt: '2026-12-03T10:00:00.000Z', linkedToCurrentChronicle: true, narratorNotes: 'NO_CATALOG_NOTES', metadata: { npcDossier: { narrative: { fears: 'NO_CATALOG_DOSSIER' } } } }]
+  data.narratorNpcs = [{ id: 'npc-id', chronicleId: 'c', kind: 'npc', name: 'María de los Santos', summary: 'Archivista', narratorNotes: 'Sabe demasiado', updatedAt: '2026-12-03T10:00:00.000Z', metadata: { npcDossier: { alias: 'María', attributes: { resolve: 3 }, playerVisible: ['attributes'], narrative: { fears: 'Los incendios' }, inventedPrivateField: 'NO_EXPORTAR' } } }]
+  data.backdrop = { version: 1, notes: [{ id: 'move-id', title: 'Cerrar el archivo', text: 'Una posibilidad', status: 'idea', time: 'future', knownBy: 'Narrador', x: 10, y: 10, groupId: null, references: [], worldMove: { actor: null, objective: 'Silenciar testigos', motivation: 'Proteger secretos', plannedAction: 'Enviar a un agente', activationCondition: '', trigger: '', potentialConsequences: '', status: 'proposed', clock: null } }], groups: [], links: [] }
+  data.backdropRevision = 0
+  data.privateRelationships = { ownerId: 'n', revision: 0, privateMap: { pages: [], cards: [{ id: 'relation-card-id', title: 'María', kind: 'npc', reference: { type: 'NPC', id: 'npc-id' } }], connections: [] }, sharedMap: { pages: [], cards: [], connections: [] } }
+  const json = JSON.parse(buildNarratorJson(data))
+  assert.equal(json.schemaVersion, '1.4.0')
+  assert.deepEqual(json.resourceCatalog, [{ id: 'npc-id', kind: 'npc', name: 'María de los Santos', summary: 'Archivista', status: 'active', createdAt: '2026-12-01T10:00:00.000Z', updatedAt: '2026-12-03T10:00:00.000Z', linkedToCurrentChronicle: true }])
+  assert.ok(!JSON.stringify(json.resourceCatalog).includes('NO_CATALOG'))
+  assert.equal(json.narratorNpcs[0].updatedAt, data.narratorNpcs[0].updatedAt)
+  assert.equal(json.narratorNpcs[0].summary, 'Archivista')
+  assert.deepEqual(json.narratorNpcs[0].dossier, { alias: 'María', attributes: { resolve: 3 } })
+  assert.equal(json.narratorNpcs[0].narrative.fears, 'Los incendios')
+  assert.ok(!JSON.stringify(json.narratorNpcs[0]).includes('playerVisible'))
+  assert.ok(!JSON.stringify(json.narratorNpcs[0]).includes('NO_EXPORTAR'))
+  assert.equal(json.sessions[0].revision, 6)
+  assert.deepEqual(json.sessions[0].scenes[0].resourceIds, ['npc-id'])
+  assert.equal(json.worldMoveBoardRevision, 0)
+  assert.equal(json.worldMoves[0].revision, 0)
+  assert.equal(json.worldMoves[0].title, 'Cerrar el archivo')
+  assert.equal(json.worldMoves[0].worldMove.status, 'proposed')
+  assert.equal(json.privateRelationships.revision, 0)
+  assert.equal(json.privateRelationships.cards[0].id, 'relation-card-id')
+})
+
+test('a related NPC referenced only by a story is exported under narratorNpcs, never as a generic resource', async () => {
+  const original = globalThis.fetch
+  const story = input().stories[0]
+  story.narratorGuide.cards[0].resourceIds = ['related-npc-id']
+  globalThis.fetch = async url => {
+    if (url.endsWith('/notebook')) return Response.json({ canManage: true, viewerUserId: 'n', items: [] })
+    if (url.endsWith('/relationships/me')) return Response.json({ ownerId: 'n', revision: 0, privateMap: { pages: [], cards: [], connections: [] }, sharedMap: { pages: [], cards: [], connections: [] } })
+    if (url.endsWith('/backdrop')) return Response.json({ revision: 0, state: { version: 1, notes: [], groups: [], links: [] } })
+    if (url.includes('/sessions?limit=50&offset=0')) return Response.json({ items: [], nextOffset: null })
+    if (url.includes('/stories/shared?')) return Response.json({ items: [story], nextOffset: null })
+    if (url.includes('/stories?')) return Response.json({ items: [story], nextOffset: null })
+    if (url.includes('/resources?limit=50&offset=0')) return Response.json({ items: [], nextOffset: null })
+    if (url.endsWith('/notebook/context')) return Response.json(shared().context)
+    if (url.endsWith('/space-board')) return Response.json(shared().board)
+    if (url.endsWith('/relationships/shared')) return Response.json([])
+    if (url.startsWith('/api/library/resources/catalog?')) return Response.json({ items: [], nextOffset: null })
+    if (url.includes('/guide-resources/related-npc-id')) return Response.json({ id: 'related-npc-id', chronicleId: 'c', kind: 'NPC', name: 'María de los Santos', summary: 'Archivista', narratorNotes: 'Sabe dónde está el expediente', updatedAt: '2026-12-03T10:00:00.000Z', metadata: { npcDossier: { narrative: { fears: 'Los incendios' } } } })
+    throw new Error('Unexpected endpoint: ' + url)
+  }
+  try {
+    const loaded = await loadNarratorExport({ id: 'c', narratorId: 'n' }, new AbortController().signal)
+    const exported = JSON.parse(buildNarratorJson(loaded))
+    assert.deepEqual(exported.narratorNpcs.map(npc => npc.id), ['related-npc-id'])
+    assert.equal(exported.narratorNpcs[0].name, 'María de los Santos')
+    assert.equal(exported.narratorNpcs[0].updatedAt, '2026-12-03T10:00:00.000Z')
+    assert.deepEqual(exported.resources, [])
+  } finally { globalThis.fetch = original }
+})
+
+test('a missing related resource fails closed instead of silently generating a partial private export', () => {
+  const loader = readFileSync(new URL('../src/features/chronicles/infrastructure/chronicle-narrator-export.api.ts', import.meta.url), 'utf8')
+  assert.match(loader, /if \(!resource\) throw new Error\('Un recurso citado ya no está disponible/)
 })

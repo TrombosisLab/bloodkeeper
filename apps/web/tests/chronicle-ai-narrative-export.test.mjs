@@ -15,11 +15,23 @@ test('narrator Markdown distinguishes session plans, actual outcomes, scenes and
 })
 
 test('private JSON export is versioned, narrator-gated, bounded, and deliberately excludes image/map payloads', () => {
-  assert.match(domain, /schema: 'bloodkeeper\.ai-narrative-context', schemaVersion: '1\.2\.0', privacy: 'narrator_private'/)
+  assert.match(domain, /schema: 'bloodkeeper\.ai-narrative-context', schemaVersion: '1\.4\.0', privacy: 'narrator_private'/)
   assert.match(domain, /capabilities/)
   assert.match(domain, /input\.viewerUserId !== input\.narratorId/)
   assert.match(domain, /EXPORT_MAX_BYTES/)
   assert.doesNotMatch(domain.slice(domain.indexOf('export function buildNarratorJson')), /imageUrl|mapImage|base64/i)
+})
+
+test('private export v1.3 preserves NPC update identity, related NPC routing, scene links and private revisions', () => {
+  assert.match(domain, /narratorNpcs: \(input\.narratorNpcs \?\? \[\]\)\.map\(npc =>/)
+  assert.match(domain, /updatedAt: npc\.updatedAt/)
+  assert.match(domain, /dossier: npcEditableDossier\(npc\.metadata\)/)
+  assert.match(loader, /item\.kind\.toLowerCase\(\) === 'npc'/)
+  assert.match(loader, /narratorNpcById\.set\(resource\.id/)
+  assert.match(loader, /resourcesById\.set\(resource\.id, resource\)/)
+  assert.match(loader, /return \{ \.\.\.scene, resourceIds: rows\.map\(item => item\.id as string\) \}/)
+  assert.match(domain, /worldMoveBoardRevision: input\.backdropRevision \?\? 0/)
+  assert.match(domain, /privateRelationships: \{ ownerId: input\.privateRelationships\?\.ownerId \?\? null, revision: input\.privateRelationships\?\.revision \?\? 0, cards:/)
 })
 
 test('private export loads narrator-only backdrop and scene workspaces through authenticated endpoints', () => {

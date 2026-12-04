@@ -16,7 +16,7 @@ export class StoryGuideResourceController {
     return { ownerId, chronicleId }
   }
   private output(row: any, includeMetadata = false) {
-    return { id: row.id, name: row.name, kind: row.kind, summary: row.summary, narratorNotes: row.narratorNotes, status: row.status, inChronicle: row.bindings.length > 0, ...(includeMetadata ? { metadata: row.metadata } : {}) }
+    return { id: row.id, name: row.name, kind: row.kind, summary: row.summary, narratorNotes: row.narratorNotes, status: row.status, inChronicle: row.bindings.length > 0, updatedAt: row.updatedAt.toISOString(), ...(includeMetadata ? { metadata: row.metadata } : {}) }
   }
   @Get()
   async list(@Req() req: any, @Param('chronicleId') raw: unknown, @Query() query: any) {

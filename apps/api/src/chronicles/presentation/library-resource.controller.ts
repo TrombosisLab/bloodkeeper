@@ -13,6 +13,15 @@ const out=(r:any)=>({id:r.id,kind:r.kind,name:r.name,summary:r.summary,narratorN
 function body(v:unknown,partial=false,resourceKind?:string){if(!v||typeof v!=='object'||Array.isArray(v))throw new BadRequestException({code:'INVALID_LIBRARY_RESOURCE_REQUEST'});const x=v as any,o:any={};if(!partial||x.kind!==undefined){if(!kinds.includes(x.kind))throw new BadRequestException({code:'INVALID_LIBRARY_RESOURCE_KIND'});if(partial&&resourceKind&&x.kind!==resourceKind)throw new BadRequestException({code:'LIBRARY_RESOURCE_KIND_IMMUTABLE'});o.kind=x.kind}if(!partial||x.name!==undefined){if(typeof x.name!=='string'||!x.name.trim()||x.name.trim().length>160)throw new BadRequestException({code:'INVALID_LIBRARY_RESOURCE_NAME'});o.name=x.name.trim()}for(const k of ['summary','narratorNotes'])if(x[k]!==undefined)o[k]=typeof x[k]==='string'&&x[k].trim()?x[k].trim():null;if(x.metadata!==undefined)o.metadata=validateLibraryResourceMetadata(resourceKind??x.kind,x.metadata);return o}
 @Controller('library/resources')
 export class LibraryResourceController {
+ @Get('catalog')
+ async catalog(@Req()r:any,@Query()q:any){
+  const status=q.status===undefined?'active':q.status
+  if(status!=='active'&&status!=='archived')throw new BadRequestException({code:'INVALID_LIBRARY_RESOURCE_STATUS'})
+  const limit=q.limit===undefined?100:Number(q.limit),offset=q.offset===undefined?0:Number(q.offset)
+  if(!Number.isSafeInteger(limit)||limit<1||limit>100||!Number.isSafeInteger(offset)||offset<0)throw new BadRequestException({code:'INVALID_LIBRARY_RESOURCE_PAGE'})
+  const rows=await this.db.libraryResource.findMany({where:{ownerId:owner(r),status},orderBy:[{name:'asc'},{id:'asc'}],skip:offset,take:limit+1,select:{id:true,kind:true,name:true,summary:true,status:true,createdAt:true,updatedAt:true}})
+  return{items:rows.slice(0,limit).map((row:any)=>({id:row.id,kind:row.kind,name:row.name,summary:row.summary,status:row.status,createdAt:row.createdAt.toISOString(),updatedAt:row.updatedAt.toISOString()})),nextOffset:rows.length>limit?offset+limit:null}
+ }
  constructor(private readonly db:DatabaseService,@Inject(CHRONICLE_PARTICIPANT_REPOSITORY)private readonly participants:ChronicleParticipantRepository){}
  private async validateAudience(chronicleId:string,ids:readonly string[]){if(!ids.length)throw new BadRequestException({code:'CHRONICLE_RESOURCE_AUDIENCE_REQUIRED',message:'Selecciona al menos un jugador.'});const rows=await this.db.chronicleParticipant.findMany({where:{chronicleId,status:'ACTIVE',role:'PLAYER',userId:{in:[...ids]}},select:{userId:true}});if(rows.length!==ids.length)throw new BadRequestException({code:'CHRONICLE_RESOURCE_AUDIENCE_OUTSIDE_CHRONICLE'})}
  private async syncAudience(transaction:any,bindingId:string,visibility:string,ids:readonly string[]){await transaction.chronicleResourceAudience.deleteMany({where:{bindingId}});if(visibility==='selected_players')await transaction.chronicleResourceAudience.createMany({data:ids.map((userId)=>({bindingId,userId}))})}

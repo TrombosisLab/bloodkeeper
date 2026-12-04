@@ -3436,6 +3436,62 @@
   margin-top: var(--space-4);
 }
 
+.advantages-linked-configuration {
+  display: grid;
+  gap: var(--space-3);
+  margin-top: var(--space-4);
+}
+
+.advantages-linked-parent {
+  min-width: 0;
+  padding: 0.75rem 0.9rem;
+  border: 1px solid var(--color-border-hairline);
+  border-radius: var(--radius-control);
+  background: var(--color-surface-card);
+}
+
+.advantages-linked-parent > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  cursor: pointer;
+  font-weight: 700;
+}
+
+.advantages-linked-parent > summary small {
+  font-size: 0.75rem;
+  opacity: 0.7;
+}
+
+.advantages-linked-category {
+  margin-top: var(--space-3);
+}
+
+.advantages-linked-category > h4 {
+  margin: 0 0 var(--space-2);
+}
+
+.advantage-optional-parent-link {
+  display: grid;
+  gap: 0.3rem;
+  width: 100%;
+  margin-top: 0.55rem;
+  font-size: 0.75rem;
+}
+
+.advantage-optional-parent-link select {
+  width: 100%;
+  min-width: 0;
+  min-height: 2.25rem;
+  padding: 0.35rem 0.55rem;
+  border: 1px solid var(--color-border-control-translucent);
+  border-radius: var(--radius-control);
+  background: var(--color-surface-input-soft);
+  color: var(--color-text-primary);
+  font: inherit;
+}
+
 .advantages-haven-configuration-toggle
   .advantages-category__heading {
   align-items: center;

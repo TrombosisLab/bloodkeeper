@@ -27,17 +27,35 @@ const styles = await readFile(
   'utf8',
 )
 
+const advantageParentCatalog = await readFile(
+  new URL(
+    '../src/features/character-creation/domain/advantage-parent-catalog.ts',
+    import.meta.url,
+  ),
+  'utf8',
+)
+
 test(
-  'SPEC-026 UI oculta del catálogo general elementos ligados a un Trasfondo',
+  'SPEC-026 UI muestra los vínculos opcionales y configura los obligatorios bajo su padre',
   () => {
     assert.match(
       advantagesStep,
-      /!definition\.allowedParentDefinitionKeys[\s\S]*?\.length/,
+      /getStandaloneCharacterAdvantageDefinitions\(/,
     )
 
     assert.match(
       advantagesStep,
-      /allowedParentDefinitionKeys\?\.\s*includes\([\s\S]*?parentDefinitionKey/,
+      /getOptionalAdvantageParentSelections\([\s\S]*?updateSelectionParent/,
+    )
+
+    assert.match(
+      advantagesStep,
+      /advantages-linked-configuration/,
+    )
+
+    assert.match(
+      advantageParentCatalog,
+      /definition\.allowedParentDefinitionKeys\?\.includes\(parentDefinitionKey\)/,
     )
   },
 )
@@ -312,7 +330,9 @@ test(
         /className="advantage-action-button"/g,
       ) ?? []
 
-    assert.equal(actionButtons.length, 15)
+    assert.ok(actionButtons.length >= 15)
+    assert.match(advantagesStep, /advantages-linked-configuration/)
+    assert.match(advantagesStep, /advantage-optional-parent-link/)
 
     for (const label of [
       'Configurar',

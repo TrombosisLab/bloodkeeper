@@ -27,6 +27,8 @@ type DashboardChronicle = {
   currentSessionStatus?: string | null
 }
 
+type DashboardMetric = number | string | { current?: unknown; value?: unknown; total?: unknown; maximum?: unknown }
+
 type DashboardCharacter = {
   id: string
   name: string
@@ -34,8 +36,8 @@ type DashboardCharacter = {
   generation?: string | number | null
   concept?: string | null
   hunger?: number | null
-  health?: number | string | null
-  willpower?: number | string | null
+  health?: DashboardMetric | null
+  willpower?: DashboardMetric | null
   humanity?: number | null
   bloodPotency?: number | null
 }
@@ -113,6 +115,11 @@ function metricValue(value: unknown, fallback = 0) {
   return numberValue(value, fallback)
 }
 
+function metricMaximum(value: unknown, fallback = 5) {
+  if (typeof value !== 'object' || value === null) return fallback
+  const maximum = (value as Record<string, unknown>).maximum
+  return typeof maximum === 'number' && Number.isFinite(maximum) && maximum >= 0 ? maximum : fallback
+}
 function statusLabel(status: string | null | undefined) {
   if (status === 'active') return 'Sesion activa'
   if (status === 'preparation') return 'Proxima sesion'
@@ -198,7 +205,9 @@ export function Dashboard({
   const statValues = useMemo(() => ({
     hunger: metricValue(selectedCharacter?.hunger),
     health: metricValue(selectedCharacter?.health, 0),
+    healthMaximum: metricMaximum(selectedCharacter?.health),
     willpower: metricValue(selectedCharacter?.willpower, 0),
+    willpowerMaximum: metricMaximum(selectedCharacter?.willpower),
     humanity: metricValue(selectedCharacter?.humanity, 0),
     bloodPotency: metricValue(selectedCharacter?.bloodPotency, 0),
   }), [selectedCharacter])
@@ -354,7 +363,7 @@ export function Dashboard({
               <div className="dashboard-panel__heading"><div><span className="dashboard__eyebrow">Tu personaje</span><h2>{characterName}</h2></div><span className="dashboard-status">Activo</span></div>
               <div className="dashboard-character-panel__content">
                 <div className="dashboard-portrait"><span>{characterName.slice(0, 1).toUpperCase()}</span>{characterPortrait ? <img src={characterPortrait} alt="" onError={(event) => { event.currentTarget.style.display = 'none' }} /> : null}</div>
-                <div className="dashboard-character-panel__details"><p><b>Clan</b><span>{text(selectedCharacter?.clan)}</span></p><p><b>Generacion</b><span>{text(selectedCharacter?.generation)}</span></p><p><b>Concepto</b><span>{text(selectedCharacter?.concept)}</span></p><div className="dashboard-tracks"><Track label="Hambre" value={statValues.hunger} /><Track label="Salud" value={statValues.health} /><Track label="Voluntad" value={statValues.willpower} /><Track label="Humanidad" value={statValues.humanity} max={10} /><Track label="Potencia de sangre" value={statValues.bloodPotency} /></div></div>
+                <div className="dashboard-character-panel__details"><p><b>Clan</b><span>{text(selectedCharacter?.clan)}</span></p><p><b>Generacion</b><span>{text(selectedCharacter?.generation)}</span></p><p><b>Concepto</b><span>{text(selectedCharacter?.concept)}</span></p><div className="dashboard-tracks"><Track label="Hambre" value={statValues.hunger} /><Track label="Salud" value={statValues.health} max={statValues.healthMaximum} /><Track label="Voluntad" value={statValues.willpower} max={statValues.willpowerMaximum} /><Track label="Humanidad" value={statValues.humanity} max={10} /><Track label="Potencia de sangre" value={statValues.bloodPotency} /></div></div>
               </div>
               <button type="button" className="button button--accent dashboard-panel__wide-action" onClick={onNavigateCharacters}>Abrir ficha</button>
             </article>
