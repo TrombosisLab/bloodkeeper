@@ -6,8 +6,9 @@ Servidor de pruebas: `.84` (`192.168.1.84`). Crónica sintética: `QA E2E · 202
 
 | Componente | Resultado | Evidencia |
 |---|---:|---|
-| API — build + suite completa | 1177/1177, 0 fallos | `/tmp/bk-v4-api-final-current.log` |
-| Web — build + suite completa | 2735/2735, 0 fallos | `/tmp/bk-v4-web-final-current.log` |
+| API — build + suite completa | 1180/1180, 0 fallos | `/tmp/bk-v4-api-final-closeout.log` |
+| Web — build + suite completa | 2739/2739, 0 fallos | `/tmp/bk-v4-web-final-closeout.log` |
+| Ciclo HTTP de estados de historia | 1/1, 0 fallos | `/tmp/bk-v4-story-lifecycle-integration-final.log` |
 | Prisma | 79 migraciones, esquema al día | `npx prisma migrate status` |
 | Formato de cambios | limpio | `git diff --check` |
 
@@ -24,6 +25,7 @@ Los builds incluyen typecheck; Vite puede mostrar su advertencia existente de ch
 | IA-02 progreso | JSON actualizado con valor anterior `null`; export posterior muestra nota sintética y revisión nueva. | VERIFICADO |
 | IA-03 estado | JSON `planned`→`active`; export posterior confirma `active`, revisión 8. | VERIFICADO |
 | Conflicto | Propuesta con revisión obsoleta bloqueada en previsualización, 0 operaciones aplicables; no se repitió la escritura. | VERIFICADO |
+| Estado de historia | Importación UI: `planned → active`, completar con resolución y confirmación; `active → planned` y completar sin resolución rechazados. Propuesta obsoleta tras completar no fue aplicable. Prueba HTTP recorre activación, finalización, archivo y verifica que se conservan hitos, resolución y vínculos; escritura concurrente obsoleta devuelve 409 sin mutación. | VERIFICADO |
 | Privacidad Chuela | Inicio real como cuenta jugadora QA; sesiones indican que preparación/notas/asistencia están protegidas. Inspección de DOM: sin marcador privado, ficha de interpretación, exportación privada o importador. | VERIFICADO |
 | Privacidad Flukke | Misma comprobación en sesión independiente y crónica QA. | VERIFICADO |
 | Cinco hitos y contexto | Historia QA muestra los cinco hitos, estado y trasfondo; exportación/esquema preservan revisión y claves. No se marcaron hitos como hechos. | VERIFICADO |
@@ -34,10 +36,27 @@ Los builds incluyen typecheck; Vite puede mostrar su advertencia existente de ch
 
 ## Despliegue
 
-La web fue reconstruida y recreada después de los cambios finales; contenedor saludable, HTTP 200. API y PostgreSQL saludables; API HTTP 200. API activa: `sha256:98f35fbb99c208c2655285cf6e837c3814e8f07c2c04812602f7200655507be4`. Web activa: `sha256:d09dc826d255fa59cc4d54410e4b3cff33e1611b37ced9018ebf023cbd88f946`. No se aplicaron migraciones nuevas.
+La API y web se reconstruyeron y desplegaron; contenedores saludables, HTTP 200. Imágenes activas API `sha256:f51ceb346cdb645873f44df56604390dc4b0abc3b75978a7fedbc39b19ac789f`, web `sha256:3980859a9429171df2471d891ab2886800b2b20a047da8c7c4e9d640c19cdac9`. No se aplicaron migraciones nuevas.
 
 ## Limitaciones
 
 - La ejecución del agente conversacional de terceros se simuló; no había una sesión externa de agente disponible para ejecutar todo el protocolo de fases A/B.
 - La importación real en navegador cubrió las tres operaciones nuevas y un conflicto obsoleto. Las categorías anteriores de aceptación se probaron con importaciones reales en la revisión documentada en `CIERRE_INTEGRACION_IA.md`; no se ensayaron todas las combinaciones posibles de payload ni 31 casos manuales independientes.
-- No se realizó una nueva simulación de tiradas o experiencia; no era necesaria para los cambios de dirección/importación de este GOAL.
+- En la revisión del 2026-12-05 se hicieron dos tiradas de humo con Chuela y Flukke y se comprobó su registro en el historial QA; no se probó la concesión de experiencia.
+- El solapamiento inicial de las pestañas de Administración en tablet quedó corregido. Revisión final en escritorio (1440 px), tablet (1024×768) y móvil (390×844): layouts sin solapamientos, sin etiquetas cortadas y sin desbordamiento horizontal del documento.
+- La inspección se hizo en navegador integrado con viewports emulados, no en dispositivos físicos ni en todos los navegadores.
+
+## Pruebas adicionales — 2026-12-05
+
+| Área | Método y evidencia | Resultado |
+|---|---|---|
+| Escena realizada/pendiente | En crónica QA se marcó una escena, se recargó y se confirmó realizada; después se desmarcó, se recargó y se confirmó pendiente. Otra escena previamente realizada conservó el estado. | VERIFICADO |
+| Tirada Chuela | Tirada de prueba, reserva 2 (Fuerza 2; 2 dados normales, 0 Hambre); 1 éxito. Se confirmó una nueva entrada en el historial de la crónica QA. Sin gasto ni cambio de ficha. | VERIFICADO |
+| Tirada Flukke | Tirada de prueba, reserva 3 (2 dados normales, 1 de Hambre); 3 éxitos. Se confirmó una nueva entrada en el historial de la crónica QA. Sin gasto ni cambio de ficha. | VERIFICADO |
+| Responsive — escritorio | Administración: seis pestañas en una fila, sin solapes. | VERIFICADO |
+| Responsive — tablet | 1024×768: seis pestañas en disposición 3×2, sin solapes; ancho de documento 1009 px (viewport 1024 px). | VERIFICADO; hallazgo anterior resuelto |
+| Responsive — móvil | 390×844: pestañas en una columna; ancho de documento 375 px (viewport 390 px), sin corte ni overflow. | VERIFICADO |
+
+## Cierre final — 2026-12-05
+
+La suite HTTP añadió datos sintéticos desechables de narrador/crónica/historia/sesión, validó transiciones permitidas y prohibidas, revisión concurrente, conservación de hitos/resolución/vínculos y limpieza de los registros creados por la prueba. En el navegador se aprobaron propuestas de vinculación, progreso y estado con reexportación tras cada cambio; se rechazaron payloads incompletos y se bloqueó una revisión obsoleta. La crónica de navegador usada para QA es sintética; no se modificó una campaña real.

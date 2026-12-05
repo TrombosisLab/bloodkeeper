@@ -11,7 +11,7 @@ Completar el flujo ya existente de preparación y dirección, y cubrir por propu
 - Hay **31 operaciones** admitidas según el esquema y SPEC-076 canónicos. V4 añade `link_story_session`, `update_story_session_progress` y `update_story_status` al conjunto previo.
 - Para seguimiento, `update_story_session_progress` tiene como destino una historia existente y cambia solo `progressNotes` del vínculo existente. Exige revisión de historia, UUID de sesión y valor anterior exacto (incluido `null`). No cambia resumen, notas, estado ni campos propios de la sesión.
 - `link_story_session` vincula una sesión existente; tras aplicarla hay que reexportar y usar la revisión nueva para escribir el progreso. No se admiten UUID temporales ni dependencias resueltas dentro del mismo lote.
-- `update_story_status` usa las transiciones canónicas del dominio y no altera hitos. Completar requiere resolución confirmada; archivar no equivale a completar.
+- `update_story_status` usa exclusivamente estas transiciones canónicas y no altera hitos: `planned → active`, `planned|active|completed → archived` y `active → completed`. No se permiten retrocesos ni otras transiciones. Completar requiere una resolución no vacía y `confirmed: true`; archivar no equivale a completar.
 - Las revisiones compartidas se consumen operación por operación: aplicar, comprobar resultado, reexportar y preparar la siguiente propuesta con valores actuales.
 
 ## Mesa de dirección
@@ -32,3 +32,7 @@ La simulación de protocolo no equivale a afirmar que se ejecutó un agente exte
 - El cambio de escena realizada es operativo; no registra por sí mismo un acontecimiento.
 - No se añadió esquema de datos ni migración. No hay referencias temporales entre entidades creadas dentro de un lote. No vinculados/archivados no se editan por estas propuestas.
 - Fuera de alcance: rediseño, cambios de reglas V5, sincronización entre chats y nuevas operaciones no verificadas.
+
+## Verificación de cierre — 2026-12-05
+
+La transición `active → archived` forma parte de la allowlist y cuenta con cobertura de dominio e integración HTTP, incluida la comprobación de que el archivo conserva resolución, hitos y vínculos narrativos. Recuentos finales: API 1180/1180, web 2739/2739 y prueba de integración HTTP del ciclo de vida 1/1. La suite web incluye build/typecheck. No se hicieron push ni merge.

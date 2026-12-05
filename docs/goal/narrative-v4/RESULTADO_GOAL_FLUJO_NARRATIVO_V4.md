@@ -12,17 +12,18 @@ La validación de API y web pasó completa y la versión actual está desplegada
 - Base: `main` en `0773f942505fb77eb85b59c319273854677e2fc1`.
 - HEAD al inicio de la implementación: `7a4c44b13d94783412b8d300b6c59fb879d478ac`.
 - Commit local de implementación: `650ab1c9b9116a1148b4ffe221e0df777af74384` (`feat(chronicles): close narrative director workflow`). Los informes, el paquete V4 y la cola se registraron en el commit documental `80d8d3190fe9a85c4a547db10e729f3b25d37551`.
+- Cierre adicional: `4baac48` permite archivar una historia activa según la transición canónica y añade cobertura de dominio, contrato web e integración HTTP. Los informes y el ZIP definitivo se registran en un commit documental local posterior.
 - No se hizo push, merge ni PR; `main` no cambió. Los tres archivos no versionados previos (`" 2"`, `CIERRE_INTEGRACION_IA.md.orig`, `COLA_AUDITORIA_BLOODKEEPER.md.orig`) se conservaron fuera del commit.
 - Cambios del objetivo: Mesa de dirección, ficha rápida de interpretación, parser/importador/exportación y pruebas de propuestas, pruebas de lectura, esquema IA y SPEC-076.
 - Se dejaron fuera los archivos previos `CIERRE_INTEGRACION_IA.md.orig`, `COLA_AUDITORIA_BLOODKEEPER.md.orig` y `" 2"`.
 
 ## Evidencia técnica y despliegue
 
-- API: 1177/1177 tests; web: 2735/2735 tests.
+- Validación final: API 1180/1180; web 2739/2739; integración HTTP del ciclo de vida 1/1. Build/typecheck incluido.
 - Prisma: 79 migraciones, esquema actualizado; no se añadió migración para este objetivo.
 - Web y API responden HTTP 200; contenedores saludables.
 - Registros completos en `.84`: `/tmp/bk-v4-api-final-current.log` y `/tmp/bk-v4-web-final-current.log`.
-- ZIP V4: 13 archivos fuente; íntegro. SHA-256 `9f03a11cf5c58945c6aac982bab07fc73a251f380c4ad3725359dda3b2671f6e`.
+- ZIP V4 definitivo: 13 fuentes, nombres originales conservados, integridad comprobada y sin credenciales ni datos de QA; SHA-256 `5e3f93666fca8c6a7c90ee051564e4023e2f3fb12f083d4269d82fc60b005d4e`.
 - Fuente V3: SHA-256 `c94e3db10be8a6d894018602e2d64f3cdccd2125d4ec5c18ca0826a66c9c7ef8`.
 
 ## Crónica QA revisable
@@ -38,8 +39,16 @@ Los nombres y valores iniciados por QA son ficticios y no representan canon. Chu
 3. En una escena, abrir la ficha del PNJ y revisar la pestaña **Interpretación**.
 4. Consultar el ejemplo y el protocolo de reexportación sucesiva en `PROPUESTAS_BLOODKEEPER.md` dentro del ZIP V4.
 5. Revisar la matriz de privacidad y los límites manuales/external-agent en `VALIDACION_FLUJO_NARRATIVO_V4.md`.
-6. Revisar el commit local `650ab1c` antes de decidir una publicación; no se ha enviado nada a GitHub.
+6. Revisar los commits locales `650ab1c` y `4baac48` antes de decidir una publicación; no se ha enviado nada a GitHub.
 
 ## Límites
 
 El paquete V4 actualiza los archivos fuente del agente, pero no instala nada en otro chat automáticamente. La ejecución dentro de otro agente se simuló y no se presenta como real, conforme al procedimiento alternativo permitido en el GOAL. Las categorías funcionales previas se ejercitaron mediante importaciones reales según `CIERRE_INTEGRACION_IA.md`; esta pasada verificó de nuevo las operaciones nuevas de continuidad, el conflicto de revisión, dirección de escenas y privacidad. No se probaron todas las permutaciones posibles de payload. No publicar la rama hasta que el propietario revise y decida.
+
+## Addendum de pruebas y revisión visual — 2026-12-05
+
+- Dirección de escena: en la crónica QA se marcó la escena sintética pendiente, se recargó y se confirmó realizada; después se desmarcó, se recargó y se confirmó pendiente. La escena que ya estaba realizada conservó su estado.
+- Tiradas de jugadores: Chuela realizó una tirada de prueba con reserva 2 (2 normales, 0 de Hambre), 1 éxito; Flukke realizó una tirada con reserva 3 (2 normales, 1 de Hambre), 3 éxitos. Ambas aparecen en el historial de la crónica QA. No se gastaron recursos ni se alteraron fichas; las descripciones identifican las tiradas como pruebas sin consecuencia de partida.
+- Repaso visual responsive: se recorrieron Inicio, Personajes, Administración, Jugar, Recursos, Historia, Mapa, Sala de Investigación, Crónicas y Manual en escritorio (1366×900), tablet (1024×768) y móvil (390×844). No apareció desbordamiento horizontal del documento en esas secciones.
+- El hallazgo de solapamiento de las pestañas de Administración a 1024 px quedó corregido en los estilos desplegados. Revisión final: 1440 px (seis pestañas en una fila), 1024×768 (3×2) y 390×844 (una columna); sin solapamientos ni desbordamiento horizontal.
+- La inspección visual no sustituye pruebas manuales de todos los controles, navegadores ni dispositivos físicos.
