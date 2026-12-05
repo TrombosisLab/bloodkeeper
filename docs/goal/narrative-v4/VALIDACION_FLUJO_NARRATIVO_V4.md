@@ -28,11 +28,12 @@ Los builds incluyen typecheck; Vite puede mostrar su advertencia existente de ch
 | Estado de historia | Importación UI: `planned → active`, completar con resolución y confirmación; `active → planned` y completar sin resolución rechazados. Propuesta obsoleta tras completar no fue aplicable. Prueba HTTP recorre activación, finalización, archivo y verifica que se conservan hitos, resolución y vínculos; escritura concurrente obsoleta devuelve 409 sin mutación. | VERIFICADO |
 | Privacidad Chuela | Inicio real como cuenta jugadora QA; sesiones indican que preparación/notas/asistencia están protegidas. Inspección de DOM: sin marcador privado, ficha de interpretación, exportación privada o importador. | VERIFICADO |
 | Privacidad Flukke | Misma comprobación en sesión independiente y crónica QA. | VERIFICADO |
-| Cinco hitos y contexto | Historia QA muestra los cinco hitos, estado y trasfondo; exportación/esquema preservan revisión y claves. No se marcaron hitos como hechos. | VERIFICADO |
+| Cinco hitos, trasfondo y progreso | Importación aprobada y reexportación privada de historia QA, revisión 22→23. Los cinco hitos tienen notas; dos están `achieved` y tres `planned` (40 %). El trasfondo se conserva; el diff confirma que no se perdieron el contexto narrativo ni los detalles/estados de hitos previos. Los estados solo son fixtures sintéticos y no hechos de partida. | VERIFICADO |
+| Notas por historia-sesión | La nota de la sesión archivada se conservó; se añadió una nota independiente a una sesión que permanece en preparación y explícitamente no registra juego. Una misma sesión archivada tiene notas distintas en dos historias. Importación UI: 1/1 aplicada, 0 fallos; exportación posterior `2026-12-05T12:02:52.092Z`. | VERIFICADO |
 | Escenas/recursos | Mesa QA muestra 4 escenas, recursos de localización y PNJ enlazados, selección y control de estado. | VERIFICADO |
 | Categorías IA anteriores | El informe `CIERRE_INTEGRACION_IA.md` registra importaciones aprobadas reales de recursos y capacidades PNJ, historias y participantes/perspectivas, relaciones, movimientos, tarjetas de conocimiento, sesiones, escenas y vínculos de recursos, con reexportación y revisión. | VERIFICADO POR CATEGORÍA; no se probaron todas las permutaciones de payload |
 | Alcance total del contrato | Suites completas actuales y previas cubren parser/API/web; las categorías funcionales del GOAL se ensayaron mediante propuestas reales entre ambas revisiones. No se ejecutaron 31 casos manuales independientes. | VERIFICADO EN ALCANCE; variantes exhaustivas no probadas |
-| Agente externo | Se verificaron los archivos fuente y el protocolo mediante ejemplos/estados reales; no se afirma ejecución dentro de otra conversación/agente. | SIMULADO, NO EJECUCIÓN EXTERNA |
+| Agente externo y protocolo V4 | Los 13 archivos del ZIP conservan los módulos V3; los requisitos de §§15–19 están integrados. Los tres mensajes exactos obligatorios aparecen en las instrucciones de sesión, propuestas e integración; se eliminó la prohibición contradictoria de `update_story_status`. Se verificó el protocolo mediante simulación con artefactos y estados reales; no se afirma ejecución en otra conversación/agente. | SIMULADO, NO EJECUCIÓN EXTERNA |
 
 ## Despliegue
 
@@ -60,3 +61,9 @@ La API y web se reconstruyeron y desplegaron; contenedores saludables, HTTP 200.
 ## Cierre final — 2026-12-05
 
 La suite HTTP añadió datos sintéticos desechables de narrador/crónica/historia/sesión, validó transiciones permitidas y prohibidas, revisión concurrente, conservación de hitos/resolución/vínculos y limpieza de los registros creados por la prueba. En el navegador se aprobaron propuestas de vinculación, progreso y estado con reexportación tras cada cambio; se rechazaron payloads incompletos y se bloqueó una revisión obsoleta. La crónica de navegador usada para QA es sintética; no se modificó una campaña real.
+
+### Último ciclo de importación/reexportación
+
+Se aprobó en el navegador la actualización de la nota de avance de la sesión de preparación vinculada a `QA E2E · La voz en el cristal`. El historial de importación mostró 1/1 aplicada y 0 fallos; el panel quedó sin propuestas cargadas pendientes. La exportación privada posterior (`2026-12-05T12:02:52.092Z`) verifica la revisión 23, cinco hitos con notas, 2/5 alcanzados y 3/5 planificados (40 %), trasfondo/contexto preservados y notas distintas por historia-sesión. Los archivos JSON QA permanecen fuera del repositorio/ZIP.
+
+El paquete V4 contiene exactamente 13 fuentes de agente; se verificaron integridad ZIP, ausencia de datos QA/credenciales y presencia exacta de los mensajes obligatorios de espera y finalización en las tres instrucciones operativas. La integración de agente externo se simuló; no se ejecutó ChatGPT externo.

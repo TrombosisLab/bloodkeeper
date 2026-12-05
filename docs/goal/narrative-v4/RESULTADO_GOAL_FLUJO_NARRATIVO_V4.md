@@ -4,15 +4,15 @@
 
 DIR-01 y DIR-02 están implementados en la Mesa de dirección. La exportación privada 1.5.0 conserva sesiones vinculadas y sus avances; el importador admite las tres operaciones de continuidad añadidas en el paquete V4 de código: `link_story_session`, `update_story_session_progress` y `update_story_status`. El Narrador mantiene aprobación manual, revisiones y privacidad.
 
-La validación de API y web pasó completa y la versión actual está desplegada en `.84`. Se hicieron importaciones sintéticas reales de las tres operaciones nuevas, se reexportó después de cada escritura, se bloqueó una propuesta obsoleta y se verificó la privacidad visual como Chuela y Flukke. La prueba del agente externo fue una simulación documentada, no una ejecución en otro chat.
+La validación de API y web pasó completa y la versión actual está desplegada en `.84`. Se hicieron importaciones sintéticas reales de las tres operaciones nuevas, se reexportó después de cada escritura, se bloqueó una propuesta obsoleta y se verificó la privacidad visual como Chuela y Flukke. El cierre añadió una importación manual aprobada de nota de avance y una nueva exportación privada: cinco hitos con notas, 2/5 alcanzados (40 %), dos sesiones vinculadas con notas diferenciadas y datos anteriores preservados. La prueba del agente externo fue una simulación documentada, no una ejecución en otro chat.
 
 ## Git y cambios
 
 - Rama local: `feature/narrative-workflow-director-84`.
 - Base: `main` en `0773f942505fb77eb85b59c319273854677e2fc1`.
 - HEAD al inicio de la implementación: `7a4c44b13d94783412b8d300b6c59fb879d478ac`.
-- Commit local de implementación: `650ab1c9b9116a1148b4ffe221e0df777af74384` (`feat(chronicles): close narrative director workflow`). Los informes, el paquete V4 y la cola se registraron en el commit documental `80d8d3190fe9a85c4a547db10e729f3b25d37551`.
-- Cierre adicional: `4baac48` permite archivar una historia activa según la transición canónica y añade cobertura de dominio, contrato web e integración HTTP. Los informes y el ZIP definitivo se registran en un commit documental local posterior.
+- Commit local de implementación: `650ab1c9b9116a1148b4ffe221e0df777af74384` (`feat(chronicles): close narrative director workflow`). Los informes/cola y el cierre de transición están en commits locales anteriores; `4baac48` permite archivar una historia activa con pruebas de dominio, contrato e integración HTTP.
+- El cierre documental y ZIP V4 quedaron registrados en `fde063f` (`docs: finalize narrative workflow v4 evidence`). Esta actualización final de evidencias se registrará en un commit documental local posterior a `fde063f`.
 - No se hizo push, merge ni PR; `main` no cambió. Los tres archivos no versionados previos (`" 2"`, `CIERRE_INTEGRACION_IA.md.orig`, `COLA_AUDITORIA_BLOODKEEPER.md.orig`) se conservaron fuera del commit.
 - Cambios del objetivo: Mesa de dirección, ficha rápida de interpretación, parser/importador/exportación y pruebas de propuestas, pruebas de lectura, esquema IA y SPEC-076.
 - Se dejaron fuera los archivos previos `CIERRE_INTEGRACION_IA.md.orig`, `COLA_AUDITORIA_BLOODKEEPER.md.orig` y `" 2"`.
@@ -52,3 +52,11 @@ El paquete V4 actualiza los archivos fuente del agente, pero no instala nada en 
 - Repaso visual responsive: se recorrieron Inicio, Personajes, Administración, Jugar, Recursos, Historia, Mapa, Sala de Investigación, Crónicas y Manual en escritorio (1366×900), tablet (1024×768) y móvil (390×844). No apareció desbordamiento horizontal del documento en esas secciones.
 - El hallazgo de solapamiento de las pestañas de Administración a 1024 px quedó corregido en los estilos desplegados. Revisión final: 1440 px (seis pestañas en una fila), 1024×768 (3×2) y 390×844 (una columna); sin solapamientos ni desbordamiento horizontal.
 - La inspección visual no sustituye pruebas manuales de todos los controles, navegadores ni dispositivos físicos.
+
+## Verificación posterior de hitos y notas por sesión — 2026-12-05
+
+- Se aprobó desde la interfaz del Narrador una propuesta real `update_story_session_progress` para la historia sintética `QA E2E · La voz en el cristal` (UUID `5caf9631-8d92-413f-bc8d-ad47e7c22166`), en la sesión que permanece en preparación. La nota expresa que no se registra avance jugado.
+- El historial privado de importaciones mostró 1 propuesta aplicada y 0 fallos. La nueva exportación privada se generó en `2026-12-05T12:02:52.092Z` y confirma revisión de historia 23 (antes 22).
+- La exportación confirma los cinco hitos con notas, 2 `achieved` + 3 `planned` = 40 %. La comparación con la exportación previa confirma igualdad de los cinco registros de hito y del contexto narrativo previo; el trasfondo oculto permanece, la nota de la sesión archivada no cambió y la nueva nota de preparación quedó guardada.
+- La sesión archivada tiene notas distintas en `La voz en el cristal` y `El faro que recuerda`; se confirma independencia por pareja historia-sesión. No se afirma que la sesión de preparación haya ocurrido ni que el fixture sea canon.
+- El panel de propuestas IA quedó sin archivo ni propuestas pendientes de aplicar. El JSON privado QA se conserva fuera del repositorio y del ZIP de instalación.
