@@ -2,28 +2,28 @@
 
 ## Resumen
 
-DIR-01 y DIR-02 están implementados en la Mesa de dirección. La exportación privada 1.5.0 conserva sesiones vinculadas y sus avances; el importador admite las tres operaciones de continuidad añadidas en el paquete V4 de código: `link_story_session`, `update_story_session_progress` y `update_story_status`. El Narrador mantiene aprobación manual, revisiones y privacidad.
+DIR-01 y DIR-02 están implementados en la Mesa de dirección. La exportación privada 1.6.0 conserva los vínculos historia-sesión y el contexto completo de escena; el importador acepta propuestas 1.0.0/1.1.0 y 32 operaciones, con `update_story_guide` disponible solo en envelope 1.1.0. El Narrador mantiene aprobación manual, revisiones y privacidad.
 
 La validación de API y web pasó completa y la versión actual está desplegada en `.84`. Se hicieron importaciones sintéticas reales de las tres operaciones nuevas, se reexportó después de cada escritura, se bloqueó una propuesta obsoleta y se verificó la privacidad visual como Chuela y Flukke. El cierre añadió una importación manual aprobada de nota de avance y una nueva exportación privada: cinco hitos con notas, 2/5 alcanzados (40 %), dos sesiones vinculadas con notas diferenciadas y datos anteriores preservados. La prueba del agente externo fue una simulación documentada, no una ejecución en otro chat.
 
 ## Git y cambios
 
-- Rama local: `feature/narrative-workflow-director-84`.
+- Rama local activa en `.84`: `feature/narrative-workflow-v5-84`.
 - Base: `main` en `0773f942505fb77eb85b59c319273854677e2fc1`.
 - HEAD al inicio de la implementación: `7a4c44b13d94783412b8d300b6c59fb879d478ac`.
-- Commit local de implementación: `650ab1c9b9116a1148b4ffe221e0df777af74384` (`feat(chronicles): close narrative director workflow`). Los informes/cola y el cierre de transición están en commits locales anteriores; `4baac48` permite archivar una historia activa con pruebas de dominio, contrato e integración HTTP.
-- El cierre documental y ZIP V4 quedaron registrados en `fde063f` (`docs: finalize narrative workflow v4 evidence`). Esta actualización final de evidencias se registrará en un commit documental local posterior a `fde063f`.
-- No se hizo push, merge ni PR; `main` no cambió. Los tres archivos no versionados previos (`" 2"`, `CIERRE_INTEGRACION_IA.md.orig`, `COLA_AUDITORIA_BLOODKEEPER.md.orig`) se conservaron fuera del commit.
+- Base: `main`/`origin/main` en `0773f942505fb77eb85b59c319273854677e2fc1`; implementación actual en `1bb3743`.
+- Corrección de la prueba de integración en commit local `df2094e`; los cuatro informes y el ZIP V4 quedan en el cierre documental local de la misma rama, sin incluir archivos del checkout anterior.
+- No se hizo push, merge ni PR; `main` no cambió.
 - Cambios del objetivo: Mesa de dirección, ficha rápida de interpretación, parser/importador/exportación y pruebas de propuestas, pruebas de lectura, esquema IA y SPEC-076.
 - Se dejaron fuera los archivos previos `CIERRE_INTEGRACION_IA.md.orig`, `COLA_AUDITORIA_BLOODKEEPER.md.orig` y `" 2"`.
 
 ## Evidencia técnica y despliegue
 
-- Validación final: API 1180/1180; web 2739/2739; integración HTTP del ciclo de vida 1/1. Build/typecheck incluido.
+- Validación final: API 1183/1183; web 2747/2747; integración HTTP 36 aprobadas de 37, 0 fallidas y 1 omitida por requerir PostgreSQL aislado. Build/typecheck incluido.
 - Prisma: 79 migraciones, esquema actualizado; no se añadió migración para este objetivo.
 - Web y API responden HTTP 200; contenedores saludables.
 - Registros completos en `.84`: `/tmp/bk-v4-api-final-current.log` y `/tmp/bk-v4-web-final-current.log`.
-- ZIP V4 definitivo: 13 fuentes, nombres originales conservados, integridad comprobada y sin credenciales ni datos de QA; SHA-256 `5e3f93666fca8c6a7c90ee051564e4023e2f3fb12f083d4269d82fc60b005d4e`.
+- ZIP V4 definitivo: 13 fuentes, nombres originales conservados, integridad comprobada y sin credenciales ni datos de QA; SHA-256 `2c9de6b3a6d8d98e9de61b71b9392a61613ec2e521d01f06c99c8535f6e6a642`.
 - Fuente V3: SHA-256 `c94e3db10be8a6d894018602e2d64f3cdccd2125d4ec5c18ca0826a66c9c7ef8`.
 
 ## Crónica QA revisable
@@ -39,7 +39,7 @@ Los nombres y valores iniciados por QA son ficticios y no representan canon. Chu
 3. En una escena, abrir la ficha del PNJ y revisar la pestaña **Interpretación**.
 4. Consultar el ejemplo y el protocolo de reexportación sucesiva en `PROPUESTAS_BLOODKEEPER.md` dentro del ZIP V4.
 5. Revisar la matriz de privacidad y los límites manuales/external-agent en `VALIDACION_FLUJO_NARRATIVO_V4.md`.
-6. Revisar los commits locales `650ab1c` y `4baac48` antes de decidir una publicación; no se ha enviado nada a GitHub.
+6. Revisar la rama local `feature/narrative-workflow-v5-84` y sus commits antes de decidir una publicación; no se ha enviado nada a GitHub.
 
 ## Límites
 

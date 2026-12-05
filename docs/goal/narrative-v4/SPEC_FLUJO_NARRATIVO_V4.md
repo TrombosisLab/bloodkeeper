@@ -6,13 +6,14 @@ Completar el flujo ya existente de preparación y dirección, y cubrir por propu
 
 ## Contratos de intercambio
 
-- Exportación privada del Narrador: `bloodkeeper.ai-narrative-context` **1.5.0**. El contrato 1.5 conserva 1.4 y añade `stories[].sessions[]` con identificador de sesión vinculada y `progressNotes` exacto, sin retirar `sessionIds[]`. La selección y las proyecciones privadas conservan sus límites.
-- Propuesta importable: `bloodkeeper.ai-proposals` **1.0.0**. El parser admite fuentes de exportación 1.0.0–1.5.0; el lote se previsualiza y cada propuesta requiere aprobación explícita en la app.
-- Hay **31 operaciones** admitidas según el esquema y SPEC-076 canónicos. V4 añade `link_story_session`, `update_story_session_progress` y `update_story_status` al conjunto previo.
+- Exportación privada del Narrador: `bloodkeeper.ai-narrative-context` **1.6.0**. Conserva los vínculos historia-sesión de 1.5 y añade el campo de lectura en voz alta (`readAloud`) en contexto de escena, manteniendo las proyecciones privadas.
+- Propuesta importable: `bloodkeeper.ai-proposals` **1.0.0 y 1.1.0**. El parser admite fuentes de exportación 1.0.0–1.6.0; `update_story_guide` requiere envelope 1.1.0. El lote se previsualiza y cada propuesta requiere aprobación explícita en la app.
+- Hay **32 operaciones** admitidas según el esquema y SPEC-076 canónicos. V4 añade continuidad historia-sesión y estado, y conserva `update_story_guide` como operación incremental de guía.
 - Para seguimiento, `update_story_session_progress` tiene como destino una historia existente y cambia solo `progressNotes` del vínculo existente. Exige revisión de historia, UUID de sesión y valor anterior exacto (incluido `null`). No cambia resumen, notas, estado ni campos propios de la sesión.
 - `link_story_session` vincula una sesión existente; tras aplicarla hay que reexportar y usar la revisión nueva para escribir el progreso. No se admiten UUID temporales ni dependencias resueltas dentro del mismo lote.
 - `update_story_status` usa exclusivamente estas transiciones canónicas y no altera hitos: `planned → active`, `planned|active|completed → archived` y `active → completed`. No se permiten retrocesos ni otras transiciones. Completar requiere una resolución no vacía y `confirmed: true`; archivar no equivale a completar.
 - Las revisiones compartidas se consumen operación por operación: aplicar, comprobar resultado, reexportar y preparar la siguiente propuesta con valores actuales.
+- `update_story_guide` aplica de 1 a 30 acciones allowlisted sobre una historia existente, preserva los datos no mencionados y requiere revisión actual; no admite borrados, desvinculaciones ni referencias temporales. Las tarjetas añadidas nacen ocultas.
 
 ## Mesa de dirección
 
@@ -35,7 +36,7 @@ La simulación de protocolo no equivale a afirmar que se ejecutó un agente exte
 
 ## Verificación de cierre — 2026-12-05
 
-La transición `active → archived` forma parte de la allowlist y cuenta con cobertura de dominio e integración HTTP, incluida la comprobación de que el archivo conserva resolución, hitos y vínculos narrativos. Recuentos finales: API 1180/1180, web 2739/2739 y prueba de integración HTTP del ciclo de vida 1/1. La suite web incluye build/typecheck. No se hicieron push ni merge.
+La transición `active → archived` forma parte de la allowlist y cuenta con cobertura de dominio e integración HTTP, incluida la comprobación de que el archivo conserva resolución, hitos y vínculos narrativos. Recuentos finales: API 1183/1183, web 2747/2747 e integración API 36 aprobadas, 0 fallidas y 1 omitida por depender de PostgreSQL aislado. Los builds incluyen typecheck. No se hicieron push ni merge.
 
 El ciclo final de QA de hitos y notas por historia-sesión se completó mediante aprobación manual en la interfaz y reexportación privada. La historia sintética avanzó de revisión 22 a 23; exportación generada `2026-12-05T12:02:52.092Z`. Los cinco hitos conservan su nota y estado, con dos alcanzados y tres planificados (40 %); el contexto/trasfondo existentes y la nota archivada se preservan. Se agregó una nota específica a una sesión que sigue en preparación, sin representarla como jugada. La misma sesión archivada mantiene textos de avance distintos en dos historias. La importación se aplicó 1/1; el panel IA no conserva propuestas pendientes.
 

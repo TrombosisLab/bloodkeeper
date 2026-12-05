@@ -6,13 +6,13 @@ Servidor de pruebas: `.84` (`192.168.1.84`). Crónica sintética: `QA E2E · 202
 
 | Componente | Resultado | Evidencia |
 |---|---:|---|
-| API — build + suite completa | 1180/1180, 0 fallos | `/tmp/bk-v4-api-final-closeout.log` |
-| Web — build + suite completa | 2739/2739, 0 fallos | `/tmp/bk-v4-web-final-closeout.log` |
-| Ciclo HTTP de estados de historia | 1/1, 0 fallos | `/tmp/bk-v4-story-lifecycle-integration-final.log` |
+| API — build + suite completa | 1183/1183, 0 fallos | `/tmp/bk-goal-v4-api-suite-20261205.log` |
+| Web — build + suite completa | 2747/2747, 0 fallos | `/tmp/bk-goal-v4-web-suite-mounted-api-20261205.log` |
+| Integración HTTP API | 37 total: 36 aprobadas, 0 fallidas, 1 omitida | `/tmp/bk-goal-v4-api-integration-final-20261205.log` |
 | Prisma | 79 migraciones, esquema al día | `npx prisma migrate status` |
 | Formato de cambios | limpio | `git diff --check` |
 
-Los builds incluyen typecheck; Vite puede mostrar su advertencia existente de chunk grande. No se modificaron pruebas para ocultar fallos.
+Los builds incluyen typecheck; Vite puede mostrar su advertencia existente de chunk grande. La suite web necesita montar `apps/api` porque algunos contratos leen fuentes API; la ejecución final montó ese árbol y pasó completa. La suite HTTP creó una crónica aislada por IDs aleatorios. Se corrigió su fixture: la escena negativa debe pertenecer a una sesión realmente no vinculada; el cleanup borra primero escenas y luego sesiones. El ensayo aislado de PostgreSQL permanece omitido por requerir una base efímera dedicada.
 
 ## Validación de aceptación
 
@@ -32,12 +32,12 @@ Los builds incluyen typecheck; Vite puede mostrar su advertencia existente de ch
 | Notas por historia-sesión | La nota de la sesión archivada se conservó; se añadió una nota independiente a una sesión que permanece en preparación y explícitamente no registra juego. Una misma sesión archivada tiene notas distintas en dos historias. Importación UI: 1/1 aplicada, 0 fallos; exportación posterior `2026-12-05T12:02:52.092Z`. | VERIFICADO |
 | Escenas/recursos | Mesa QA muestra 4 escenas, recursos de localización y PNJ enlazados, selección y control de estado. | VERIFICADO |
 | Categorías IA anteriores | El informe `CIERRE_INTEGRACION_IA.md` registra importaciones aprobadas reales de recursos y capacidades PNJ, historias y participantes/perspectivas, relaciones, movimientos, tarjetas de conocimiento, sesiones, escenas y vínculos de recursos, con reexportación y revisión. | VERIFICADO POR CATEGORÍA; no se probaron todas las permutaciones de payload |
-| Alcance total del contrato | Suites completas actuales y previas cubren parser/API/web; las categorías funcionales del GOAL se ensayaron mediante propuestas reales entre ambas revisiones. No se ejecutaron 31 casos manuales independientes. | VERIFICADO EN ALCANCE; variantes exhaustivas no probadas |
+| Alcance total del contrato | Suites completas actuales y previas cubren parser/API/web; las categorías funcionales se ensayaron mediante propuestas reales entre ambas revisiones. El catálogo actual tiene 32 operaciones; no se ejecutaron 32 casos manuales independientes. | VERIFICADO EN ALCANCE; variantes exhaustivas no probadas |
 | Agente externo y protocolo V4 | Los 13 archivos del ZIP conservan los módulos V3; los requisitos de §§15–19 están integrados. Los tres mensajes exactos obligatorios aparecen en las instrucciones de sesión, propuestas e integración; se eliminó la prohibición contradictoria de `update_story_status`. Se verificó el protocolo mediante simulación con artefactos y estados reales; no se afirma ejecución en otra conversación/agente. | SIMULADO, NO EJECUCIÓN EXTERNA |
 
 ## Despliegue
 
-La API y web se reconstruyeron y desplegaron; contenedores saludables, HTTP 200. Imágenes activas API `sha256:f51ceb346cdb645873f44df56604390dc4b0abc3b75978a7fedbc39b19ac789f`, web `sha256:3980859a9429171df2471d891ab2886800b2b20a047da8c7c4e9d640c19cdac9`. No se aplicaron migraciones nuevas.
+La API y web se reconstruyeron y desplegaron; contenedores saludables, HTTP 200. Imágenes activas API `sha256:82537f363e663edde05f1ce7b5ad1d2e7ace3fbd8820faadbdf8b02c2f64dcdf`, web `sha256:cd032e08de7928534a6dc81d4efd2bf4d8e07725e336fc1b17202566a2a8d325`. No se aplicaron migraciones nuevas.
 
 ## Limitaciones
 
