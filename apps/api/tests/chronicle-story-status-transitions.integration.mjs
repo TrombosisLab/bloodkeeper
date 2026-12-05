@@ -172,7 +172,7 @@ test('HTTP story lifecycle validates transitions, revision conflicts and preserv
     assert.equal(secondSessionResponse.status, 201, secondSessionResponse.text)
     const secondSessionId = secondSessionResponse.body.id
     const secondSceneResponse = await request(cookie, `/chronicles/${chronicleId}/sessions/${secondSessionId}/workspace/scenes`, 'POST', {
-      title: 'Escena sintética no vinculada', purpose: 'No debe poder referenciarse desde esta historia.', narrativePhase: null, intensity: null, narrativeContext: null, completed: false,
+      title: 'Escena sintética de sesión vinculada', purpose: 'Pertenece a una sesión que se incorpora a esta historia.', narrativePhase: null, intensity: null, narrativeContext: null, completed: false,
     })
     assert.equal(secondSceneResponse.status, 201, secondSceneResponse.text)
     const secondSceneId = secondSceneResponse.body.id
@@ -192,13 +192,18 @@ test('HTTP story lifecycle validates transitions, revision conflicts and preserv
     assert.equal(expandedContext.body.revision, 6)
     assert.equal(expandedContext.body.sessions.length, 2)
     assert.equal(expandedContext.body.sessions.find((session) => session.id === sessionId).progressNotes, progressNote)
+    const unlinkedSessionResponse = await request(cookie, `/chronicles/${chronicleId}/sessions`, 'POST', { title: 'Sesión sin vínculo para la prueba', summary: 'No se incorpora al contexto de esta historia.', narratorNotes: 'Datos ficticios y desechables.' })
+    assert.equal(unlinkedSessionResponse.status, 201, unlinkedSessionResponse.text)
+    const unlinkedSessionId = unlinkedSessionResponse.body.id
+    const unlinkedSceneResponse = await request(cookie, `/chronicles/${chronicleId}/sessions/${unlinkedSessionId}/workspace/scenes`, 'POST', { title: 'Escena en sesión no vinculada', purpose: 'No debe aceptarse como referencia en esta historia.', narrativePhase: null, intensity: null, narrativeContext: null, completed: false })
+    assert.equal(unlinkedSceneResponse.status, 201, unlinkedSceneResponse.text)
 
     const guideCardId = randomUUID()
     const guideForScene = (sceneId) => ({ cards: [{ id: guideCardId, kind: 'clue', state: 'hidden', title: 'Pista sintética de escena', summary: '', narratorNote: '', x: 80, y: 80, knowledge: { references: [{ kind: 'scene', id: sceneId }] } }], connections: [] })
     const acceptedSceneReference = await request(cookie, `${base}/${storyId}`, 'PATCH', { expectedRevision: 6, narratorGuide: guideForScene(firstSceneId) })
     assert.equal(acceptedSceneReference.status, 200, acceptedSceneReference.text)
     assert.equal(acceptedSceneReference.body.revision, 7)
-    const rejectedUnlinkedScene = await request(cookie, `${base}/${storyId}`, 'PATCH', { expectedRevision: 7, narratorGuide: guideForScene(secondSceneId) })
+    const rejectedUnlinkedScene = await request(cookie, `${base}/${storyId}`, 'PATCH', { expectedRevision: 7, narratorGuide: guideForScene(unlinkedSceneResponse.body.id) })
     assert.equal(rejectedUnlinkedScene.status, 400, rejectedUnlinkedScene.text)
     const unchangedGuide = await request(cookie, `${base}/${storyId}`, 'GET')
     assert.equal(unchangedGuide.status, 200)
@@ -248,6 +253,7 @@ test('HTTP story lifecycle validates transitions, revision conflicts and preserv
       await database.chronicleStoryReminder.deleteMany({ where: { chronicleId } })
       await database.chronicleStoryMilestone.deleteMany({ where: { chronicleId } })
       await database.chronicleStory.deleteMany({ where: { chronicleId } })
+      await database.chronicleSessionScene.deleteMany({ where: { chronicleId } })
       await database.chronicleSession.deleteMany({ where: { chronicleId } })
       await database.chronicleParticipant.deleteMany({ where: { chronicleId } })
       await database.chronicle.deleteMany({ where: { id: chronicleId } })
