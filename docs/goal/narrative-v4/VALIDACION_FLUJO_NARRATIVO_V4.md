@@ -28,7 +28,8 @@ Los builds incluyen typecheck; Vite puede mostrar su advertencia existente de ch
 | Privacidad Flukke | Misma comprobación en sesión independiente y crónica QA. | VERIFICADO |
 | Cinco hitos y contexto | Historia QA muestra los cinco hitos, estado y trasfondo; exportación/esquema preservan revisión y claves. No se marcaron hitos como hechos. | VERIFICADO |
 | Escenas/recursos | Mesa QA muestra 4 escenas, recursos de localización y PNJ enlazados, selección y control de estado. | VERIFICADO |
-| Operaciones existentes restantes | Incluidas en suites completas de parser/API/web; no se hicieron 31 importaciones manuales independientes por UI. | COBERTURA AUTOMATIZADA; MANUAL PARCIAL |
+| Categorías IA anteriores | El informe `CIERRE_INTEGRACION_IA.md` registra importaciones aprobadas reales de recursos y capacidades PNJ, historias y participantes/perspectivas, relaciones, movimientos, tarjetas de conocimiento, sesiones, escenas y vínculos de recursos, con reexportación y revisión. | VERIFICADO POR CATEGORÍA; no se probaron todas las permutaciones de payload |
+| Alcance total del contrato | Suites completas actuales y previas cubren parser/API/web; las categorías funcionales del GOAL se ensayaron mediante propuestas reales entre ambas revisiones. No se ejecutaron 31 casos manuales independientes. | VERIFICADO EN ALCANCE; variantes exhaustivas no probadas |
 | Agente externo | Se verificaron los archivos fuente y el protocolo mediante ejemplos/estados reales; no se afirma ejecución dentro de otra conversación/agente. | SIMULADO, NO EJECUCIÓN EXTERNA |
 
 ## Despliegue
@@ -38,5 +39,5 @@ La web fue reconstruida y recreada después de los cambios finales; contenedor s
 ## Limitaciones
 
 - La ejecución del agente conversacional de terceros se simuló; no había una sesión externa de agente disponible para ejecutar todo el protocolo de fases A/B.
-- La importación real en navegador cubrió las tres operaciones nuevas y un conflicto obsoleto. Las operaciones anteriores tienen cobertura automatizada, pero no se ensayó cada operación una por una en el navegador.
+- La importación real en navegador cubrió las tres operaciones nuevas y un conflicto obsoleto. Las categorías anteriores de aceptación se probaron con importaciones reales en la revisión documentada en `CIERRE_INTEGRACION_IA.md`; no se ensayaron todas las combinaciones posibles de payload ni 31 casos manuales independientes.
 - No se realizó una nueva simulación de tiradas o experiencia; no era necesaria para los cambios de dirección/importación de este GOAL.

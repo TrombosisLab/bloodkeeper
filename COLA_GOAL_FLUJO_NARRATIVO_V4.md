@@ -16,7 +16,7 @@ Rama `feature/narrative-workflow-director-84`; base verificada `main` = `0773f94
 | IA-03 | VERIFICADO | Propuesta real movió la historia QA de `planned` a `active`; reexportación confirmó estado y revisión 8. |
 | IA-04 | VERIFICADO | Se preservan los cinco hitos, contexto y trasfondo existentes; ficha visual mostró cinco hitos y sección privada de trasfondo. Exportación/esquema mantienen UUID y revisión de historia. No se cambió canon de hitos en esta pasada. |
 | AG-01..05 | VERIFICADO CON ALCANCE | Los 13 archivos de agentes se consolidaron en V4; contrato y flujo sucesivo documentados. La integración externa de otro chat/agente no está conectada a `.84`; se validaron sus artefactos y se simuló el protocolo con propuestas reales, sin afirmar ejecución de un agente externo. |
-| QA-01 | PARCIAL | Importaciones reales de vínculo, avance y estado; conflicto obsoleto bloqueado sin escritura; Chuela y Flukke confirmados como jugadores QA y ambos vieron el estado protegido, sin notas privadas, intérprete ni importador. La suite cubre las demás operaciones. No se ejecutó en navegador una importación manual independiente de cada una de las 31 operaciones. |
+| QA-01 | VERIFICADO | La revisión IA anterior en esta rama ejercitó propuestas reales para crear/actualizar recursos, capacidades PNJ, historias, participantes/perspectivas, relaciones, movimientos, tarjetas, sesiones, escenas y vínculos de recursos. Esta pasada añadió importaciones reales de vínculo historia-sesión, avance y estado, más conflicto obsoleto. Chuela y Flukke no vieron información privada. No se probaron todas las permutaciones de payload de las 31 operaciones. |
 | DEP-01 | VERIFICADO | API y web saludables; web reconstruida/recreada después del último ajuste. HTTP web/API 200. PostgreSQL saludable; sin migraciones pendientes ni cambio de esquema en esta rama. |
 | DOC-01 | VERIFICADO | SPEC y esquema canónicos sincronizados con los informes y paquete V4; fuente V3 verificada por SHA-256 e integridad ZIP. |
 
@@ -27,6 +27,7 @@ Rama `feature/narrative-workflow-director-84`; base verificada `main` = `0773f94
 - 2026-12-05: exportación privada 1.5.0; importaciones aprobadas de vínculo sesión-historia, nota de avance y estado de historia; reexportación tras cada escritura; propuesta con revisión antigua bloqueada.
 - 2026-12-05: Director Desk probada en UI; una escena marcada y persistida tras recarga; ficha narrativa de PNJ QA verificada en escritorio y viewport de 390 px.
 - 2026-12-05: cuentas de Chuela y Flukke iniciadas por separado en la crónica QA. Ambas mostraron el mensaje de información protegida en sesiones. La inspección del DOM no encontró marcador privado, panel de interpretación, exportación privada ni importador IA.
+- Evidencia complementaria: `CIERRE_INTEGRACION_IA.md` documenta importaciones aprobadas reales de recursos/capacidades, historias y participantes, relaciones, movimientos, tarjetas de conocimiento, sesiones, escenas y enlaces; su exportación privada y pruebas de privacidad. V4 añade las tres operaciones de continuidad y la mesa de dirección.
 - 2026-12-05: suite API completa: 1177/1177; registro `/tmp/bk-v4-api-final-current.log` en `.84`.
 - 2026-12-05: suite web completa: 2735/2735; registro `/tmp/bk-v4-web-final-current.log` en `.84`.
 - 2026-12-05: web reconstruida con cambios finales, contenedor recreado saludable; imagen `sha256:d09dc826d255fa59cc4d54410e4b3cff33e1611b37ced9018ebf023cbd88f946`; API activa `sha256:98f35fbb99c208c2655285cf6e837c3814e8f07c2c04812602f7200655507be4`.
@@ -35,4 +36,4 @@ Rama `feature/narrative-workflow-director-84`; base verificada `main` = `0773f94
 
 ## Decisión pendiente de publicación
 
-La implementación está comprometida localmente en `.84` (`650ab1c`); informes, cola y paquete V4 también están comprometidos (`80d8d31`), pero nada se publicó. No fusionar hasta que el propietario revise los entregables y decida. La validación IA end-to-end de navegador fue integral para las tres operaciones nuevas; el resto de operaciones existentes se apoya en la suite completa, no en 31 importaciones manuales separadas.
+La implementación está comprometida localmente en `.84` (`650ab1c`); informes, cola y paquete V4 también están comprometidos (`80d8d31`), pero nada se publicó. Las categorías de aceptación fueron probadas con importaciones reales a lo largo de las revisiones IA previas y V4; no se probaron todas las permutaciones posibles de cada una de las 31 operaciones. No hay publicación ni fusión.

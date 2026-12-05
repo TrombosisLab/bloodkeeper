@@ -42,4 +42,4 @@ Los nombres y valores iniciados por QA son ficticios y no representan canon. Chu
 
 ## Límites
 
-El paquete V4 actualiza los archivos fuente del agente, pero no instala nada en otro chat automáticamente. La ejecución dentro de otro agente se simuló y no se presenta como real. El navegador verificó de forma integral las operaciones nuevas de continuidad y el bloqueo de revisión; el resto de las operaciones cuenta con suite automatizada, no con una importación manual individual en UI. No publicar la rama hasta la revisión del propietario.
+El paquete V4 actualiza los archivos fuente del agente, pero no instala nada en otro chat automáticamente. La ejecución dentro de otro agente se simuló y no se presenta como real, conforme al procedimiento alternativo permitido en el GOAL. Las categorías funcionales previas se ejercitaron mediante importaciones reales según `CIERRE_INTEGRACION_IA.md`; esta pasada verificó de nuevo las operaciones nuevas de continuidad, el conflicto de revisión, dirección de escenas y privacidad. No se probaron todas las permutaciones posibles de payload. No publicar la rama hasta que el propietario revise y decida.
