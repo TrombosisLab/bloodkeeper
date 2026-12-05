@@ -1,0 +1,34 @@
+# Especificación de cierre — Flujo Narrativo BloodKeeper V4
+
+## Alcance
+
+Completar el flujo ya existente de preparación y dirección, y cubrir por propuestas aprobadas la continuidad entre una historia y sus sesiones. No se añade un proveedor IA ni una capa narrativa paralela. BloodKeeper conserva el canon; la conversación del agente no escribe ni aprueba cambios por sí sola.
+
+## Contratos de intercambio
+
+- Exportación privada del Narrador: `bloodkeeper.ai-narrative-context` **1.5.0**. El contrato 1.5 conserva 1.4 y añade `stories[].sessions[]` con identificador de sesión vinculada y `progressNotes` exacto, sin retirar `sessionIds[]`. La selección y las proyecciones privadas conservan sus límites.
+- Propuesta importable: `bloodkeeper.ai-proposals` **1.0.0**. El parser admite fuentes de exportación 1.0.0–1.5.0; el lote se previsualiza y cada propuesta requiere aprobación explícita en la app.
+- Hay **31 operaciones** admitidas según el esquema y SPEC-076 canónicos. V4 añade `link_story_session`, `update_story_session_progress` y `update_story_status` al conjunto previo.
+- Para seguimiento, `update_story_session_progress` tiene como destino una historia existente y cambia solo `progressNotes` del vínculo existente. Exige revisión de historia, UUID de sesión y valor anterior exacto (incluido `null`). No cambia resumen, notas, estado ni campos propios de la sesión.
+- `link_story_session` vincula una sesión existente; tras aplicarla hay que reexportar y usar la revisión nueva para escribir el progreso. No se admiten UUID temporales ni dependencias resueltas dentro del mismo lote.
+- `update_story_status` usa las transiciones canónicas del dominio y no altera hitos. Completar requiere resolución confirmada; archivar no equivale a completar.
+- Las revisiones compartidas se consumen operación por operación: aplicar, comprobar resultado, reexportar y preparar la siguiente propuesta con valores actuales.
+
+## Mesa de dirección
+
+- DIR-01: el Narrador marca/desmarca la escena seleccionada como realizada desde la Mesa. La lista muestra estados y el contador `X de Y`; la escritura usa la revisión vigente y no convierte el estado operativo en un suceso narrativo. Debe conservar borradores y presentar conflictos si la revisión cambia.
+- DIR-02: desde cada recurso vinculado a la escena se abre una ficha de lectura rápida con dos modos: ficha original e interpretación narrativa. Los campos se presentan mediante allowlist por tipo, traducidos a castellano, y se mantienen fuera de la vista de jugadores y de las proyecciones compartidas. Los valores mecánicos no se presentan como dossier de interpretación.
+
+## Agentes V4
+
+Los 13 archivos V3 conservan nombre y función creativa. El paquete V4 actualiza instrucciones generales, sesiones, propuestas, integración común, esquema y SPEC-076. El ciclo es retrospectiva de hechos reales → acuerdo del Narrador → propuesta → aprobación individual en BloodKeeper → verificación → nueva exportación → siguiente lote dependiente. En preparación, el agente usa la exportación más reciente para no repetir preguntas, identificar UUID reales y diferenciar tareas automáticas compatibles de las manuales.
+
+La simulación de protocolo no equivale a afirmar que se ejecutó un agente externo en otro chat. Ningún JSON se declara aplicado hasta confirmar la respuesta de BloodKeeper o la nueva exportación.
+
+## Privacidad y límites
+
+- Notas, preparación, dossiers privados y exportación privada pertenecen al Narrador. Para jugadores solo se proyecta contenido compartido según el contrato existente.
+- La aprobación de ideas por el Narrador y la aprobación técnica de cada propuesta en la interfaz son controles separados.
+- El cambio de escena realizada es operativo; no registra por sí mismo un acontecimiento.
+- No se añadió esquema de datos ni migración. No hay referencias temporales entre entidades creadas dentro de un lote. No vinculados/archivados no se editan por estas propuestas.
+- Fuera de alcance: rediseño, cambios de reglas V5, sincronización entre chats y nuevas operaciones no verificadas.
