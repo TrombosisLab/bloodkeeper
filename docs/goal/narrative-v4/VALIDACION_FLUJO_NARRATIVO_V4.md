@@ -68,3 +68,24 @@ La suite HTTP añadió datos sintéticos desechables de narrador/crónica/histor
 Se aprobó en el navegador la actualización de la nota de avance de la sesión de preparación vinculada a `QA E2E · La voz en el cristal`. El historial de importación mostró 1/1 aplicada y 0 fallos; el panel quedó sin propuestas cargadas pendientes. La exportación privada posterior (`2026-12-05T12:02:52.092Z`) verifica la revisión 23, cinco hitos con notas, 2/5 alcanzados y 3/5 planificados (40 %), trasfondo/contexto preservados y notas distintas por historia-sesión. Los archivos JSON QA permanecen fuera del repositorio/ZIP.
 
 El paquete V4 contiene exactamente 13 fuentes de agente; se verificaron integridad ZIP, ausencia de datos QA/credenciales y presencia exacta de los mensajes obligatorios de espera y finalización en las tres instrucciones operativas. La integración de agente externo se simuló; no se ejecutó ChatGPT externo.
+
+## Prueba visual de la mesa — 2026-12-06
+
+Entorno: `.84`, cuenta Narrador, ventana de navegador integrada. Se creó una crónica de QA nueva para aislar la prueba, una sesión, una escena y dos recursos sintéticos del Narrador. No se alteró una partida real ni se aplicaron migraciones.
+
+| Comprobación | Resultado |
+|---|---|
+| Entrada «Dirigir sesión» conserva la lista/selector y el resumen compacto de escena | VERIFICADO |
+| «Dirigir escena» presenta las ocho pestañas y el título/estado de la escena seleccionada | VERIFICADO |
+| Lectura en mesa distingue claramente el texto destinado a jugadores | VERIFICADO |
+| Localizaciones y PNJ muestran los recursos sintéticos enlazados | VERIFICADO |
+| Recursos abre la ficha del PNJ, muestra datos privados en modo Narrador y ofrece retorno a la escena | VERIFICADO |
+| Escape cierra el detalle, vuelve a la escena seleccionada y restaura el foco al botón de apertura | VERIFICADO |
+| API, base de datos o contrato IA modificados en este ajuste | NO; cambio web solamente |
+| Build y suite web sobre el árbol desplegado | 2753/2753; 0 fallos |
+| Build y suite API tras reconstruir imagen de prueba desde la rama | 1183/1183; 0 fallos |
+| Salud de web y respuesta HTTP | Healthy; HTTP 200 |
+
+El primer intento de suite API se ejecutó sobre una imagen anterior y reportó una aserción estática de test desfasada. Se comparó el test dentro de la imagen con el archivo versionado, se reconstruyó la imagen desde la rama y se repitió la suite completa: 1183/1183. No se modificó ni reinició el servicio API en ejecución.
+
+La captura visual de escritorio mostró el diálogo centrado, controles legibles y pestañas en una fila. Esta comprobación no incluye una nueva inspección visual de dispositivo móvil para el diálogo; permanecen vigentes las pruebas responsive y la revisión de viewports registradas en el cierre del 2026-12-05. Los registros QA sintéticos quedan en `.84` para revisión y no forman parte del ZIP de agente.

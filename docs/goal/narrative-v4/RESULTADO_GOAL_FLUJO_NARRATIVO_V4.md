@@ -60,3 +60,9 @@ El paquete V4 actualiza los archivos fuente del agente, pero no instala nada en 
 - La exportación confirma los cinco hitos con notas, 2 `achieved` + 3 `planned` = 40 %. La comparación con la exportación previa confirma igualdad de los cinco registros de hito y del contexto narrativo previo; el trasfondo oculto permanece, la nota de la sesión archivada no cambió y la nueva nota de preparación quedó guardada.
 - La sesión archivada tiene notas distintas en `La voz en el cristal` y `El faro que recuerda`; se confirma independencia por pareja historia-sesión. No se afirma que la sesión de preparación haya ocurrido ni que el fixture sea canon.
 - El panel de propuestas IA quedó sin archivo ni propuestas pendientes de aplicar. El JSON privado QA se conserva fuera del repositorio y del ZIP de instalación.
+
+## Addendum visual — 2026-12-06
+
+La mesa conserva su comportamiento de entrada: «Dirigir sesión» abre la zona con la lista/selector de escenas y el resumen compacto. La acción «Dirigir escena» abre el detalle amplio en ocho pestañas, sin reemplazar la lista. Se comprobó la separación entre lectura en mesa y datos privados, la navegación Localizaciones/PNJ/Recursos, el acceso a la ficha privada del Narrador y el retorno a la escena. Escape cierra y devuelve el foco al botón «Dirigir escena».
+
+La validación se realizó con una crónica, sesión, escena, PNJ y localización sintéticos nuevos en `.84`; no se modificaron datos de campaña ni la API/esquema. Los datos QA quedan en el servidor de pruebas para inspección manual. Build y suite web: 2753/2753, 0 fallos; suite API tras reconstruir la imagen de prueba: 1183/1183, 0 fallos. La web está saludable y responde HTTP 200. Este ajuste es exclusivamente de interfaz, así que las 13 fuentes de agente y su ZIP no requieren cambios.

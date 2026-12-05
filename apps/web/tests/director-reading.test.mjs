@@ -32,7 +32,7 @@ test('mantiene saltos y datos anidados sin identificadores internos', () => {
 })
 test('la consulta es común a todos los vínculos, de solo lectura, con salida y cancelación', async () => {
   const desk=await source('DirectorDesk.tsx'), sheet=await source('DirectorResourceSheet.tsx')
-  assert.match(desk,/links\.map\(r=>[\s\S]*?aria-haspopup="dialog"[\s\S]*?setOpened\(r\)/)
+  assert.match(desk,/visibleLinks\.map\(r=>[\s\S]*?aria-haspopup="dialog"[\s\S]*?setOpened\(r\)/)
   for(const part of ['showModal()', 'onCancel=', 'onClick={onDismiss}', 'trigger.focus(', 'c.abort()', 'data.summary', 'data.narratorNotes']) assert.ok(sheet.includes(part),part)
   assert.doesNotMatch(sheet,/method:\s*['"](?:POST|PATCH|PUT|DELETE)/)
 })

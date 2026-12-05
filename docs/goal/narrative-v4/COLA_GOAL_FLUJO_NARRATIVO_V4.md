@@ -1,6 +1,6 @@
 # Cola — GOAL BloodKeeper Flujo Narrativo V4
 
-Fecha de cierre de esta revisión: 2026-12-05 (Europe/Madrid). Servidor: `.84` de pruebas. No se trabajó en producción.
+Fecha de cierre de esta revisión: 2026-12-06 (Europe/Madrid). Servidor: `.84` de pruebas. No se trabajó en producción.
 
 Rama activa en `.84`: `feature/narrative-workflow-v5-84`, creada desde `origin/main` verificada en `0773f942505fb77eb85b59c319273854677e2fc1`. Código de implementación `1bb3743`; corrección de fixture/limpieza de integración `df2094e`. Los cuatro informes y el paquete actualizado están incluidos en el cierre documental local de esta rama. `main` no se modificó; no se hizo push ni merge. La rama de trabajo y el despliegue corresponden a `.84`, no a producción.
 
@@ -8,8 +8,8 @@ Rama activa en `.84`: `feature/narrative-workflow-v5-84`, creada desde `origin/m
 
 | ID | Estado | Evidencia |
 |---|---|---|
-| BASE-01 | VERIFICADO | Rama nueva desde `main`; API y web saludables; 79 migraciones y esquema Prisma al día. Validación final: API 1183/1183; web 2747/2747; integración: 36/36 de la suite HTTP y 1/1 del ensayo PostgreSQL aislado, 0 fallos en los 37 casos distintos. |
-| DIR-01 | VERIFICADO | Mesa del Narrador permite cambiar manualmente escena realizada/pendiente; contador 1/4; el estado sintético persistió tras recargar y volver a abrir. Revisiones/conflictos cubiertos por pruebas. |
+| BASE-01 | VERIFICADO | Rama nueva desde `main`; API y web saludables; 79 migraciones y esquema Prisma al día. Última validación: API 1183/1183; web 2753/2753; integración previa: 36/36 HTTP y 1/1 PostgreSQL aislado, 0 fallos en 37 casos distintos. |
+| DIR-01 | VERIFICADO | Se conserva la entrada existente a «Dirigir sesión», con su lista/selector de escenas y resumen compacto; «Dirigir escena» abre el detalle amplio por pestañas. El estado realizado/pendiente sigue siendo operativo y persistente; foco y selección se recuperan al cerrar. |
 | DIR-02 | VERIFICADO | Ficha rápida separa “Ver ficha” de “Interpretación”; incluye etiquetas castellanas, vista narrativa allowlisted y no mezcla mecánicas. Vista verificada con PNJ QA; el diálogo mide 351 px en viewport CSS de 390 px sin desbordamiento horizontal. |
 | IA-01 | VERIFICADO | Propuesta real aprobada vinculó una sesión QA existente a una historia; reexportación mostró vínculo y revisión nuevos. |
 | IA-02 | VERIFICADO | Propuesta real cambió `progressNotes` de `null` a nota sintética del vínculo historia-sesión; reexportación confirmó persistencia y revisión 7. |
@@ -43,3 +43,10 @@ Rama activa en `.84`: `feature/narrative-workflow-v5-84`, creada desde `origin/m
 La implementación está en `feature/narrative-workflow-v5-84`, rama local de `.84` nacida de `main`. No se hizo push ni merge. El flujo real cubrió vínculo de sesión, nota por historia-sesión, estados, hitos y conflicto obsoleto; la suite HTTP completa cubre también archivo y conservación de datos. No se probaron todas las permutaciones de payload de las 32 operaciones ni se ejecutó un agente externo en otro chat. La integración con el agente externo se simuló y se documenta como tal.
 
 La revisión visual responsive quedó cerrada: el solapamiento observado inicialmente en tablet está corregido y verificado, no queda como pendiente.
+
+## Addendum de mesa de dirección — 2026-12-06
+
+- Confirmado en `.84` que al entrar en «Dirigir sesión» se muestra la lista/selector habitual de escenas. No se sustituye ese flujo: el detalle de la escena seleccionada permanece compacto y el botón «Dirigir escena» abre una ventana amplia con ocho pestañas: Dirección, Lectura en mesa, Localizaciones, Pistas, PNJ, Tiradas, Consecuencias y Recursos.
+- La lectura destinada a jugadores aparece separada y rotulada como «LECTURA EN MESA · PARA LEER A LOS JUGADORES». La ficha rápida del recurso se abre encima del flujo de escena y vuelve a la escena sin perder la selección. Escape cierra la ventana y devuelve el foco al botón de apertura.
+- Prueba visual con crónica, sesión y escena QA nuevas, y dos recursos sintéticos del Narrador (PNJ y localización) enlazados a la escena. Se verificó su presencia en las pestañas correspondientes y la apertura de su ficha privada en la sesión del Narrador. No se cambió una crónica real ni se tocaron API, esquema o migraciones; los fixtures QA permanecen en `.84` para revisión.
+- Build y suite web de la revisión: 2753/2753, 0 fallos; suite API tras reconstruir la imagen de prueba desde la rama: 1183/1183, 0 fallos. Servicio web saludable y HTTP 200. No se modificó el contrato de exportación/importación IA, por lo que el ZIP de 13 fuentes de agente conserva su versión y SHA-256 anteriores.

@@ -20,6 +20,13 @@ Completar el flujo ya existente de preparación y dirección, y cubrir por propu
 - DIR-01: el Narrador marca/desmarca la escena seleccionada como realizada desde la Mesa. La lista muestra estados y el contador `X de Y`; la escritura usa la revisión vigente y no convierte el estado operativo en un suceso narrativo. Debe conservar borradores y presentar conflictos si la revisión cambia.
 - DIR-02: desde cada recurso vinculado a la escena se abre una ficha de lectura rápida con dos modos: ficha original e interpretación narrativa. Los campos se presentan mediante allowlist por tipo, traducidos a castellano, y se mantienen fuera de la vista de jugadores y de las proyecciones compartidas. Los valores mecánicos no se presentan como dossier de interpretación.
 
+### Entrada y detalle de escena
+
+- Al entrar en «Dirigir sesión» se conserva la lista/selector existente de escenas y la vista compacta de la escena activa. No se convierte la vista de entrada en una pantalla de detalle interminable.
+- «Dirigir escena» abre un diálogo amplio con ocho apartados: Dirección, Lectura en mesa, Localizaciones, Pistas, PNJ, Tiradas, Consecuencias y Recursos. Se reutilizan los datos narrativos y operativos de la escena; no se crea un sistema narrativo paralelo.
+- El texto para leer a jugadores se presenta en un bloque claramente rotulado y separado de notas/dossiers privados del Narrador. Los recursos vinculados se consultan desde la escena y su ficha permite regresar sin perder escena seleccionada.
+- Cerrar mediante Escape o el control visible restaura el foco a «Dirigir escena» y mantiene la selección. El cambio no altera las reglas de escritura, aprobación de propuestas, exportación ni privacidad.
+
 ## Agentes V4
 
 Los 13 archivos V3 conservan nombre y función creativa. El paquete V4 actualiza instrucciones generales, sesiones, propuestas, integración común, esquema y SPEC-076. El ciclo es retrospectiva de hechos reales → acuerdo del Narrador → propuesta → aprobación individual en BloodKeeper → verificación → nueva exportación → siguiente lote dependiente. En preparación, el agente usa la exportación más reciente para no repetir preguntas, identificar UUID reales y diferenciar tareas automáticas compatibles de las manuales.
@@ -41,3 +48,7 @@ La transición `active → archived` forma parte de la allowlist y cuenta con co
 El ciclo final de QA de hitos y notas por historia-sesión se completó mediante aprobación manual en la interfaz y reexportación privada. La historia sintética avanzó de revisión 22 a 23; exportación generada `2026-12-05T12:02:52.092Z`. Los cinco hitos conservan su nota y estado, con dos alcanzados y tres planificados (40 %); el contexto/trasfondo existentes y la nota archivada se preservan. Se agregó una nota específica a una sesión que sigue en preparación, sin representarla como jugada. La misma sesión archivada mantiene textos de avance distintos en dos historias. La importación se aplicó 1/1; el panel IA no conserva propuestas pendientes.
 
 Las instrucciones fuente V4 se contrastaron directamente con los apartados 15–19 del GOAL: contienen el proceso retrospectivo, fases A/B, cola recuperable y mensajes exactos de espera/cierre; la prohibición heredada de modificar el estado general de historias mediante JSON fue eliminada. Las instrucciones conservan los módulos V3. El agente de ChatGPT externo no se ejecutó; su secuencia se verificó mediante simulación documentada, sin atribuirla a una ejecución real.
+
+### Verificación visual adicional — 2026-12-06
+
+En `.84`, con datos QA sintéticos, se confirmó el flujo de entrada de la mesa y las ocho pestañas del diálogo de escena. Se enlazaron un PNJ y una localización de prueba; ambos aparecen en sus apartados y sus fichas abren desde Recursos. La ficha privada se mostró en sesión Narrador y su botón de retorno restauró la escena. La lectura en mesa tiene un rótulo explícito de audiencia. Escape cerró el diálogo y devolvió el foco a la acción de apertura. Sin cambios en API, Prisma ni contrato de agente. Suite web desplegada: 2753/2753; suite API reconstruida desde la rama: 1183/1183.
