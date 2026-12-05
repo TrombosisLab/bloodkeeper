@@ -20,6 +20,10 @@ const styles = await readFile(
   ),
   'utf8',
 )
+const visualStyles = await readFile(
+  new URL('../src/styles/bloodkeeper-visual-system.css', import.meta.url),
+  'utf8',
+)
 
 test('040-A autoriza la ruta solo con permiso administrativo', () => {
   assert.equal(hashForAppView('administration'), '#/administration')
@@ -78,6 +82,12 @@ test(
     )
   },
 )
+
+test('040-A tablet distribuye las pestañas de Administración en una cuadrícula legible', () => {
+  const tablet = visualStyles.match(/@media \(min-width: 761px\) and \(max-width: 1100px\) \{([\s\S]*?)\n\}/)?.[1] ?? ''
+  assert.match(tablet, /\.administration-hub__tabs\s*\{[^}]*display:\s*grid;[^}]*grid-template-columns:\s*repeat\(3,\s*minmax\(0,\s*1fr\)\)/)
+  assert.match(tablet, /\.administration-hub__tab\s*\{[^}]*min-width:\s*0;[^}]*white-space:\s*normal;/)
+})
 
 test(
   '040-A UX pliega Crear cuenta por defecto',
