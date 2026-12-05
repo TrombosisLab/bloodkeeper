@@ -64,6 +64,14 @@ test('Markdown y JSON incluyen motivaciones y trasfondo solo en exportación pri
   assert.ok(!buildChronicleContext(data.shared).includes('MIEDO_PRIVADO'))
   assert.throws(() => buildNarratorJson({ ...data, viewerUserId: 'player' }), /Solo el narrador/)
 })
+test('JSON 1.5 conserva sesión vinculada, estado y progressNotes por historia', () => {
+  const data = input()
+  data.stories[0].sessions = [{ id:'session-story-id', sessionNumber:8, title:'El archivo', realDate:null, status:'completed', progressNotes:'La historia descubre el vínculo.' }]
+  const json = JSON.parse(buildNarratorJson(data))
+  assert.equal(json.schemaVersion, '1.5.0')
+  assert.deepEqual(json.stories[0].sessions, [{ id:'session-story-id', sessionNumber:8, title:'El archivo', realDate:null, status:'completed', progressNotes:'La historia descubre el vínculo.' }])
+  assert.deepEqual(json.stories[0].sessionIds, ['session-story-id'])
+})
 test('la exportación privada incluye capacidades mecánicas de PNJ y excluye claves no válidas', () => {
   const data = input()
   data.narratorNpcs = [{ id:'npc-mechanics-id', chronicleId:'c', kind:'npc', name:'Guardia', metadata:{ npcDossier:{
@@ -74,7 +82,7 @@ test('la exportación privada incluye capacidades mecánicas de PNJ y excluye cl
   } } }]
   const json = JSON.parse(buildNarratorJson(data))
   const npc = json.narratorNpcs[0]
-  assert.equal(json.schemaVersion, '1.4.0')
+  assert.equal(json.schemaVersion, '1.5.0')
   assert.equal(npc.identity.clan, 'Nosferatu')
   assert.deepEqual(npc.capabilities.attributes, { Fuerza:4, Destreza:3 })
   assert.deepEqual(npc.capabilities.skills, { Pelea:4, Sigilo:5 })
@@ -117,7 +125,7 @@ test('las capacidades mecánicas de PJ son opt-in, allowlist privada y nunca pas
   const json = JSON.parse(buildNarratorJson(data, '2026-12-02T12:00:00.000Z', options))
   const markdown = buildNarratorContext(data, '2026-12-02T12:00:00.000Z', options)
   const character = json.playerCharacters[0]
-  assert.equal(json.schemaVersion, '1.4.0')
+  assert.equal(json.schemaVersion, '1.5.0')
   assert.deepEqual(json.selection, { scope:'complete', includedStoryCount:1, totalStoryCount:1, includedSessionCount:0, totalSessionCount:0, relatedResourcesIncluded:true, npcMechanicsIncluded:true, playerMechanicsIncluded:true, playerCharacterCount:1 })
   assert.deepEqual(Object.keys(character).sort(), ['advantages','attributes','blood','bloodSorceryRituals','damage','disciplines','humanity','id','identity','name','nature','oblivionCeremonies','skillSpecialties','skills','thinBloodAlchemy','thinBloodTraits'].sort())
   assert.deepEqual(character.attributes, { strength:4 })
@@ -242,7 +250,7 @@ test('versioned JSON includes private planning without treating pending scenes a
   data.backdropRevision = 7
   data.privateRelationships = { ownerId:'n', privateMap:{ cards:[], connections:[{ id:'edge-db-id', from:'a', to:'b', direction:'forward', relationType:'alliance', label:'', narrative:{ origin:'favor antiguo', trustLevel:2 } }] } }
   const json = JSON.parse(buildNarratorJson(data, '2026-11-30T00:00:00.000Z'))
-  assert.equal(json.schemaVersion, '1.4.0')
+  assert.equal(json.schemaVersion, '1.5.0')
   assert.equal(json.sessions[0].revision, 4)
   assert.equal(json.sessions[0].narrativeContext.openingHook, 'GANCHO_PRIVADO')
   assert.equal(json.sessions[0].scenes[0].status, 'pending')
@@ -430,7 +438,7 @@ test('AI export v1.4 includes safe NPC updates and the private library catalog',
   data.backdropRevision = 0
   data.privateRelationships = { ownerId: 'n', revision: 0, privateMap: { pages: [], cards: [{ id: 'relation-card-id', title: 'María', kind: 'npc', reference: { type: 'NPC', id: 'npc-id' } }], connections: [] }, sharedMap: { pages: [], cards: [], connections: [] } }
   const json = JSON.parse(buildNarratorJson(data))
-  assert.equal(json.schemaVersion, '1.4.0')
+  assert.equal(json.schemaVersion, '1.5.0')
   assert.deepEqual(json.resourceCatalog, [{ id: 'npc-id', kind: 'npc', name: 'María de los Santos', summary: 'Archivista', status: 'active', createdAt: '2026-12-01T10:00:00.000Z', updatedAt: '2026-12-03T10:00:00.000Z', linkedToCurrentChronicle: true }])
   assert.ok(!JSON.stringify(json.resourceCatalog).includes('NO_CATALOG'))
   assert.equal(json.narratorNpcs[0].updatedAt, data.narratorNpcs[0].updatedAt)

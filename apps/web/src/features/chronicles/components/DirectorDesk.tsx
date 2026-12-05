@@ -21,6 +21,7 @@ export function DirectorDesk({ chronicleId, sessionId, editable, onBack }: DeskP
   const [busy, setBusy] = useState(false)
   const lock = useRef(false)
   const [error, fail] = useState('')
+  const [notice, inform] = useState('')
   const [attempt, retry] = useState(0)
   useEffect(() => {
     let current = true
@@ -33,6 +34,28 @@ export function DirectorDesk({ chronicleId, sessionId, editable, onBack }: DeskP
     }).catch(() => { if (current) fail('No se pudieron cargar las escenas.') })
     return () => { current = false }
   }, [chronicleId, sessionId, editable, attempt])
+  async function updateSceneStatus(current: SessionWorkspaceScene) {
+    if (!editable || busy || lock.current) return
+    lock.current = true; setBusy(true); fail(''); inform('')
+    const completed = current.status !== 'completed'
+    try {
+      const updated = await sessionWorkspaceApi.updateScene(chronicleId, sessionId, current.id, current.revision, {
+        title: current.title, purpose: current.purpose, narrativePhase: current.narrativePhase,
+        intensity: current.intensity, narrativeContext: current.narrativeContext ?? null, completed,
+      })
+      setScenes(previous => (previous ?? []).map(item => item.id === updated.id ? updated : item))
+      inform(completed ? 'Escena marcada como realizada.' : 'Escena marcada como pendiente.')
+    } catch (reason) {
+      if (reason instanceof Error && reason.message === 'SESSION_WORKSPACE_REVISION_CONFLICT') {
+        try {
+          const latest = await sessionWorkspaceApi.load(chronicleId, sessionId)
+          setScenes(latest.scenes)
+          select(latest.scenes.some(item => item.id === current.id) ? current.id : (latest.scenes[0]?.id ?? ''))
+          fail('La escena cambió en otra pestaña. Se recargó su estado; revisa antes de volver a modificarla.')
+        } catch { fail('La escena cambió en otra pestaña y no se pudo recargar. Usa «Recargar escenas».') }
+      } else fail('No se pudo guardar el estado de la escena. Revisa la conexión y vuelve a cargar antes de reintentar.')
+    } finally { lock.current = false; setBusy(false) }
+  }
   async function createScene() {
     if (!editable || busy || lock.current || !title.trim()) return
     lock.current = true; setBusy(true); fail('')
@@ -47,6 +70,8 @@ export function DirectorDesk({ chronicleId, sessionId, editable, onBack }: DeskP
     <div className="director-bar"><div><small>SOLO NARRADOR</small><h3>Mesa de dirección</h3></div><button type="button" disabled={busy} onClick={onBack}>Volver a preparación</button></div>
     {error && <p role="alert">{error} <button disabled={busy} onClick={()=>retry(n=>n+1)}>Recargar escenas</button></p>}
     {!scenes && !error && <p role="status">Cargando escenas…</p>}
+    <p className="director-progress" aria-live="polite">{scenes ? `Escenas realizadas: ${scenes.filter(item => item.status === 'completed').length} de ${scenes.length}` : ''}</p>
+    <p role="status">{notice}</p>
     {scenes && <><div className="director-bar">
       {scenes.length > 0 && <label>Escena en tu mesa<select disabled={busy} value={id} onChange={e=>{select(e.target.value);setAdding(false)}}>{scenes.map(s=><option key={s.id} value={s.id}>{s.title}</option>)}</select></label>}
       {editable && !adding && <button type="button" disabled={busy} onClick={()=>setAdding(true)}>＋ Nueva escena</button>}
@@ -55,7 +80,8 @@ export function DirectorDesk({ chronicleId, sessionId, editable, onBack }: DeskP
       <label>Título de la nueva escena<input autoFocus required maxLength={160} value={title} onChange={e=>setTitle(e.target.value)} placeholder="Ej.: El almacén del puerto"/></label>
       <div className="director-actions"><button disabled={busy || !title.trim()}>Crear y abrir</button><button type="button" disabled={busy} onClick={()=>setAdding(false)}>Cancelar</button></div>
     </form>}
-    {scene && !adding ? <section className="director-scene"><small>ESCENA SELECCIONADA</small><h4>{scene.title}</h4>{scene.purpose && <p>{scene.purpose}</p>}
+    {scene && !adding ? <section className="director-scene"><small>ESCENA SELECCIONADA · {scene.status === 'completed' ? 'REALIZADA' : 'PENDIENTE'}</small><h4>{scene.title}</h4>{scene.purpose && <p>{scene.purpose}</p>}
+      {editable && <button type="button" disabled={busy} onClick={() => void updateSceneStatus(scene)}>{scene.status === 'completed' ? 'Marcar como pendiente' : 'Marcar como realizada'}</button>}
       <SceneResources key={scene.id} chronicleId={chronicleId} url={'/api/chronicles/'+chronicleId+'/sessions/'+sessionId+'/workspace/scenes/'+scene.id+'/resources'} editable={editable} onBusy={setBusy}/>
     </section> : !adding && <p>Aún no hay escenas en esta sesión.</p>}</>}
   </section>

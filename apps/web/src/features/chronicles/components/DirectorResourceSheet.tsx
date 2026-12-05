@@ -8,6 +8,22 @@ type Props = {
   onDismiss: () => void
 }
 const audiences = { narrator_only: 'Solo narrador', chronicle_participants: 'Todos los jugadores', selected_players: 'Jugadores seleccionados' }
+const narrativeKeys: Record<string, { dossier: string; fields: readonly string[] }> = {
+  npc: { dossier: 'npcDossier', fields: ['personality','valuesPrinciples','knownInformation','falseBeliefs','unknownInformation','ambition','currentDesire','deeperMotivation','internalConflict','interests','hiddenInterests','fears','loyalties','personalLimits','vulnerabilities','currentPlan','nextMove','actionConditions','threatResponse','speakingStyle','mannerisms','attitudeToPlayers','canOffer','asksInReturn'] },
+  organization: { dossier: 'organizationDossier', fields: ['trueObjective','motivations','hiddenInterests','longTermAmbitions','currentPriorities','internalConflicts','resourcesAndCapabilities','operationsInProgress','perceivedThreats','vulnerabilities','nextMoves','projectedConsequences'] },
+  location: { dossier: 'locationDossier', fields: ['trueHistory','atmosphere','sensoryDetails','currentSituation','inhabitants','hiddenAreas','threats','clues','security','nextMoves'] },
+  artifact: { dossier: 'artifactDossier', fields: ['trueOrigin','history','powers','activationConditions','costsAndRisks','limitations','hiddenProperties','nextMoves'] },
+  document: { dossier: 'documentDossier', fields: ['trueAuthor','authenticity','alterations','hiddenMeaning','revealedInformation','whoKnows','risks','nextMoves'] },
+}
+function narrativeRows(kind: string, metadata: unknown): ReturnType<typeof detailRows> {
+  const config = narrativeKeys[kind]
+  const source = metadata && typeof metadata === 'object' && !Array.isArray(metadata) ? metadata as Record<string, unknown> : {}
+  const dossier = source[config?.dossier]
+  const narrative = dossier && typeof dossier === 'object' && !Array.isArray(dossier) ? (dossier as Record<string, unknown>).narrative : null
+  if (!config || !narrative || typeof narrative !== 'object' || Array.isArray(narrative)) return []
+  const onlyNarrative = Object.fromEntries(config.fields.filter(field => Object.hasOwn(narrative, field)).map(field => [field, (narrative as Record<string, unknown>)[field]]))
+  return detailRows(onlyNarrative)
+}
 
 export function DirectorResourceSheet({ chronicleId, resource, kindLabel, onDismiss }: Props) {
   const dialog = useRef<HTMLDialogElement>(null)
@@ -16,6 +32,7 @@ export function DirectorResourceSheet({ chronicleId, resource, kindLabel, onDism
   const [error, setError] = useState('')
   const [attempt, retry] = useState(0)
   const [noImage, setNoImage] = useState(false)
+  const [view, setView] = useState<'sheet' | 'interpretation'>('sheet')
 
   useEffect(() => {
     const node = dialog.current
@@ -36,6 +53,7 @@ export function DirectorResourceSheet({ chronicleId, resource, kindLabel, onDism
   }, [chronicleId, resource, attempt])
 
   const rows = detailRows(data?.metadata)
+  const interpretation = narrativeRows(resource.kind, data?.metadata)
   return <dialog ref={dialog} className="director-reading-sheet" aria-labelledby={heading}
     onCancel={e => { e.preventDefault(); onDismiss() }}
     onClick={e => {
@@ -45,9 +63,16 @@ export function DirectorResourceSheet({ chronicleId, resource, kindLabel, onDism
     }}>
     <header><div><small>{kindLabel} · Consulta en mesa</small><h2 id={heading}>{data?.name || resource.name}</h2></div>
       <button type="button" autoFocus onClick={onDismiss}>Volver a la escena</button></header>
+    <nav className="director-reading-tabs" aria-label="Vista del recurso">
+      <button type="button" aria-pressed={view === 'sheet'} onClick={() => setView('sheet')}>Ver ficha</button>
+      <button type="button" aria-pressed={view === 'interpretation'} onClick={() => setView('interpretation')}>Interpretación</button>
+    </nav>
     <div className="director-reading-scroll">
       {error ? <div role="alert"><p>{error}</p><button type="button" onClick={()=>retry(n=>n+1)}>Reintentar</button></div> :
-        !data ? <p role="status">Cargando ficha…</p> : <>
+        !data ? <p role="status">Cargando ficha…</p> : view === 'interpretation' ? <section aria-label="Interpretación narrativa">
+          <h3>Interpretación narrativa</h3>
+          {interpretation.length ? <dl>{interpretation.map(([key,value],i)=><div key={i}><dt>{key}</dt><dd>{value}</dd></div>)}</dl> : <p>Sin información narrativa registrada para este recurso.</p>}
+        </section> : <>
           {!noImage && <img className="director-reading-image" src={'/api/chronicles/'+encodeURIComponent(chronicleId)+'/assets/'+(data.kind === 'npc' ? 'NPC' : data.kind === 'location' ? 'LOCATION' : 'RESOURCE')+'/'+encodeURIComponent(data.id)+'/image'} alt="" onError={()=>setNoImage(true)}/>}
           <section><h3>Descripción</h3><p>{data.summary || 'Todavía no hay descripción.'}</p></section>
           <section className="director-reading-private"><small>Solo narrador</small><h3>Notas privadas</h3>

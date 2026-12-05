@@ -2575,3 +2575,19 @@ select:focus {
     grid-row: auto !important;
   }
 }
+
+/* Administración: evita que las seis pestañas se compriman y solapen en tablet. */
+@media (min-width: 761px) and (max-width: 1100px) {
+  .administration-hub__tabs {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    align-items: stretch;
+    overflow: visible;
+  }
+
+  .administration-hub__tab {
+    min-width: 0;
+    white-space: normal;
+    text-align: center;
+  }
+}

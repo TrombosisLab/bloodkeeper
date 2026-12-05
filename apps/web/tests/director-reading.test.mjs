@@ -36,6 +36,28 @@ test('la consulta es común a todos los vínculos, de solo lectura, con salida y
   for(const part of ['showModal()', 'onCancel=', 'onClick={onDismiss}', 'trigger.focus(', 'c.abort()', 'data.summary', 'data.narratorNotes']) assert.ok(sheet.includes(part),part)
   assert.doesNotMatch(sheet,/method:\s*['"](?:POST|PATCH|PUT|DELETE)/)
 })
+test('la mesa permite marcar escenas realizadas y pendientes con revisión, conserva campos y muestra el contador', async () => {
+  const desk=await source('DirectorDesk.tsx')
+  assert.match(desk,/Escenas realizadas:[\s\S]*?completed.*?length/)
+  assert.match(desk,/Marcar como realizada/)
+  assert.match(desk,/Marcar como pendiente/)
+  assert.match(desk,/sessionWorkspaceApi\.updateScene\(chronicleId, sessionId, current\.id, current\.revision/)
+  for(const field of ['title: current.title','purpose: current.purpose','narrativePhase: current.narrativePhase','intensity: current.intensity','narrativeContext: current.narrativeContext']) assert.ok(desk.includes(field),field)
+  assert.match(desk,/SESSION_WORKSPACE_REVISION_CONFLICT/)
+  assert.match(desk,/sessionWorkspaceApi\.load\(chronicleId, sessionId\)/)
+})
+test('Interpretación muestra solo el dossier narrativo permitido para los cinco tipos', async () => {
+  const sheet=await source('DirectorResourceSheet.tsx')
+  for(const kind of ['npc','organization','location','artifact','document']) assert.ok(sheet.includes(`${kind}: { dossier:`),kind)
+  assert.match(sheet,/aria-pressed=\{view === 'interpretation'\}/)
+  assert.match(sheet,/Sin información narrativa registrada/)
+  assert.match(sheet,/config\.fields\.filter/)
+  assert.doesNotMatch(sheet,/attributes|skills|disciplines/)
+})
+test('traduce al español las etiquetas del dossier interpretativo', () => {
+  assert.deepEqual(detailRows({ambition:'Plan', currentDesire:'Ahora'}), [['Ambición','Plan'],['Deseo actual','Ahora']])
+})
+
 test('historial plegado al final; sigue permitiendo búsqueda, selección y paginación', async () => {
   const panel=await source('ChronicleSessionPanel.tsx'), css=await source('director-session-reading.css')
   const footer=panel.indexOf('<details className="session-history-footer"')

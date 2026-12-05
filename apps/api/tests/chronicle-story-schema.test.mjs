@@ -46,7 +46,7 @@ test('SPEC-060-A valida título, edición y lifecycle base', () => {
   assert.equal(canTransitionChronicleStory('planned', 'active'), true)
   assert.equal(canTransitionChronicleStory('planned', 'archived'), true)
   assert.equal(canTransitionChronicleStory('active', 'completed'), true)
-  assert.equal(canTransitionChronicleStory('active', 'archived'), false)
+  assert.equal(canTransitionChronicleStory('active', 'archived'), true)
   assert.equal(canTransitionChronicleStory('completed', 'archived'), true)
   assert.equal(canTransitionChronicleStory('completed', 'active'), false)
 })
