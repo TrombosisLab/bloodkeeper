@@ -15,7 +15,7 @@ test('narrator Markdown distinguishes session plans, actual outcomes, scenes and
 })
 
 test('private JSON export is versioned, narrator-gated, bounded, and deliberately excludes image/map payloads', () => {
-  assert.match(domain, /schema: 'bloodkeeper\.ai-narrative-context', schemaVersion: '1\.4\.0', privacy: 'narrator_private'/)
+  assert.match(domain, /schema: 'bloodkeeper\.ai-narrative-context', schemaVersion: '1\.5\.0', privacy: 'narrator_private'/)
   assert.match(domain, /capabilities/)
   assert.match(domain, /input\.viewerUserId !== input\.narratorId/)
   assert.match(domain, /EXPORT_MAX_BYTES/)

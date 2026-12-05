@@ -1,7 +1,7 @@
 const PROPOSAL_SCHEMA = 'bloodkeeper.ai-proposals'
 const PROPOSAL_VERSION = '1.0.0'
 const EXPORT_SCHEMA = 'bloodkeeper.ai-narrative-context'
-const EXPORT_VERSIONS = new Set(['1.0.0', '1.1.0', '1.2.0', '1.3.0', '1.4.0'])
+const EXPORT_VERSIONS = new Set(['1.0.0', '1.1.0', '1.2.0', '1.3.0', '1.4.0', '1.5.0'])
 export const MAX_PROPOSAL_BYTES = 1_048_576
 export const MAX_PROPOSALS = 50
 
@@ -11,7 +11,7 @@ const OPERATIONS = new Set([
   'resolve_clue', 'update_relationship', 'update_story_context', 'update_scene', 'update_npc_mechanics',
   'create_session', 'update_session', 'create_global_history_entry', 'update_global_history_entry',
   'update_world_move',
-  'update_story_participant',
+  'update_story_participant', 'link_story_session', 'update_story_session_progress', 'update_story_status',
   'update_knowledge_card',
   'create_world_move', 'create_relationship', 'create_knowledge_card', 'link_story_participant',
 ])
@@ -423,6 +423,36 @@ function validateStoryParticipants(value, label) {
     for (const field of fields) if (Object.hasOwn(participant, field)) text(participant[field], `${label}[${index}].${field}`, 4000, true)
   }
 }
+function validateLinkStorySession(proposal) {
+  requireRevisionTarget(proposal, 'story')
+  const fields = changeMap(proposal)
+  if (fields.size !== 1 || typeof fields.get('sessionId') !== 'string' || !UUID.test(fields.get('sessionId'))) throw new Error('Vincular sesión requiere un UUID de sesión y no admite otros cambios.')
+  if (!Array.isArray(proposal.expected.fields) || proposal.expected.fields.length !== 1 || proposal.expected.fields[0].field !== 'sessionIds' || !Array.isArray(proposal.expected.fields[0].value) || proposal.expected.fields[0].value.some(id => typeof id !== 'string' || !UUID.test(id))) throw new Error('Vincular sesión requiere la lista actual de sesiones de la historia para comprobar el conflicto.')
+  if (new Set(proposal.expected.fields[0].value).size !== proposal.expected.fields[0].value.length) throw new Error('La lista de sesiones esperada contiene duplicados.')
+  if (proposal.expected.fields[0].value.includes(fields.get('sessionId'))) throw new Error('La sesión ya figura vinculada a esta historia en la exportación.')
+}
+function validateUpdateStorySessionProgress(proposal) {
+  requireRevisionTarget(proposal, 'story')
+  const fields = changeMap(proposal)
+  if (typeof fields.get('sessionId') !== 'string' || !UUID.test(fields.get('sessionId')) || !fields.has('progressNotes')) throw new Error('El avance requiere identificar una sesión vinculada y su nota nueva.')
+  if ([...fields.keys()].some(field => !['sessionId', 'progressNotes'].includes(field))) throw new Error('El avance no puede modificar campos ajenos a la nota de progreso.')
+  text(fields.get('progressNotes'), 'progressNotes', 2000, true)
+  if (!Array.isArray(proposal.expected.fields)) throw new Error('El avance necesita los valores actuales de la sesión.')
+  const expected = new Map(proposal.expected.fields.map(item => [item.field, item.value]))
+  if (expected.size !== 2 || expected.get('sessionId') !== fields.get('sessionId') || !expected.has('progressNotes')) throw new Error('El avance debe comparar exactamente la sesión y la nota de progreso anterior.')
+  text(expected.get('progressNotes'), 'expected.progressNotes', 2000, true)
+}
+function validateUpdateStoryStatus(proposal) {
+  requireRevisionTarget(proposal, 'story')
+  const fields = changeMap(proposal)
+  if (!['planned', 'active', 'completed', 'archived'].includes(fields.get('status')) || [...fields.keys()].some(field => !['status', 'resolution', 'confirmed'].includes(field))) throw new Error('El estado propuesto para la historia no es válido.')
+  if (!Array.isArray(proposal.expected.fields) || proposal.expected.fields.length !== 1 || proposal.expected.fields[0].field !== 'status' || !['planned', 'active', 'completed', 'archived'].includes(proposal.expected.fields[0].value)) throw new Error('La transición necesita el estado actual esperado de la historia.')
+  const from = proposal.expected.fields[0].value, to = fields.get('status')
+  const allowed = (from === 'planned' && ['active', 'archived'].includes(to)) || (from === 'active' && ['completed', 'archived'].includes(to)) || (from === 'completed' && to === 'archived')
+  if (!allowed) throw new Error(`La transición de historia ${from} → ${to} no está permitida.`)
+  if (to === 'completed') { text(fields.get('resolution'), 'resolution', 8000); if (fields.get('confirmed') !== true) throw new Error('Completar requiere una resolución y confirmación explícita en la propuesta aprobada.') }
+  else if (fields.has('resolution') || fields.has('confirmed')) throw new Error('Solo la transición a completada admite resolución y confirmación.')
+}
 function validateUpdateStoryContext(proposal) {
   requireRevisionTarget(proposal, 'story')
   const fields = changeMap(proposal)
@@ -714,6 +744,9 @@ export function parseProposalDocument(source, chronicleId) {
     if (item.operation === 'update_knowledge_card') validateUpdateKnowledgeCard(item)
     if (item.operation === 'update_relationship') validateUpdateRelationship(item)
     if (item.operation === 'update_story_context') validateUpdateStoryContext(item)
+    if (item.operation === 'link_story_session') validateLinkStorySession(item)
+    if (item.operation === 'update_story_session_progress') validateUpdateStorySessionProgress(item)
+    if (item.operation === 'update_story_status') validateUpdateStoryStatus(item)
     if (item.operation === 'update_scene') validateUpdateScene(item)
     if (item.operation === 'update_npc_mechanics') validateUpdateNpcMechanics(item)
     if (item.operation === 'update_session') validateUpdateSession(item)
@@ -727,7 +760,7 @@ export function parseProposalDocument(source, chronicleId) {
     if (item.operation === 'create_relationship') validateCreateRelationship(item)
     if (item.operation === 'create_knowledge_card') validateCreateKnowledgeCard(item)
     if (item.operation === 'link_story_participant') validateLinkStoryParticipant(item)
-    return { ...item, supported: ['create_scene', 'update_story_milestone', 'link_resources', 'create_npc', 'create_resource', 'update_resource', 'update_npc', 'update_npc_motivation', 'create_story', 'update_story', 'create_event', 'record_consequence', 'resolve_clue', 'update_relationship', 'update_story_context', 'update_scene', 'update_npc_mechanics', 'create_session', 'update_session', 'create_global_history_entry', 'update_global_history_entry', 'update_world_move', 'update_story_participant', 'update_knowledge_card', 'create_world_move', 'create_relationship', 'create_knowledge_card', 'link_story_participant'].includes(item.operation) }
+    return { ...item, supported: ['create_scene', 'update_story_milestone', 'link_resources', 'create_npc', 'create_resource', 'update_resource', 'update_npc', 'update_npc_motivation', 'create_story', 'update_story', 'create_event', 'record_consequence', 'resolve_clue', 'update_relationship', 'update_story_context', 'update_scene', 'update_npc_mechanics', 'create_session', 'update_session', 'create_global_history_entry', 'update_global_history_entry', 'update_world_move', 'update_story_participant', 'link_story_session', 'update_story_session_progress', 'update_story_status', 'update_knowledge_card', 'create_world_move', 'create_relationship', 'create_knowledge_card', 'link_story_participant'].includes(item.operation) }
   })
   return { schema: root.schema, schemaVersion: root.schemaVersion, chronicleId: root.chronicleId, sourceExport, proposals }
 }

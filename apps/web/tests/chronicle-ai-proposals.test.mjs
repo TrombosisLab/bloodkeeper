@@ -3,6 +3,11 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { parseProposalDocument } from '../src/features/chronicles/domain/chronicle-ai-proposals.mjs'
+const proposalImportComponent = readFileSync(fileURLToPath(new URL('../src/features/chronicles/components/ChronicleAiProposalImport.tsx', import.meta.url)), 'utf8')
+
+test('applied proposals show a success message instead of their now-stale preview warning', () => {
+  assert.match(proposalImportComponent, /isApplied === 'done' \? 'Aplicada correctamente\./)
+})
 
 const chronicleId = '00000000-0000-4000-8000-000000000001'
 const sessionId = '00000000-0000-4000-8000-000000000003'
@@ -32,14 +37,29 @@ const resourceLink = { clientId: 'link-1', operation: 'link_resources', target: 
 const worldMoveCreate = { clientId:'move-create-1', operation:'create_world_move', target:null, expected:{revision:0}, changes:[{field:'title',value:'La policía rastrea el refugio'},{field:'worldMove.objective',value:'Encontrar a la coterie'},{field:'worldMove.status',value:'proposed'}] }
 const relationshipCreate = { clientId:'relationship-create-1', operation:'create_relationship', target:null, expected:{revision:0}, changes:[{field:'fromCardId',value:sceneId},{field:'toCardId',value:resourceId},{field:'relationType',value:'enemy'},{field:'direction',value:'forward'},{field:'narrative.reason',value:'Una deuda antigua'}] }
 const knowledgeCreate = { clientId:'knowledge-create-1', operation:'create_knowledge_card', target:{kind:'story',id:storyId}, expected:{revision:4}, changes:[{field:'card.kind',value:'clue'},{field:'card.title',value:'La carta sellada'},{field:'knowledge.classification',value:'rumor'},{field:'knowledge.references',value:[{kind:'npc',id:resourceId}]}] }
+const sessionLink = { clientId:'session-link-1', operation:'link_story_session', target:{kind:'story',id:storyId}, expected:{revision:4,fields:[{field:'sessionIds',value:[]}]}, changes:[{field:'sessionId',value:sessionId}] }
+const sessionProgress = { clientId:'session-progress-1', operation:'update_story_session_progress', target:{kind:'story',id:storyId}, expected:{revision:4,fields:[{field:'sessionId',value:sessionId},{field:'progressNotes',value:null}]}, changes:[{field:'sessionId',value:sessionId},{field:'progressNotes',value:'La sesión terminó con una pista.'}] }
+const storyStatus = { clientId:'story-status-1', operation:'update_story_status', target:{kind:'story',id:storyId}, expected:{revision:4,fields:[{field:'status',value:'planned'}]}, changes:[{field:'status',value:'active'}] }
 const participantLink = { clientId:'participant-link-1', operation:'link_story_participant', target:{kind:'story',id:storyId}, expected:{revision:4,fields:[{field:'participant.linked',value:false}]}, changes:[{field:'participant.id',value:resourceId},{field:'participant.kind',value:'npc'}] }
 
 function parse(proposals = [scene]) { return parseProposalDocument(JSON.stringify({ ...base, proposals }), chronicleId) }
 
+test('acepta las operaciones añadidas de historia y rechaza transiciones no canónicas', () => {
+  for (const proposal of [sessionLink, sessionProgress, storyStatus]) assert.equal(parse([proposal]).proposals[0].supported, true)
+  assert.throws(() => parse([{ ...storyStatus, changes:[{field:'status',value:'planned'}] }]), /transición/)
+  assert.throws(() => parse([{ ...sessionProgress, expected:{revision:4,fields:[{field:'sessionId',value:sessionId}]} }]), /exactamente/)
+  assert.throws(() => parse([{ ...sessionLink, expected:{revision:4,fields:[{field:'sessionIds',value:[sessionId]}]} }]), /vinculada/)
+})
 test('accepts a same-chronicle scene proposal as reviewable and supported', () => {
   const result = parse()
   assert.equal(result.proposals[0].supported, true)
   assert.equal(result.proposals[0].changes[1].value, 'La cámara')
+})
+test('accepts proposals based on narrator export schema 1.5.0 and keeps 1.4 compatibility', () => {
+  const latest = { ...base, sourceExport: { ...base.sourceExport, schemaVersion: '1.5.0' }, proposals: [scene] }
+  assert.equal(parseProposalDocument(JSON.stringify(latest), chronicleId).proposals[0].supported, true)
+  const previous = { ...base, sourceExport: { ...base.sourceExport, schemaVersion: '1.4.0' }, proposals: [scene] }
+  assert.equal(parseProposalDocument(JSON.stringify(previous), chronicleId).proposals[0].supported, true)
 })
 test('accepts proposals based on the additive narrator export schema 1.1.0', () => {
   const document = { ...base, sourceExport: { ...base.sourceExport, schemaVersion: '1.1.0' }, proposals: [scene] }

@@ -23,7 +23,7 @@ const storyGateway = createChronicleStoryGateway()
 const auditApi = createChronicleAiProposalAuditApi()
 const operationLabels: Record<string, string> = {
   create_npc: 'Crear PNJ', create_resource: 'Crear recurso', update_resource: 'Actualizar recurso', update_npc: 'Actualizar PNJ', create_story: 'Crear historia', update_story: 'Actualizar historia',
-  update_story_milestone: 'Actualizar hito de historia', create_scene: 'Crear escena',
+  update_story_milestone: 'Actualizar hito de historia', link_story_session: 'Vincular sesión a historia', update_story_session_progress: 'Actualizar avance de sesión', update_story_status: 'Actualizar estado de historia', create_scene: 'Crear escena',
   link_resources: 'Vincular recursos', create_event: 'Crear suceso',
   update_npc_motivation: 'Actualizar motivación de PNJ', record_consequence: 'Registrar consecuencia', create_session: 'Crear sesión planificada', update_session: 'Actualizar sesión', update_world_move: 'Actualizar movimiento del mundo',
   resolve_clue: 'Resolver pista', update_relationship: 'Actualizar relación', update_story_context: 'Actualizar trasfondo de historia', update_story_participant: 'Actualizar perspectiva de participante', update_scene: 'Actualizar escena', update_npc_mechanics: 'Actualizar capacidades de PNJ',
@@ -357,6 +357,29 @@ function inspectProposal(
     if (stories.some(item => item.title.trim().toLocaleLowerCase() === title.toLocaleLowerCase())) return { level: 'blocked', message: 'Ya existe una historia con ese título en esta crónica.' }
     return { level: 'ready', message: 'Se creará una historia planificada y privada del narrador. Sus hitos permanecerán pendientes.', before: 'No existe', after: title }
   }
+  if (['link_story_session', 'update_story_session_progress', 'update_story_status'].includes(proposal.operation) && proposal.target) {
+    const story = stories.find(item => item.id === proposal.target?.id)
+    if (!story) return { level: 'blocked', message: 'La historia no existe en esta crónica o no es accesible.' }
+    if (story.revision !== proposal.expected?.revision) return { level: 'blocked', message: 'La historia cambió desde la exportación. Vuelve a exportar y revisar.' }
+    const values = changesOf(proposal)
+    if (proposal.operation === 'link_story_session') {
+      const expectedIds = proposal.expected?.fields?.find(item => item.field === 'sessionIds')?.value
+      if (!Array.isArray(expectedIds) || !sameValue(story.sessions.map(item => item.id), expectedIds)) return { level: 'blocked', message: 'Los vínculos de sesión cambiaron desde la exportación.' }
+      if (!sessions.some(item => item.id === values.sessionId)) return { level: 'blocked', message: 'La sesión ya no existe en esta crónica.' }
+      if (story.sessions.some(item => item.id === values.sessionId)) return { level: 'blocked', message: 'La sesión ya está vinculada a esta historia.' }
+      return { level: 'ready', message: `Se vinculará a «${story.title}». Se conservarán el resto de sesiones y participantes.`, before: 'Sin vínculo', after: sessions.find(item => item.id === values.sessionId)?.title ?? String(values.sessionId) }
+    }
+    if (proposal.operation === 'update_story_session_progress') {
+      const session = story.sessions.find(item => item.id === values.sessionId)
+      if (!session) return { level: 'blocked', message: 'La sesión ya no está vinculada a esta historia.' }
+      const expected = new Map((proposal.expected?.fields ?? []).map(item => [item.field, item.value]))
+      if (expected.get('sessionId') !== session.id || !sameValue(session.progressNotes ?? null, expected.get('progressNotes'))) return { level: 'blocked', message: 'La nota de avance cambió desde la exportación.' }
+      return { level: 'ready', message: `Solo se actualizará el avance de «${session.title ?? 'Sesión'}» en «${story.title}». No se tocarán notas ni estado de la sesión.`, before: valueLabel(session.progressNotes), after: valueLabel(values.progressNotes) }
+    }
+    const expectedStatus = proposal.expected?.fields?.find(item => item.field === 'status')?.value
+    if (story.status !== expectedStatus) return { level: 'blocked', message: 'El estado de la historia cambió desde la exportación.' }
+    return { level: 'ready', message: `La historia «${story.title}» cambiará de ${story.status} a ${String(values.status)} mediante la transición canónica. No se modificarán hitos ni vínculos.`, before: story.status, after: String(values.status) }
+  }
   if (proposal.operation === 'update_story' && proposal.target) {
     const story = stories.find(item => item.id === proposal.target?.id)
     if (!story) return { level: 'blocked', message: 'La historia no existe en esta crónica o no es accesible.' }
@@ -571,7 +594,7 @@ function reviewProposals(
       : proposal.operation === 'update_world_move' || proposal.operation === 'create_world_move' ? 'world-move-board'
       : proposal.operation === 'link_resources'
         ? `link:${proposal.target?.id}:${String(fields.resourceId)}`
-          : proposal.operation === 'update_story_milestone' || proposal.operation === 'record_consequence' || proposal.operation === 'resolve_clue' || proposal.operation === 'update_story_context' || proposal.operation === 'update_story_participant' || proposal.operation === 'link_story_participant' || proposal.operation === 'update_knowledge_card' || proposal.operation === 'create_knowledge_card' || proposal.operation === 'update_story'
+          : ['link_story_session','update_story_session_progress','update_story_status'].includes(proposal.operation) || proposal.operation === 'update_story_milestone' || proposal.operation === 'record_consequence' || proposal.operation === 'resolve_clue' || proposal.operation === 'update_story_context' || proposal.operation === 'update_story_participant' || proposal.operation === 'link_story_participant' || proposal.operation === 'update_knowledge_card' || proposal.operation === 'create_knowledge_card' || proposal.operation === 'update_story'
           ? `story:${proposal.target?.id}`
           : proposal.operation === 'create_story' ? `story:${String(fields.title).trim().toLocaleLowerCase()}`
             : proposal.operation === 'create_event' ? `event:${String(fields.title).trim().toLocaleLowerCase()}`
@@ -627,7 +650,7 @@ export function ChronicleAiProposalImport({ chronicle }: { readonly chronicle: C
     try {
       if (file.size > MAX_PROPOSAL_BYTES) throw new Error('El archivo supera el límite de 1 MiB.')
       const parsed = parseProposalDocument(await file.text(), chronicle.id)
-      const needsStories = parsed.proposals.some(item => ['update_story', 'update_story_milestone', 'create_story', 'record_consequence', 'resolve_clue', 'update_story_context', 'update_story_participant', 'update_knowledge_card', 'create_knowledge_card', 'link_story_participant'].includes(item.operation))
+      const needsStories = parsed.proposals.some(item => ['update_story', 'update_story_milestone', 'create_story', 'record_consequence', 'resolve_clue', 'update_story_context', 'update_story_participant', 'update_knowledge_card', 'create_knowledge_card', 'link_story_participant', 'link_story_session', 'update_story_session_progress', 'update_story_status'].includes(item.operation))
       const needsEvents = parsed.proposals.some(item => item.operation === 'create_event')
       const needsNpcs = parsed.proposals.some(item => ['create_npc', 'update_npc', 'update_npc_motivation', 'update_npc_mechanics', 'link_story_participant'].includes(item.operation))
       const needsStoryCharacters = parsed.proposals.some(item => item.operation === 'link_story_participant' && changesOf(item)['participant.kind'] === 'character')
@@ -970,6 +993,36 @@ export function ChronicleAiProposalImport({ chronicle }: { readonly chronicle: C
           const currentEvents = await chronicleGateway.events(chronicle.id)
           if (currentEvents.some(item => item.title.trim().toLocaleLowerCase() === String(fields.title).trim().toLocaleLowerCase())) throw new Error('Ya se registró un suceso con ese título; no se duplicó.')
           await chronicleGateway.createEvent(chronicle.id, { title: String(fields.title), description: typeof fields.description === 'string' ? fields.description : null, narratorNotes: typeof fields.narratorNotes === 'string' ? fields.narratorNotes : null, narrativeTimeLabel: typeof fields.narrativeTimeLabel === 'string' ? fields.narrativeTimeLabel : null, realDate: typeof fields.realDate === 'string' ? fields.realDate : null })
+        } else if (proposal.operation === 'link_story_session' && proposal.target) {
+          const currentStories = await storyGateway.list(chronicle.id)
+          const story = currentStories.items.find(item => item.id === proposal.target?.id)
+          const expectedIds = proposal.expected?.fields?.find(item => item.field === 'sessionIds')?.value
+          const sessionId = String(fields.sessionId)
+          if (!story || story.revision !== proposal.expected?.revision || !Array.isArray(expectedIds) || !sameValue(story.sessions.map(item => item.id), expectedIds)) throw new Error('La historia o sus vínculos de sesión cambiaron; vuelve a exportar y revisar.')
+          if (!sessions.some(item => item.id === sessionId)) throw new Error('La sesión ya no existe en esta crónica.')
+          if (story.sessions.some(item => item.id === sessionId)) throw new Error('La sesión ya está vinculada a esta historia.')
+          const updated = await storyGateway.replaceContext(chronicle.id, story.id, { expectedRevision: story.revision, sessionIds: [...story.sessions.map(item => item.id), sessionId], eventIds: story.events.map(item => item.id), characterIds: story.characters.map(item => item.id), npcIds: story.npcs.map(item => item.id), locationIds: story.locations.map(item => item.id), organizationIds: (story.organizations ?? []).map(item => item.id) })
+          setStories(current => current.map(item => item.id === updated.id ? updated : item))
+        } else if (proposal.operation === 'update_story_session_progress' && proposal.target) {
+          const currentStories = await storyGateway.list(chronicle.id)
+          const story = currentStories.items.find(item => item.id === proposal.target?.id)
+          const sessionId = String(fields.sessionId)
+          const session = story?.sessions.find(item => item.id === sessionId)
+          const expected = new Map((proposal.expected?.fields ?? []).map(item => [item.field, item.value]))
+          if (!story || story.revision !== proposal.expected?.revision || !session) throw new Error('La historia o su sesión vinculada cambiaron; vuelve a exportar y revisar.')
+          if (expected.get('sessionId') !== sessionId || !sameValue(session.progressNotes ?? null, expected.get('progressNotes'))) throw new Error('La nota de avance cambió; no se escribió nada.')
+          const updated = await storyGateway.updateSessionProgress(chronicle.id, story.id, sessionId, { expectedRevision: story.revision, progressNotes: fields.progressNotes as string | null })
+          setStories(current => current.map(item => item.id === updated.id ? updated : item))
+        } else if (proposal.operation === 'update_story_status' && proposal.target) {
+          const currentStories = await storyGateway.list(chronicle.id)
+          const story = currentStories.items.find(item => item.id === proposal.target?.id)
+          const expectedStatus = proposal.expected?.fields?.find(item => item.field === 'status')?.value
+          if (!story || story.revision !== proposal.expected?.revision || story.status !== expectedStatus) throw new Error('La historia cambió; vuelve a exportar y revisar la transición.')
+          const nextStatus = fields.status
+          const updated = nextStatus === 'active' ? await storyGateway.activate(chronicle.id, story.id, story.revision)
+            : nextStatus === 'archived' ? await storyGateway.archive(chronicle.id, story.id, story.revision)
+              : await storyGateway.complete(chronicle.id, story.id, { expectedRevision: story.revision, operationId: createProposalUuid(), resolution: String(fields.resolution), confirmed: true })
+          setStories(current => current.map(item => item.id === updated.id ? updated : item))
         } else if (proposal.operation === 'update_story_context' && proposal.target) {
           const currentStories = await storyGateway.list(chronicle.id)
           const story = currentStories.items.find(item => item.id === proposal.target?.id)
@@ -1232,7 +1285,7 @@ export function ChronicleAiProposalImport({ chronicle }: { readonly chronicle: C
                   <div><strong>{operationLabels[proposal.operation] ?? proposal.operation}</strong><small>{proposal.clientId} · {isApplied === 'done' ? 'Aplicada' : isApplied === 'failed' ? 'Falló; revisar estado' : review.level === 'ready' ? 'Lista para revisión' : review.level === 'blocked' ? 'Bloqueada' : 'Pendiente de implementar'}</small></div>
                 </div>
                 {review.before !== undefined ? <div className="chronicle-ai-proposals__diff"><div><small>ANTES</small><pre>{review.before}</pre></div><div><small>PROPUESTA</small><pre>{review.after}</pre></div></div> : null}
-                <p>{review.message}</p>
+                <p>{isApplied === 'done' ? 'Aplicada correctamente. Exporta de nuevo para revisar y preparar cambios sucesivos.' : review.message}</p>
                 {proposal.reason ? <details><summary>Motivo indicado por la IA</summary><p>{proposal.reason}</p></details> : null}
                 {proposal.sourceRefs?.length ? <div className="chronicle-ai-proposals__source-refs"><small>Referencias de origen (no verificadas contra la crónica): {proposal.sourceRefs.map(item => `${item.kind} · ${item.id}`).join(' / ')}</small></div> : null}
                 <details><summary>Detalle de campos</summary><p>El valor previo solo se muestra si la propuesta lo incluye. La revisión de arriba indica si los datos comparables siguen coincidiendo.</p><dl>{proposal.changes.map(change => {
