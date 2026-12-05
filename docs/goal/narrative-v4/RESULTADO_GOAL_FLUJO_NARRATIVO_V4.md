@@ -11,7 +11,7 @@ La validación de API y web pasó completa y la versión actual está desplegada
 - Rama local: `feature/narrative-workflow-director-84`.
 - Base: `main` en `0773f942505fb77eb85b59c319273854677e2fc1`.
 - HEAD al inicio de la implementación: `7a4c44b13d94783412b8d300b6c59fb879d478ac`.
-- Commit local de implementación: `650ab1c9b9116a1148b4ffe221e0df777af74384` (`feat(chronicles): close narrative director workflow`). HEAD final de esta revisión: `650ab1c9b9116a1148b4ffe221e0df777af74384`.
+- Commit local de implementación: `650ab1c9b9116a1148b4ffe221e0df777af74384` (`feat(chronicles): close narrative director workflow`). Los informes, el paquete V4 y la cola se registraron en el commit documental `80d8d3190fe9a85c4a547db10e729f3b25d37551`.
 - No se hizo push, merge ni PR; `main` no cambió. Los tres archivos no versionados previos (`" 2"`, `CIERRE_INTEGRACION_IA.md.orig`, `COLA_AUDITORIA_BLOODKEEPER.md.orig`) se conservaron fuera del commit.
 - Cambios del objetivo: Mesa de dirección, ficha rápida de interpretación, parser/importador/exportación y pruebas de propuestas, pruebas de lectura, esquema IA y SPEC-076.
 - Se dejaron fuera los archivos previos `CIERRE_INTEGRACION_IA.md.orig`, `COLA_AUDITORIA_BLOODKEEPER.md.orig` y `" 2"`.

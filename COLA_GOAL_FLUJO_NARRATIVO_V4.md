@@ -35,4 +35,4 @@ Rama `feature/narrative-workflow-director-84`; base verificada `main` = `0773f94
 
 ## Decisión pendiente de publicación
 
-La implementación está comprometida localmente en `.84`, pero no publicada. No fusionar hasta que el propietario revise los entregables y decida. La validación IA end-to-end de navegador fue integral para las tres operaciones nuevas; el resto de operaciones existentes se apoya en la suite completa, no en 31 importaciones manuales separadas.
+La implementación está comprometida localmente en `.84` (`650ab1c`); informes, cola y paquete V4 también están comprometidos (`80d8d31`), pero nada se publicó. No fusionar hasta que el propietario revise los entregables y decida. La validación IA end-to-end de navegador fue integral para las tres operaciones nuevas; el resto de operaciones existentes se apoya en la suite completa, no en 31 importaciones manuales separadas.
