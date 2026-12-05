@@ -10,6 +10,7 @@ import type { ChronicleApiSnapshot, ChronicleSessionApiSnapshot } from '../../ch
 import { notebookApi } from '../../notebook/infrastructure/notebook.api'
 import { chronicleSpaceBoardPersonalApi } from '../infrastructure/chronicle-space-board-personal.api'
 import { RelationshipMaps } from './RelationshipMaps'
+import { buildRelationshipReferenceOptions } from '../domain/relationship-map-reference-options.mjs'
 import { ChronicleSpaceBoardConflictError, chronicleSpaceBoardApi } from '../infrastructure/chronicle-space-board.api'
 import type { NotebookContext, NotebookNote, NotebookResourcePreview } from '../../notebook/types/notebook.types'
 import './chronicle-space-prototype.css'
@@ -1233,7 +1234,7 @@ export function ChronicleSpacePrototype() {
       </div>
     </details>
     {error ? <p className="space-alert" role="alert">{error}</p> : null}{loading ? <p className="space-status">Cargando la crónica seleccionada…</p> : <>
-      {section === 'RELATIONSHIPS' && chronicleId ? <RelationshipMaps chronicleId={chronicleId} options={[...(context?.characters ?? []).map(item=>({targetType:'CHARACTER',targetId:item.id,title:item.name})),...(context?.npcs ?? []).map(item=>({targetType:'NPC',targetId:item.id,title:item.name})),...(context?.resources ?? []).filter(item=>item.kind==='ORGANIZATION').map(item=>({targetType:'ORGANIZATION',targetId:item.id,title:item.name}))]} onOpenReference={openMention} onDirtyChange={setRelationshipDirty} /> : null}
+      {section === 'RELATIONSHIPS' && chronicleId ? <RelationshipMaps chronicleId={chronicleId} options={buildRelationshipReferenceOptions(context)} onOpenReference={openMention} onDirtyChange={setRelationshipDirty} /> : null}
       {section === 'BOARD' ? <section className="space-panel">
         <div className="panel-heading board-panel-heading">
           <div>
