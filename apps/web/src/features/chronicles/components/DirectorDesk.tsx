@@ -4,6 +4,13 @@ import './director-desk.css'
 import { DirectorResourceSheet } from './DirectorResourceSheet'
 
 const types = { npc: 'PNJ', location: 'Localización', artifact: 'Objeto', document: 'Documento', organization: 'Organización' }
+const sceneDetails = [
+  ['activationCondition', 'Condición de activación'], ['sensoryReferences', 'Referencias sensoriales'],
+  ['interactiveElements', 'Elementos interactivos'], ['clueAvailability', 'Pistas disponibles'],
+  ['suggestedRolls', 'Tiradas sugeridas'], ['successConsequences', 'Consecuencias del éxito'],
+  ['failureConsequences', 'Consecuencias del fallo'], ['complications', 'Complicaciones'],
+  ['alternativesAndTransitions', 'Alternativas y transiciones'],
+] as const
 type Kind = keyof typeof types
 type Resource = { id: string; kind: Kind; name: string }
 async function request<T>(url: string, opts: RequestInit = {}): Promise<T> {
@@ -14,6 +21,7 @@ async function request<T>(url: string, opts: RequestInit = {}): Promise<T> {
 }
 type DeskProps = { chronicleId: string; sessionId: string; editable: boolean; onBack: () => void }
 export function DirectorDesk({ chronicleId, sessionId, editable, onBack }: DeskProps) {
+  const selectedStorageKey = `bk:director-scene:${chronicleId}:${sessionId}`
   const [scenes, setScenes] = useState<readonly SessionWorkspaceScene[] | null>(null)
   const [id, select] = useState('')
   const [adding, setAdding] = useState(false)
@@ -23,16 +31,23 @@ export function DirectorDesk({ chronicleId, sessionId, editable, onBack }: DeskP
   const [error, fail] = useState('')
   const [notice, inform] = useState('')
   const [attempt, retry] = useState(0)
+  function selectScene(sceneId: string) {
+    select(sceneId)
+    try { window.localStorage.setItem(selectedStorageKey, sceneId) } catch { /* La selección sigue siendo útil durante esta sesión. */ }
+  }
   useEffect(() => {
-    let current = true
+    const controller = new AbortController()
     fail('')
-    sessionWorkspaceApi.load(chronicleId, sessionId).then(({ scenes: items }) => {
-      if (!current) return
+    sessionWorkspaceApi.load(chronicleId, sessionId, controller.signal).then(({ scenes: items }) => {
+      if (controller.signal.aborted) return
       setScenes(items)
-      select((items.find(s => s.status === 'pending') ?? items[0])?.id ?? '')
+      let saved = ''
+      try { saved = window.localStorage.getItem(selectedStorageKey) ?? '' } catch { /* El almacenamiento local puede estar deshabilitado. */ }
+      const selected = items.find(item => item.id === saved) ?? items.find(s => s.status === 'pending') ?? items[0]
+      selectScene(selected?.id ?? '')
       setAdding(editable && items.length === 0)
-    }).catch(() => { if (current) fail('No se pudieron cargar las escenas.') })
-    return () => { current = false }
+    }).catch(() => { if (!controller.signal.aborted) fail('No se pudieron cargar las escenas.') })
+    return () => controller.abort()
   }, [chronicleId, sessionId, editable, attempt])
   async function updateSceneStatus(current: SessionWorkspaceScene) {
     if (!editable || busy || lock.current) return
@@ -50,7 +65,7 @@ export function DirectorDesk({ chronicleId, sessionId, editable, onBack }: DeskP
         try {
           const latest = await sessionWorkspaceApi.load(chronicleId, sessionId)
           setScenes(latest.scenes)
-          select(latest.scenes.some(item => item.id === current.id) ? current.id : (latest.scenes[0]?.id ?? ''))
+          selectScene(latest.scenes.some(item => item.id === current.id) ? current.id : (latest.scenes[0]?.id ?? ''))
           fail('La escena cambió en otra pestaña. Se recargó su estado; revisa antes de volver a modificarla.')
         } catch { fail('La escena cambió en otra pestaña y no se pudo recargar. Usa «Recargar escenas».') }
       } else fail('No se pudo guardar el estado de la escena. Revisa la conexión y vuelve a cargar antes de reintentar.')
@@ -61,11 +76,22 @@ export function DirectorDesk({ chronicleId, sessionId, editable, onBack }: DeskP
     lock.current = true; setBusy(true); fail('')
     try {
       const s = await sessionWorkspaceApi.createScene(chronicleId, sessionId, { title: title.trim(), purpose: null, narrativePhase: null, intensity: null, narrativeContext: null, completed: false })
-      setScenes(prev => [...(prev ?? []), s]); select(s.id); setAdding(false); setTitle('')
+      setScenes(prev => [...(prev ?? []), s]); selectScene(s.id); setAdding(false); setTitle('')
     } catch { fail('No se pudo confirmar la escena. Consulta la lista antes de volver a crearla.') }
     finally { lock.current = false; setBusy(false) }
   }
   const scene = scenes?.find(s => s.id === id)
+  const sceneIndex = scenes?.findIndex(item => item.id === id) ?? -1
+  async function copyReadAloud() {
+    const text = scene?.narrativeContext?.readAloud?.trim()
+    if (!text) return
+    try {
+      if (!navigator.clipboard?.writeText) throw new Error('Clipboard unavailable')
+      await navigator.clipboard.writeText(text)
+      inform('Texto para leer copiado.')
+      fail('')
+    } catch { fail('No se pudo copiar el texto para leer en voz alta.') }
+  }
   return <section className="director-desk" aria-label="Mesa del narrador">
     <div className="director-bar"><div><small>SOLO NARRADOR</small><h3>Mesa de dirección</h3></div><button type="button" disabled={busy} onClick={onBack}>Volver a preparación</button></div>
     {error && <p role="alert">{error} <button disabled={busy} onClick={()=>retry(n=>n+1)}>Recargar escenas</button></p>}
@@ -73,14 +99,21 @@ export function DirectorDesk({ chronicleId, sessionId, editable, onBack }: DeskP
     <p className="director-progress" aria-live="polite">{scenes ? `Escenas realizadas: ${scenes.filter(item => item.status === 'completed').length} de ${scenes.length}` : ''}</p>
     <p role="status">{notice}</p>
     {scenes && <><div className="director-bar">
-      {scenes.length > 0 && <label>Escena en tu mesa<select disabled={busy} value={id} onChange={e=>{select(e.target.value);setAdding(false)}}>{scenes.map(s=><option key={s.id} value={s.id}>{s.title}</option>)}</select></label>}
+      {scenes.length > 0 && <label>Escena en tu mesa<select disabled={busy} value={id} onChange={e=>{selectScene(e.target.value);setAdding(false)}}>{scenes.map(s=><option key={s.id} value={s.id}>{s.title}</option>)}</select></label>}
       {editable && !adding && <button type="button" disabled={busy} onClick={()=>setAdding(true)}>＋ Nueva escena</button>}
     </div>
     {editable && adding && <form onSubmit={e=>{e.preventDefault();void createScene()}}>
       <label>Título de la nueva escena<input autoFocus required maxLength={160} value={title} onChange={e=>setTitle(e.target.value)} placeholder="Ej.: El almacén del puerto"/></label>
       <div className="director-actions"><button disabled={busy || !title.trim()}>Crear y abrir</button><button type="button" disabled={busy} onClick={()=>setAdding(false)}>Cancelar</button></div>
     </form>}
-    {scene && !adding ? <section className="director-scene"><small>ESCENA SELECCIONADA · {scene.status === 'completed' ? 'REALIZADA' : 'PENDIENTE'}</small><h4>{scene.title}</h4>{scene.purpose && <p>{scene.purpose}</p>}
+    {scene && !adding ? <section className="director-scene" aria-labelledby="director-scene-title" aria-live="polite"><small>ESCENA {sceneIndex + 1} DE {scenes?.length ?? 0} · {scene.status === 'completed' ? 'REALIZADA' : 'PENDIENTE'}</small><h4 id="director-scene-title">{scene.title}</h4>{scene.purpose && <p>{scene.purpose}</p>}
+      <nav className="director-scene-nav" aria-label="Navegación de escenas"><button type="button" disabled={sceneIndex <= 0} onClick={() => selectScene(scenes?.[sceneIndex - 1]?.id ?? '')}>← Anterior</button><button type="button" disabled={sceneIndex < 0 || sceneIndex >= (scenes?.length ?? 0) - 1} onClick={() => selectScene(scenes?.[sceneIndex + 1]?.id ?? '')}>Siguiente →</button></nav>
+      {scene.narrativePhase && <p><strong>Fase narrativa:</strong> {scene.narrativePhase}</p>}{scene.intensity !== null && <p><strong>Intensidad:</strong> {scene.intensity}/5</p>}
+      {scene.narrativeContext?.readAloud?.trim() && <section className="director-read-aloud" aria-labelledby="director-read-aloud-title"><h5 id="director-read-aloud-title">Texto para leer en voz alta</h5><blockquote>{scene.narrativeContext.readAloud}</blockquote><button type="button" onClick={() => void copyReadAloud()}>Copiar solo este texto</button></section>}
+      {sceneDetails.map(([key, label]) => {
+        const value = scene.narrativeContext?.[key]?.trim()
+        return value ? <section className="director-scene-detail" key={key}><h5>{label}</h5><p>{value}</p></section> : null
+      })}
       {editable && <button type="button" disabled={busy} onClick={() => void updateSceneStatus(scene)}>{scene.status === 'completed' ? 'Marcar como pendiente' : 'Marcar como realizada'}</button>}
       <SceneResources key={scene.id} chronicleId={chronicleId} url={'/api/chronicles/'+chronicleId+'/sessions/'+sessionId+'/workspace/scenes/'+scene.id+'/resources'} editable={editable} onBusy={setBusy}/>
     </section> : !adding && <p>Aún no hay escenas en esta sesión.</p>}</>}

@@ -574,7 +574,7 @@ export function buildNarratorJson(input: NarratorExportSources, generatedAt = ne
   if (includePlayerMechanics && !Array.isArray(input.playerCharacters)) throw new Error('Las fichas mecánicas de PJ no se han consultado; no se genera un documento parcial.')
   if (!input.viewerUserId || input.viewerUserId !== input.narratorId) throw new Error('Solo el narrador de esta crónica puede generar este documento.')
   const payload = {
-    schema: 'bloodkeeper.ai-narrative-context', schemaVersion: '1.5.0', privacy: 'narrator_private', generatedAt,
+    schema: 'bloodkeeper.ai-narrative-context', schemaVersion: '1.6.0', privacy: 'narrator_private', generatedAt,
     selection: {
       scope: input.selection?.scope ?? 'complete',
       includedStoryCount: input.selection?.includedStoryCount ?? input.stories.length,

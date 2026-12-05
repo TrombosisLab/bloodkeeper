@@ -82,7 +82,8 @@ test('knowledge cards validate unique structured references and require actors a
   assert.match(useCases, /currentStory\.characters\.some\(\(item\) => item\.id === actor\.id\)/)
   assert.match(useCases, /currentStory\.npcs\.some\(\(item\) => item\.id === actor\.id\)/)
   assert.match(useCases, /for \(const reference of card\.knowledge\?\.references \?\? \[\]\)/)
-  assert.match(useCases, /currentStory\.sessions\.some\(\(session\) => \(session\.scenes \?\? \[\]\)\.some/)
+  assert.match(useCases, /case 'scene': linked = await this\.stories\.hasSceneLinkedToStory\(command\.chronicleId, command\.storyId, reference\.id\)/)
+  assert.match(useCases, /if \(!linked\) throw new ChronicleStoryContextReferenceError/)
 })
 
 test('import audit is narrator-scoped, bounded, result-only and preserves proposal values for recovery', async () => {

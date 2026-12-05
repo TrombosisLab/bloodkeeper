@@ -41,6 +41,7 @@ const sessionLink = { clientId:'session-link-1', operation:'link_story_session',
 const sessionProgress = { clientId:'session-progress-1', operation:'update_story_session_progress', target:{kind:'story',id:storyId}, expected:{revision:4,fields:[{field:'sessionId',value:sessionId},{field:'progressNotes',value:null}]}, changes:[{field:'sessionId',value:sessionId},{field:'progressNotes',value:'La sesión terminó con una pista.'}] }
 const storyStatus = { clientId:'story-status-1', operation:'update_story_status', target:{kind:'story',id:storyId}, expected:{revision:4,fields:[{field:'status',value:'planned'}]}, changes:[{field:'status',value:'active'}] }
 const participantLink = { clientId:'participant-link-1', operation:'link_story_participant', target:{kind:'story',id:storyId}, expected:{revision:4,fields:[{field:'participant.linked',value:false}]}, changes:[{field:'participant.id',value:resourceId},{field:'participant.kind',value:'npc'}] }
+const guideUpdate = { clientId:'guide-update-1', operation:'update_story_guide', target:{kind:'story',id:storyId}, expected:{revision:4}, changes:[{field:'guide.actions',value:[{type:'move_card',cardId:sceneId,expected:{x:10,y:20},x:30,y:40}]}] }
 
 function parse(proposals = [scene]) { return parseProposalDocument(JSON.stringify({ ...base, proposals }), chronicleId) }
 
@@ -80,6 +81,13 @@ test('accepts narrator export schema 1.4.0 with the global owner resource catalo
 })
 test('accepts a revision-bound story milestone proposal', () => {
   assert.equal(parse([milestone]).proposals[0].operation, 'update_story_milestone')
+})
+test('proposal format 1.1 enables atomic, revision-bound guide actions without deletion actions', () => {
+  const document = { ...base, schemaVersion:'1.1.0', proposals:[guideUpdate] }
+  assert.equal(parseProposalDocument(JSON.stringify(document), chronicleId).proposals[0].supported, true)
+  assert.throws(() => parse([guideUpdate]), /requiere el formato.*1\.1\.0/)
+  assert.throws(() => parseProposalDocument(JSON.stringify({ ...document, proposals:[{ ...guideUpdate, changes:[{field:'guide.actions',value:[{type:'delete_card',cardId:sceneId}]}] }] }), chronicleId), /no se permiten borrados/)
+  assert.throws(() => parseProposalDocument(JSON.stringify({ ...document, proposals:[{ ...guideUpdate, changes:[{field:'guide.actions',value:[{type:'move_card',cardId:sceneId,expected:{x:1},x:2,y:3}]}] }] }), chronicleId), /exactamente cada campo/)
 })
 test('accepts revision-bound updates to existing private story context', () => {
   const result = parse([storyContextUpdate]).proposals[0]
@@ -388,6 +396,8 @@ test('the narrator UI requires explicit selection and delegates writes to existi
   assert.match(component, /visibility: 'narrator_only'/)
   assert.match(component, /storyGateway\.create/)
   assert.match(component, /proposal\.operation === 'update_story'/)
+  assert.match(component, /proposal\.operation === 'update_story_guide'/)
+  assert.match(component, /schemaVersion: document\?\.schemaVersion \?\? '1\.0\.0'/)
   assert.match(component, /proposal\.operation === 'create_session'/)
   assert.match(component, /proposal\.operation === 'create_global_history_entry'/)
   assert.match(component, /proposal\.operation === 'update_global_history_entry'/)

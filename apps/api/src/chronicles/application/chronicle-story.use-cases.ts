@@ -297,7 +297,7 @@ export class UpdateChronicleStoryUseCase
           case 'location': linked = currentStory.locations.some((item) => item.id === reference.id); break
           case 'event': linked = currentStory.events.some((item) => item.id === reference.id); break
           case 'session': linked = currentStory.sessions.some((item) => item.id === reference.id); break
-          case 'scene': linked = currentStory.sessions.some((session) => (session.scenes ?? []).some((scene) => scene.id === reference.id)); break
+          case 'scene': linked = await this.stories.hasSceneLinkedToStory(command.chronicleId, command.storyId, reference.id); break
           case 'story': linked = reference.id !== currentStory.id && await this.stories.findById(command.chronicleId, reference.id) !== null; break
         }
         if (!linked) throw new ChronicleStoryContextReferenceError(`${reference.kind} knowledge reference`, reference.id)

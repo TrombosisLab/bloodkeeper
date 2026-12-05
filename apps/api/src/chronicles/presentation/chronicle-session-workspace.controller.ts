@@ -13,7 +13,7 @@ export class ChronicleSessionWorkspaceController {
   private uuid(value: unknown, field: string): string { if(typeof value !== 'string' || !/^[0-9a-f-]{36}$/i.test(value)) throw new BadRequestException({code:'INVALID_CHRONICLE_SESSION_WORKSPACE_REQUEST',field}); return value }
   private revision(value: unknown): number { if(!Number.isInteger(value) || Number(value)<1) throw new BadRequestException({code:'INVALID_CHRONICLE_SESSION_WORKSPACE_REQUEST',field:'expectedRevision'}); return Number(value) }
   private sceneContext(value: unknown) {
-    const keys = ['activationCondition', 'sensoryReferences', 'interactiveElements', 'clueAvailability', 'suggestedRolls', 'successConsequences', 'failureConsequences', 'complications', 'alternativesAndTransitions'] as const
+    const keys = ['readAloud', 'activationCondition', 'sensoryReferences', 'interactiveElements', 'clueAvailability', 'suggestedRolls', 'successConsequences', 'failureConsequences', 'complications', 'alternativesAndTransitions'] as const
     if (value === undefined || value === null) return null
     if (!value || typeof value !== 'object' || Array.isArray(value)) throw new BadRequestException({ code: 'INVALID_CHRONICLE_SESSION_WORKSPACE_REQUEST', field: 'narrativeContext' })
     const input = value as Record<string, unknown>
@@ -22,7 +22,7 @@ export class ChronicleSessionWorkspaceController {
     for (const key of keys) {
       const field = input[key]
       if (field === undefined || field === null) continue
-      if (typeof field !== 'string' || field.length > 2000) throw new BadRequestException({ code: 'INVALID_CHRONICLE_SESSION_WORKSPACE_REQUEST', field: `narrativeContext.${key}` })
+      if (typeof field !== 'string' || field.length > (key === 'readAloud' ? 6000 : 2000)) throw new BadRequestException({ code: 'INVALID_CHRONICLE_SESSION_WORKSPACE_REQUEST', field: `narrativeContext.${key}` })
       if (field.trim()) result[key] = field.trim()
     }
     if (JSON.stringify(result).length > 20_000) throw new BadRequestException({ code: 'INVALID_CHRONICLE_SESSION_WORKSPACE_REQUEST', field: 'narrativeContext' })

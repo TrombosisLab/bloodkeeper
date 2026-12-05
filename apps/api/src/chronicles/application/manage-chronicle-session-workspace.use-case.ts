@@ -9,6 +9,7 @@ export class ChronicleSessionWorkspaceNotEditableError extends Error {}
 export class ChronicleSessionWorkspaceConflictError extends Error {}
 export class ChronicleSessionWorkspaceItemNotFoundError extends Error {}
 export interface SceneNarrativeContext {
+  readonly readAloud?: string
   readonly activationCondition?: string
   readonly sensoryReferences?: string
   readonly interactiveElements?: string
@@ -21,6 +22,27 @@ export interface SceneNarrativeContext {
 }
 export interface SceneInput { readonly title: string; readonly purpose: string | null; readonly narrativePhase: string | null; readonly intensity: number | null; readonly narrativeContext: SceneNarrativeContext | null; readonly completed: boolean }
 export interface PreparationInput { readonly text: string; readonly completed: boolean }
+type SceneRecord = {
+  readonly id: string
+  readonly title: string
+  readonly purpose: string | null
+  readonly narrativePhase: string | null
+  readonly intensity: number | null
+  readonly narrativeContext: Prisma.JsonValue
+  readonly sortOrder: number
+  readonly status: ChronicleSessionWorkStatus
+  readonly revision: number
+}
+function sceneResponse(scene: SceneRecord) {
+  return {
+    id: scene.id, title: scene.title, purpose: scene.purpose,
+    narrativePhase: scene.narrativePhase, intensity: scene.intensity,
+    narrativeContext: scene.narrativeContext as Readonly<Record<string, string>> | null,
+    sortOrder: scene.sortOrder,
+    status: scene.status === ChronicleSessionWorkStatus.COMPLETED ? 'completed' as const : 'pending' as const,
+    revision: scene.revision,
+  }
+}
 
 @Injectable()
 export class ManageChronicleSessionWorkspaceUseCase {
@@ -34,13 +56,15 @@ export class ManageChronicleSessionWorkspaceUseCase {
   async createScene(actorUserId: string, chronicleId: string, sessionId: string, input: SceneInput) {
     await this.editable(actorUserId, chronicleId, sessionId)
     const last = await this.database.chronicleSessionScene.aggregate({ where: { sessionId }, _max: { sortOrder: true } })
-    return this.database.chronicleSessionScene.create({ data: { chronicleId, sessionId, title: input.title, purpose: input.purpose, narrativePhase: input.narrativePhase, intensity: input.intensity, narrativeContext: input.narrativeContext === null ? undefined : input.narrativeContext as Prisma.InputJsonValue, status: input.completed ? ChronicleSessionWorkStatus.COMPLETED : ChronicleSessionWorkStatus.PENDING, sortOrder: (last._max.sortOrder ?? -1) + 1 } })
+    const scene = await this.database.chronicleSessionScene.create({ data: { chronicleId, sessionId, title: input.title, purpose: input.purpose, narrativePhase: input.narrativePhase, intensity: input.intensity, narrativeContext: input.narrativeContext === null ? undefined : input.narrativeContext as Prisma.InputJsonValue, status: input.completed ? ChronicleSessionWorkStatus.COMPLETED : ChronicleSessionWorkStatus.PENDING, sortOrder: (last._max.sortOrder ?? -1) + 1 } })
+    return sceneResponse(scene)
   }
   async updateScene(actorUserId: string, chronicleId: string, sessionId: string, sceneId: string, expectedRevision: number, input: SceneInput) {
     await this.editable(actorUserId, chronicleId, sessionId)
     const updated = await this.database.chronicleSessionScene.updateMany({ where: { id: sceneId, chronicleId, sessionId, revision: expectedRevision }, data: { title: input.title, purpose: input.purpose, narrativePhase: input.narrativePhase, intensity: input.intensity, narrativeContext: input.narrativeContext === null ? Prisma.DbNull : input.narrativeContext as Prisma.InputJsonValue, status: input.completed ? ChronicleSessionWorkStatus.COMPLETED : ChronicleSessionWorkStatus.PENDING, revision: { increment: 1 } } })
     if (updated.count !== 1) throw new ChronicleSessionWorkspaceConflictError()
-    return this.database.chronicleSessionScene.findUniqueOrThrow({ where: { id: sceneId } })
+    const scene = await this.database.chronicleSessionScene.findUniqueOrThrow({ where: { id: sceneId } })
+    return sceneResponse(scene)
   }
   async createPreparationItem(actorUserId: string, chronicleId: string, sessionId: string, input: PreparationInput) {
     await this.editable(actorUserId, chronicleId, sessionId)

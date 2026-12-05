@@ -41,3 +41,11 @@ test('SPEC-060-C replaces context atomically and validates ownership', () => {
   assert.match(moduleSource, /ReplaceChronicleStoryContextUseCase/)
   assert.match(moduleSource, /UpdateChronicleStorySessionProgressUseCase/)
 })
+
+test('replacing story context reconciles only changed links and preserves session progress metadata', () => {
+  const replace = repository.slice(repository.indexOf('async replaceContext('), repository.indexOf('async updateSessionProgress('))
+  assert.match(replace, /chronicleStorySession\.findMany/)
+  assert.match(replace, /reconcileIds\(sessionLinks\.map/)
+  assert.match(replace, /sessionId: \{ in: \[\.\.\.ids\] \}/)
+  assert.doesNotMatch(replace, /chronicleStorySession\.deleteMany\(\{\s*where:\s*\{ storyId: data\.storyId, chronicleId: data\.chronicleId \}\s*\}\)/)
+})

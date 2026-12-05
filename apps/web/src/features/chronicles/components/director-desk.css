@@ -15,3 +15,5 @@
 @media(max-width:760px){.director-bar,.director-entry{align-items:stretch;flex-direction:column}.director-bar label{flex:auto}.director-desk fieldset{padding:.6rem}.director-scene{padding:.65rem}}
 
 .director-reading-tabs{display:flex;gap:.5rem;padding:.5rem 1rem 0}.director-reading-tabs button{min-height:44px;background:#151213;color:#eee6df;border:1px solid #705957;border-radius:.4rem;padding:.55rem .75rem}.director-reading-tabs button[aria-pressed=true]{background:#503138;border-color:#a65b69}.director-reading-sheet dl{display:grid;gap:.65rem}.director-reading-sheet dl>div{border-inline-start:2px solid #b99a61;padding-inline-start:.65rem}.director-reading-sheet dt{font-weight:700;color:#dac39e}.director-reading-sheet dd{margin:.25rem 0;white-space:pre-wrap}
+
+.director-scene-nav{display:flex;gap:.5rem;flex-wrap:wrap;margin:.6rem 0}.director-read-aloud,.director-scene-detail{margin:.7rem 0;padding:.65rem .8rem;background:#171416;border-inline-start:2px solid #b99a61}.director-read-aloud blockquote{margin:.45rem 0;white-space:pre-wrap;color:#f1e7de}.director-scene-detail p{white-space:pre-wrap}
