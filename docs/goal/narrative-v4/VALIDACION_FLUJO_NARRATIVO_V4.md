@@ -8,11 +8,12 @@ Servidor de pruebas: `.84` (`192.168.1.84`). Crónica sintética: `QA E2E · 202
 |---|---:|---|
 | API — build + suite completa | 1183/1183, 0 fallos | `/tmp/bk-goal-v4-api-suite-20261205.log` |
 | Web — build + suite completa | 2747/2747, 0 fallos | `/tmp/bk-goal-v4-web-suite-mounted-api-20261205.log` |
-| Integración HTTP API | 37 total: 36 aprobadas, 0 fallidas, 1 omitida | `/tmp/bk-goal-v4-api-integration-final-20261205.log` |
+| Integración HTTP API | 36/36 aprobadas; el ensayo aislado se ejecutó por separado | `/tmp/bk-goal-v4-api-integration-final-20261205.log` |
+| Director Desk PostgreSQL aislado | 1/1 aprobada en contenedor efímero; eliminado tras la prueba | `/tmp/bk-goal-v4-director-isolated-20261205.log` |
 | Prisma | 79 migraciones, esquema al día | `npx prisma migrate status` |
 | Formato de cambios | limpio | `git diff --check` |
 
-Los builds incluyen typecheck; Vite puede mostrar su advertencia existente de chunk grande. La suite web necesita montar `apps/api` porque algunos contratos leen fuentes API; la ejecución final montó ese árbol y pasó completa. La suite HTTP creó una crónica aislada por IDs aleatorios. Se corrigió su fixture: la escena negativa debe pertenecer a una sesión realmente no vinculada; el cleanup borra primero escenas y luego sesiones. El ensayo aislado de PostgreSQL permanece omitido por requerir una base efímera dedicada.
+Los builds incluyen typecheck; Vite puede mostrar su advertencia existente de chunk grande. La suite web necesita montar `apps/api` porque algunos contratos leen fuentes API; la ejecución final montó ese árbol y pasó completa. La suite HTTP creó una crónica aislada por IDs aleatorios. Se corrigió su fixture: la escena negativa debe pertenecer a una sesión realmente no vinculada; el cleanup borra primero escenas y luego sesiones. El ensayo PostgreSQL aislado se ejecutó aparte en un contenedor sin puertos ni volumen persistente, con las 79 migraciones; pasó 1/1 y el contenedor se retiró. No se alteró la base principal.
 
 ## Validación de aceptación
 

@@ -8,7 +8,7 @@ Rama activa en `.84`: `feature/narrative-workflow-v5-84`, creada desde `origin/m
 
 | ID | Estado | Evidencia |
 |---|---|---|
-| BASE-01 | VERIFICADO | Rama nueva desde `main`; API y web saludables; 79 migraciones y esquema Prisma al día. Validación final: API 1183/1183; web 2747/2747; integración HTTP 37 total, 36 aprobadas, 0 fallidas y 1 omitida por depender de una base PostgreSQL aislada. |
+| BASE-01 | VERIFICADO | Rama nueva desde `main`; API y web saludables; 79 migraciones y esquema Prisma al día. Validación final: API 1183/1183; web 2747/2747; integración: 36/36 de la suite HTTP y 1/1 del ensayo PostgreSQL aislado, 0 fallos en los 37 casos distintos. |
 | DIR-01 | VERIFICADO | Mesa del Narrador permite cambiar manualmente escena realizada/pendiente; contador 1/4; el estado sintético persistió tras recargar y volver a abrir. Revisiones/conflictos cubiertos por pruebas. |
 | DIR-02 | VERIFICADO | Ficha rápida separa “Ver ficha” de “Interpretación”; incluye etiquetas castellanas, vista narrativa allowlisted y no mezcla mecánicas. Vista verificada con PNJ QA; el diálogo mide 351 px en viewport CSS de 390 px sin desbordamiento horizontal. |
 | IA-01 | VERIFICADO | Propuesta real aprobada vinculó una sesión QA existente a una historia; reexportación mostró vínculo y revisión nuevos. |
@@ -29,7 +29,7 @@ Rama activa en `.84`: `feature/narrative-workflow-v5-84`, creada desde `origin/m
 - 2026-12-05: cuentas de Chuela y Flukke iniciadas por separado en la crónica QA. Ambas mostraron el mensaje de información protegida en sesiones. La inspección del DOM no encontró marcador privado, panel de interpretación, exportación privada ni importador IA.
 - Evidencia complementaria: `CIERRE_INTEGRACION_IA.md` documenta importaciones aprobadas reales de recursos/capacidades, historias y participantes, relaciones, movimientos, tarjetas de conocimiento, sesiones, escenas y enlaces; su exportación privada y pruebas de privacidad. V4 añade las tres operaciones de continuidad y la mesa de dirección.
 - 2026-12-05: suites completas en la imagen desplegada: API 1183/1183 (`/tmp/bk-goal-v4-api-suite-20261205.log`), web 2747/2747 con las fuentes API montadas (`/tmp/bk-goal-v4-web-suite-mounted-api-20261205.log`); ambas incluyen build/typecheck.
-- 2026-12-05: suite de integración API 37 total, 36 aprobadas, 0 fallidas, 1 omitida; `/tmp/bk-goal-v4-api-integration-final-20261205.log`. La omisión es el ensayo aislado que requiere una base PostgreSQL efímera.
+- 2026-12-05: suite de integración API: 36/36 aprobadas (`/tmp/bk-goal-v4-api-integration-final-20261205.log`); ensayo aislado Director Desk: 1/1 aprobada contra PostgreSQL efímero (`/tmp/bk-goal-v4-director-isolated-20261205.log`). Total: 37 casos distintos verificados, 0 fallos. El contenedor temporal se retiró al terminar.
 - 2026-12-05: API y web saludables y HTTP 200; imágenes activas API `sha256:82537f363e663edde05f1ce7b5ad1d2e7ace3fbd8820faadbdf8b02c2f64dcdf`, web `sha256:cd032e08de7928534a6dc81d4efd2bf4d8e07725e336fc1b17202566a2a8d325`.
 - 2026-12-05: `git diff --check` limpio; `npm run build` integrado en ambas suites; Prisma 79 migraciones y estado actualizado.
 - V3 fuente: SHA-256 `c94e3db10be8a6d894018602e2d64f3cdccd2125d4ec5c18ca0826a66c9c7ef8`; ZIP V4 definitivo: 13 fuentes, íntegro y sin datos de QA/credenciales; SHA-256 `2c9de6b3a6d8d98e9de61b71b9392a61613ec2e521d01f06c99c8535f6e6a642`.

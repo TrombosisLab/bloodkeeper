@@ -36,7 +36,7 @@ La simulación de protocolo no equivale a afirmar que se ejecutó un agente exte
 
 ## Verificación de cierre — 2026-12-05
 
-La transición `active → archived` forma parte de la allowlist y cuenta con cobertura de dominio e integración HTTP, incluida la comprobación de que el archivo conserva resolución, hitos y vínculos narrativos. Recuentos finales: API 1183/1183, web 2747/2747 e integración API 36 aprobadas, 0 fallidas y 1 omitida por depender de PostgreSQL aislado. Los builds incluyen typecheck. No se hicieron push ni merge.
+La transición `active → archived` forma parte de la allowlist y cuenta con cobertura de dominio e integración HTTP, incluida la comprobación de que el archivo conserva resolución, hitos y vínculos narrativos. Recuentos finales: API 1183/1183, web 2747/2747; integración HTTP 36/36 y ensayo Director Desk en PostgreSQL aislado 1/1; 0 fallos en 37 casos distintos. Los builds incluyen typecheck. No se hicieron push ni merge.
 
 El ciclo final de QA de hitos y notas por historia-sesión se completó mediante aprobación manual en la interfaz y reexportación privada. La historia sintética avanzó de revisión 22 a 23; exportación generada `2026-12-05T12:02:52.092Z`. Los cinco hitos conservan su nota y estado, con dos alcanzados y tres planificados (40 %); el contexto/trasfondo existentes y la nota archivada se preservan. Se agregó una nota específica a una sesión que sigue en preparación, sin representarla como jugada. La misma sesión archivada mantiene textos de avance distintos en dos historias. La importación se aplicó 1/1; el panel IA no conserva propuestas pendientes.
 

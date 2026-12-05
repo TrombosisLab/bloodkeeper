@@ -19,7 +19,7 @@ La validación de API y web pasó completa y la versión actual está desplegada
 
 ## Evidencia técnica y despliegue
 
-- Validación final: API 1183/1183; web 2747/2747; integración HTTP 36 aprobadas de 37, 0 fallidas y 1 omitida por requerir PostgreSQL aislado. Build/typecheck incluido.
+- Validación final: API 1183/1183; web 2747/2747; integración HTTP 36/36 más ensayo aislado Director Desk 1/1; 0 fallos en 37 casos distintos. Build/typecheck incluido.
 - Prisma: 79 migraciones, esquema actualizado; no se añadió migración para este objetivo.
 - Web y API responden HTTP 200; contenedores saludables.
 - Registros completos en `.84`: `/tmp/bk-v4-api-final-current.log` y `/tmp/bk-v4-web-final-current.log`.
