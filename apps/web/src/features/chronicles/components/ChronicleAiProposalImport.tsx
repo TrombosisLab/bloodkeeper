@@ -493,7 +493,29 @@ function inspectProposal(
       return { level: 'blocked', message: cause instanceof Error ? cause.message : 'La guía no supera las comprobaciones actuales.' }
     }
     const actions = changesOf(proposal)['guide.actions'] as readonly unknown[]
-    return { level: 'ready', message: `Se aplicarán ${actions.length} cambios a la mesa privada de «${story.title}» en una sola revisión. No se borrarán tarjetas o páginas ni se cambiará el estado de las pistas.`, before: `${story.narratorGuide?.cards.length ?? 0} tarjetas · ${story.narratorGuide?.pages?.length ?? 0} páginas`, after: `${actions.length} acciones con referencias y valores previos comprobados` }
+    const guideCards = story.narratorGuide?.cards ?? []
+    const guideConnections = story.narratorGuide?.connections ?? []
+    const cardById = new Map(guideCards.map(card => [card.id, card]))
+    const removed = actions.flatMap(action => {
+      if (!action || typeof action !== 'object' || Array.isArray(action)) return []
+      const item = action as Record<string, unknown>
+      if (item.type !== 'remove_connection') return []
+      const edge = guideConnections.find(connection => connection.id === item.connectionId)
+      if (!edge) return ['Retirar conexión no identificada en la vista previa']
+      const from = cardById.get(edge.from)?.title ?? edge.from
+      const to = cardById.get(edge.to)?.title ?? edge.to
+      return [`Retirar conexión: «${from}» — ${edge.label} → «${to}»`]
+    })
+    const resolved = actions.flatMap(action => {
+      if (!action || typeof action !== 'object' || Array.isArray(action)) return []
+      const item = action as Record<string, unknown>
+      const changes = item.changes && typeof item.changes === 'object' && !Array.isArray(item.changes) ? item.changes as Record<string, unknown> : null
+      if (item.type !== 'update_card' || changes?.state !== 'resolved') return []
+      const card = cardById.get(String(item.cardId))
+      return [`Marcar rama como Resuelto: «${card?.title ?? item.cardId}»`]
+    })
+    const details = [...removed, ...resolved]
+    return { level: 'ready', message: `Se aplicarán ${actions.length} cambios a la mesa privada de «${story.title}» en una sola revisión. No se borrarán tarjetas o páginas ni se descubrirán pistas.`, before: `${guideCards.length} tarjetas · ${story.narratorGuide?.pages?.length ?? 0} páginas · ${guideConnections.length} conexiones`, after: [`${actions.length} acciones con referencias y valores previos comprobados`, ...details].join('\n') }
   }
   if (proposal.operation === 'link_story_participant' && proposal.target) {
     const story = stories.find(item => item.id === proposal.target?.id)
@@ -663,7 +685,7 @@ export function ChronicleAiProposalImport({ chronicle }: { readonly chronicle: C
     try {
       if (file.size > MAX_PROPOSAL_BYTES) throw new Error('El archivo supera el límite de 1 MiB.')
       const parsed = parseProposalDocument(await file.text(), chronicle.id)
-      const needsStories = parsed.proposals.some(item => ['update_story', 'update_story_milestone', 'create_story', 'record_consequence', 'resolve_clue', 'update_story_context', 'update_story_participant', 'update_knowledge_card', 'create_knowledge_card', 'link_story_participant', 'link_story_session', 'update_story_session_progress', 'update_story_status'].includes(item.operation))
+      const needsStories = parsed.proposals.some(item => ['update_story_guide', 'update_story', 'update_story_milestone', 'create_story', 'record_consequence', 'resolve_clue', 'update_story_context', 'update_story_participant', 'update_knowledge_card', 'create_knowledge_card', 'link_story_participant', 'link_story_session', 'update_story_session_progress', 'update_story_status'].includes(item.operation))
       const needsEvents = parsed.proposals.some(item => item.operation === 'create_event')
       const needsNpcs = parsed.proposals.some(item => ['create_npc', 'update_npc', 'update_npc_motivation', 'update_npc_mechanics', 'link_story_participant'].includes(item.operation))
       const needsStoryCharacters = parsed.proposals.some(item => item.operation === 'link_story_participant' && changesOf(item)['participant.kind'] === 'character')

@@ -8,6 +8,12 @@ const proposalImportComponent = readFileSync(fileURLToPath(new URL('../src/featu
 test('applied proposals show a success message instead of their now-stale preview warning', () => {
   assert.match(proposalImportComponent, /isApplied === 'done' \? 'Aplicada correctamente\./)
 })
+test('update_story_guide loads existing stories before validating its target', () => {
+  const storyLoader = proposalImportComponent.match(/const needsStories = ([^\n]+)\n\s*const needsEvents/)
+  assert.ok(storyLoader, 'story-loading condition should remain explicit')
+  assert.match(storyLoader[1], /'update_story_guide'/)
+})
+
 
 const chronicleId = '00000000-0000-4000-8000-000000000001'
 const sessionId = '00000000-0000-4000-8000-000000000003'
@@ -88,6 +94,23 @@ test('proposal format 1.1 enables atomic, revision-bound guide actions without d
   assert.throws(() => parse([guideUpdate]), /requiere el formato.*1\.1\.0/)
   assert.throws(() => parseProposalDocument(JSON.stringify({ ...document, proposals:[{ ...guideUpdate, changes:[{field:'guide.actions',value:[{type:'delete_card',cardId:sceneId}]}] }] }), chronicleId), /no se permiten borrados/)
   assert.throws(() => parseProposalDocument(JSON.stringify({ ...document, proposals:[{ ...guideUpdate, changes:[{field:'guide.actions',value:[{type:'move_card',cardId:sceneId,expected:{x:1},x:2,y:3}]}] }] }), chronicleId), /exactamente cada campo/)
+})
+test('proposal format 1.2 safely removes one unchanged connection and closes a superseded card', () => {
+  const actions = [
+    { type: 'remove_connection', connectionId: resourceId, expected: { from: sceneId, to: sessionId, label: 'conduce a', color: 'rose' } },
+    { type: 'update_card', cardId: sceneId, expected: { state: 'discovered', narratorNote: '' }, changes: { state: 'resolved', narratorNote: 'Rama superada por la alternativa.' } },
+  ]
+  const document = { ...base, schemaVersion: '1.2.0', proposals: [{ ...guideUpdate, changes: [{ field: 'guide.actions', value: actions }] }] }
+  assert.equal(parseProposalDocument(JSON.stringify(document), chronicleId).proposals[0].supported, true)
+  assert.throws(() => parseProposalDocument(JSON.stringify({ ...document, schemaVersion: '1.1.0' }), chronicleId), /remove_connection requiere.*1\.2\.0/)
+  assert.throws(() => parseProposalDocument(JSON.stringify({ ...document, proposals: [{ ...guideUpdate, changes: [{ field: 'guide.actions', value: [{ type: 'update_card', cardId: sceneId, expected: { state: 'hidden' }, changes: { state: 'discovered' } }] }] }] }), chronicleId), /solo puede clasificar.*resuelta/)
+  assert.throws(() => parseProposalDocument(JSON.stringify({ ...document, proposals: [{ ...guideUpdate, changes: [{ field: 'guide.actions', value: [{ type: 'update_card', cardId: sceneId, expected: { state: 'discovered' }, changes: { state: 'resolved' } }] }] }] }), chronicleId), /nota privada sobre la rama superada/)
+  assert.throws(() => parseProposalDocument(JSON.stringify({ ...document, proposals: [{ ...guideUpdate, changes: [{ field: 'guide.actions', value: [{ type: 'remove_connection', connectionId: resourceId, expected: { from: sceneId, to: sessionId, label: 'conduce a' } }] }] }] }), chronicleId), /exactamente extremos, etiqueta y color/)
+})
+test('guide proposal preview names obsolete links and resolved branches without implying card deletion or discovery', () => {
+  assert.match(proposalImportComponent, /Retirar conexión: «\$\{from\}» — \$\{edge\.label\} → «\$\{to\}»/)
+  assert.match(proposalImportComponent, /Marcar rama como Resuelto:/)
+  assert.match(proposalImportComponent, /No se borrarán tarjetas o páginas ni se descubrirán pistas/)
 })
 test('accepts revision-bound updates to existing private story context', () => {
   const result = parse([storyContextUpdate]).proposals[0]

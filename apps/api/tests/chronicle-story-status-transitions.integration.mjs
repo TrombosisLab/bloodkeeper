@@ -50,6 +50,7 @@ test('HTTP story lifecycle validates transitions, revision conflicts and preserv
   })
 
   let chronicleId = null
+  let participantResourceId = null
   try {
     const cookie = await login(username, password)
     const chronicleResponse = await request(cookie, '/chronicles', 'POST', {
@@ -61,6 +62,21 @@ test('HTTP story lifecycle validates transitions, revision conflicts and preserv
     const activeChronicle = await request(cookie, `/chronicles/${chronicleId}/lifecycle`, 'PATCH', { nextStatus: 'active' })
     assert.equal(activeChronicle.status, 200, activeChronicle.text)
     assert.equal(activeChronicle.body.status, 'active')
+
+    participantResourceId = randomUUID()
+    await database.libraryResource.create({ data: {
+      id: participantResourceId,
+      ownerId: narrator.id,
+      kind: 'organization',
+      name: 'Organización participante QA',
+      summary: 'Recurso sintético para comprobar que una perspectiva se puede vincular sin perder notas.',
+    } })
+    await database.chronicleResourceBinding.create({ data: {
+      chronicleId,
+      resourceId: participantResourceId,
+      visibility: 'narrator_only',
+      status: 'attached',
+    } })
 
     const base = `/chronicles/${chronicleId}/stories`
     const created = await request(cookie, base, 'POST', {
@@ -192,6 +208,20 @@ test('HTTP story lifecycle validates transitions, revision conflicts and preserv
     assert.equal(expandedContext.body.revision, 6)
     assert.equal(expandedContext.body.sessions.length, 2)
     assert.equal(expandedContext.body.sessions.find((session) => session.id === sessionId).progressNotes, progressNote)
+
+    const linkedParticipant = await request(cookie, `${base}/${storyId}/context`, 'PUT', {
+      expectedRevision: 6,
+      sessionIds: [sessionId, secondSessionId],
+      eventIds: [],
+      characterIds: [],
+      npcIds: [],
+      locationIds: [],
+      organizationIds: [participantResourceId],
+    })
+    assert.equal(linkedParticipant.status, 200, linkedParticipant.text)
+    assert.equal(linkedParticipant.body.revision, 7)
+    assert.deepEqual(linkedParticipant.body.organizations.map((item) => item.id), [participantResourceId])
+    assert.equal(linkedParticipant.body.sessions.find((session) => session.id === sessionId).progressNotes, progressNote)
     const unlinkedSessionResponse = await request(cookie, `/chronicles/${chronicleId}/sessions`, 'POST', { title: 'Sesión sin vínculo para la prueba', summary: 'No se incorpora al contexto de esta historia.', narratorNotes: 'Datos ficticios y desechables.' })
     assert.equal(unlinkedSessionResponse.status, 201, unlinkedSessionResponse.text)
     const unlinkedSessionId = unlinkedSessionResponse.body.id
@@ -200,14 +230,14 @@ test('HTTP story lifecycle validates transitions, revision conflicts and preserv
 
     const guideCardId = randomUUID()
     const guideForScene = (sceneId) => ({ cards: [{ id: guideCardId, kind: 'clue', state: 'hidden', title: 'Pista sintética de escena', summary: '', narratorNote: '', x: 80, y: 80, knowledge: { references: [{ kind: 'scene', id: sceneId }] } }], connections: [] })
-    const acceptedSceneReference = await request(cookie, `${base}/${storyId}`, 'PATCH', { expectedRevision: 6, narratorGuide: guideForScene(firstSceneId) })
+    const acceptedSceneReference = await request(cookie, `${base}/${storyId}`, 'PATCH', { expectedRevision: 7, narratorGuide: guideForScene(firstSceneId) })
     assert.equal(acceptedSceneReference.status, 200, acceptedSceneReference.text)
-    assert.equal(acceptedSceneReference.body.revision, 7)
-    const rejectedUnlinkedScene = await request(cookie, `${base}/${storyId}`, 'PATCH', { expectedRevision: 7, narratorGuide: guideForScene(unlinkedSceneResponse.body.id) })
+    assert.equal(acceptedSceneReference.body.revision, 8)
+    const rejectedUnlinkedScene = await request(cookie, `${base}/${storyId}`, 'PATCH', { expectedRevision: 8, narratorGuide: guideForScene(unlinkedSceneResponse.body.id) })
     assert.equal(rejectedUnlinkedScene.status, 400, rejectedUnlinkedScene.text)
     const unchangedGuide = await request(cookie, `${base}/${storyId}`, 'GET')
     assert.equal(unchangedGuide.status, 200)
-    assert.equal(unchangedGuide.body.revision, 7)
+    assert.equal(unchangedGuide.body.revision, 8)
     assert.equal(unchangedGuide.body.narratorGuide.cards[0].knowledge.references[0].id, firstSceneId)
 
     const staleArchive = await request(cookie, `${base}/${storyId}/archive`, 'POST', { expectedRevision: 4 })
@@ -215,30 +245,30 @@ test('HTTP story lifecycle validates transitions, revision conflicts and preserv
     const afterConflict = await request(cookie, `${base}/${storyId}`, 'GET')
     assert.equal(afterConflict.status, 200)
     assert.equal(afterConflict.body.status, 'active')
-  assert.equal(afterConflict.body.revision, 7)
+    assert.equal(afterConflict.body.revision, 8)
     assert.deepEqual(afterConflict.body.sessions.map((session) => session.id), [sessionId, secondSessionId])
     assert.equal(afterConflict.body.sessions[0].progressNotes, progressNote)
     assert.equal(afterConflict.body.milestones.find((item) => item.key === 'hook').status, 'achieved')
 
     const completed = await request(cookie, `${base}/${storyId}/complete`, 'POST', {
-    expectedRevision: 7,
+      expectedRevision: 8,
       operationId: randomUUID(),
       resolution: 'Resolución sintética confirmada manualmente en la prueba.',
       confirmed: true,
     })
     assert.equal(completed.status, 201, completed.text)
     assert.equal(completed.body.status, 'completed')
-  assert.equal(completed.body.revision, 8)
+    assert.equal(completed.body.revision, 9)
     assert.deepEqual(completed.body.sessions.map((session) => session.id), [sessionId, secondSessionId])
     assert.equal(completed.body.sessions[0].progressNotes, progressNote)
     assert.equal(completed.body.milestones.find((item) => item.key === 'hook').status, 'achieved')
 
-  const invalidReactivation = await request(cookie, `${base}/${storyId}/activate`, 'POST', { expectedRevision: 8 })
+    const invalidReactivation = await request(cookie, `${base}/${storyId}/activate`, 'POST', { expectedRevision: 9 })
     assert.equal(invalidReactivation.status, 409)
-  const archived = await request(cookie, `${base}/${storyId}/archive`, 'POST', { expectedRevision: 8 })
+    const archived = await request(cookie, `${base}/${storyId}/archive`, 'POST', { expectedRevision: 9 })
     assert.equal(archived.status, 201, archived.text)
     assert.equal(archived.body.status, 'archived')
-  assert.equal(archived.body.revision, 9)
+    assert.equal(archived.body.revision, 10)
     assert.deepEqual(archived.body.sessions.map((session) => session.id), [sessionId, secondSessionId])
     assert.equal(archived.body.sessions[0].progressNotes, progressNote)
     assert.equal(archived.body.milestones.find((item) => item.key === 'hook').status, 'achieved')
@@ -250,14 +280,17 @@ test('HTTP story lifecycle validates transitions, revision conflicts and preserv
       await database.chronicleStoryCharacter.deleteMany({ where: { chronicleId } })
       await database.chronicleStoryNpc.deleteMany({ where: { chronicleId } })
       await database.chronicleStoryLocation.deleteMany({ where: { chronicleId } })
+      await database.chronicleStoryResource.deleteMany({ where: { chronicleId } })
       await database.chronicleStoryReminder.deleteMany({ where: { chronicleId } })
       await database.chronicleStoryMilestone.deleteMany({ where: { chronicleId } })
       await database.chronicleStory.deleteMany({ where: { chronicleId } })
+      await database.chronicleResourceBinding.deleteMany({ where: { chronicleId } })
       await database.chronicleSessionScene.deleteMany({ where: { chronicleId } })
       await database.chronicleSession.deleteMany({ where: { chronicleId } })
       await database.chronicleParticipant.deleteMany({ where: { chronicleId } })
       await database.chronicle.deleteMany({ where: { id: chronicleId } })
     }
+    if (participantResourceId !== null) await database.libraryResource.deleteMany({ where: { id: participantResourceId } })
     await database.user.deleteMany({ where: { id: narrator.id } })
     await database.$disconnect()
   }

@@ -10,12 +10,12 @@ En `worldMoves[]`, `status` conserva el estado de la tarjeta de la pizarra por c
 
 ## Sobre de propuesta
 
-El archivo de propuestas usa `schema: "bloodkeeper.ai-proposals"` y `schemaVersion: "1.0.0"` o `"1.1.0"`. La versión 1.1.0 es necesaria para `update_story_guide`; las demás operaciones documentadas conservan compatibilidad con ambas versiones. Sobre:
+El archivo de propuestas usa `schema: "bloodkeeper.ai-proposals"` y admite `schemaVersion: "1.0.0"`, `"1.1.0"` y `"1.2.0"`. `update_story_guide` requiere 1.1.0 o posterior. Las acciones `remove_connection` y el cambio de estado de tarjeta a `resolved` requieren 1.2.0; los formatos anteriores y sus acciones siguen siendo válidos. Las demás operaciones mantienen compatibilidad con las tres versiones. Sobre:
 
 | Campo | Tipo | Propósito |
 | --- | --- | --- |
 | `schema` | literal | Debe ser `bloodkeeper.ai-proposals`. |
-| `schemaVersion` | literal | `1.0.0` o `1.1.0`; `update_story_guide` requiere `1.1.0`. |
+| `schemaVersion` | literal | `1.0.0`, `1.1.0` o `1.2.0`; `update_story_guide` requiere `1.1.0` o posterior. |
 | `chronicleId` | UUID | Crónica de destino; debe coincidir con la sesión autenticada del narrador. |
 | `sourceExport` | objeto | `schema`, `schemaVersion` y `generatedAt` de la exportación utilizada. Son procedencia, no autorización. |
 | `proposals` | lista de 1 a 50 elementos | Operaciones independientes, con el límite vigente del importador. |
@@ -121,7 +121,110 @@ La interfaz está disponible únicamente para el narrador desde el Resumen de la
 | `create_relationship` | `null` | `fromCardId`, `toCardId`, `relationType`, `direction`, `label`, `customColor`, `narrative.<campo>` | Requiere revisión del mapa privado y dos tarjetas preexistentes identificadas por UUID. Añade solo una conexión privada y vuelve a guardar con revisión atómica; no crea tarjetas ni publica al mapa compartido. |
 | `create_global_history_entry` | `null` | título, período, fechas estructuradas, categoría, resumen, contenido, procedencia y etiquetas | Crea borrador `narrators_only`, sin vínculos a crónicas, referencias, imagen ni adjuntos. Fechas y contenido comparten validadores y límites con la historia global. No crea un suceso de crónica. |
 | `update_global_history_entry` | `{ kind: "global_history_entry", id }` | mismos campos narrativos/fechas que creación | Requiere `expected.updatedAt` y valor anterior exacto de cada campo. Guardado atómico; conflicto devuelve 409. No admite `status`, `visibility`, `chronicleIds`, `references`, medios ni adjuntos. No edita sucesos de crónica. |
-| `update_story_guide` | `{ kind: "story", id }` | `guide.actions` (1–30 acciones tipadas) | Requiere sobre de propuestas 1.1.0, revisión actual de historia y acciones permitidas: `add_page`, `update_page`, `add_card`, `update_card`, `move_card`, `add_connection`, `update_connection`, `add_appearance`, `move_appearance`, `link_resource` y `link_story`. Aplica una reducción sobre el guion actual y conserva datos no mencionados. Las expectativas de actualización deben coincidir exactamente; UUID y referencias deben existir ya. Las tarjetas nuevas quedan `hidden` y no aceptan estado ni dossier `knowledge`. No admite borrados, desvinculaciones, reemplazo integral ni referencias temporales. Una propuesta de guion por historia/lote. |
+| `update_story_guide` | `{ kind: "story", id }` | `guide.actions` (1–30 acciones tipadas) | Requiere revisión actual de historia. Acciones 1.1: `add_page`, `update_page`, `add_card`, `update_card`, `move_card`, `add_connection`, `update_connection`, `add_appearance`, `move_appearance`, `link_resource`, `link_story`. Acciones 1.2: además `remove_connection` y `update_card.changes.state="resolved"`. Conserva datos no mencionados; las expectativas comparan valores exactos. Solo se puede retirar una conexión ya exportada si coinciden UUID, extremos, etiqueta y color; las tarjetas permanecen. Una rama superada se conserva marcando su tarjeta `resolved` y explicando el reemplazo en `narratorNote`; no se puede descubrir una tarjeta ni reabrir una resuelta mediante esta operación. Las tarjetas nuevas empiezan `hidden` y no aceptan dossier `knowledge`. No admite borrar páginas/tarjetas, desvincular recursos/historias ni reemplazar la guía completa. Cada referencia debe apuntar a entidades existentes en la exportación inicial; una página/tarjeta creada en la lista no puede ser referenciada por otra acción del mismo lote. Reexportar para continuar. Una propuesta de guion por historia/lote. |
+
+### Acciones de `update_story_guide`
+
+Todas las acciones se aplican sobre una copia de la guía exportada y se guardan juntas con `expected.revision` de la historia. `expected` de una actualización debe contener exactamente los campos indicados y sus valores observados, incluidos `null` o cadena vacía cuando corresponda.
+
+| Acción | Campos | Condición y efecto |
+| --- | --- | --- |
+| `add_page` | `page:{id,title}` | ID UUID nuevo; título 1–120 caracteres. Añade página. |
+| `update_page` | `pageId, expected:{title}, changes:{title}` | Página preexistente; compara título exacto y lo cambia. |
+| `add_card` | `card:{id,kind,title,summary?,narratorNote?,x,y,pageId?}` | UUID nuevo, tipo canónico, límites de texto/coordenadas; opcionalmente página ya exportada. Se crea `hidden`. |
+| `update_card` | `cardId, expected:{campos cambiados}, changes:{title?,summary?,narratorNote?,pageId?}` | Cambios ordinarios 1.1. En 1.2 admite además `expected.state` y `changes.state:"resolved"` para cerrar una rama conservada, pero exige cambiar `narratorNote` por una explicación privada no vacía de qué alternativa la sustituye. No acepta `hidden` ni `discovered` como nuevo estado. |
+| `move_card` | `cardId, expected:{x,y}, x,y` | Tarjeta preexistente; compara ambas coordenadas y aplica posición entre 0–5000. |
+| `add_connection` | `connection:{id,from,to,label,color}` | UUID nuevo, extremos preexistentes distintos, etiqueta y color canónico. |
+| `update_connection` | `connectionId, expected:{campos cambiados}, changes:{from?,to?,label?,color?}` | Conexión preexistente; extremos resultantes deben ser tarjetas existentes y no duplicar otra conexión. |
+| `remove_connection` | `connectionId, expected:{from,to,label,color}` | Solo 1.2. Elimina una conexión concreta si coincide toda su proyección exportada; no elimina ni modifica las tarjetas. |
+| `add_appearance` | `cardId, appearance:{pageId,sourcePageId,x,y}` | Tarjeta y páginas preexistentes; agrega una aparición/continuación sin duplicar la misma pareja de páginas. |
+| `move_appearance` | `cardId,pageId,sourcePageId,expected:{x,y},x,y` | Aparición existente; comparación exacta y nueva posición acotada. |
+| `link_resource` | `cardId,resourceId` | Tarjeta preexistente y recurso activo ya vinculado a la crónica; no crea ni resuelve recursos. |
+| `link_story` | `cardId,storyLink:{id,storyId,cardId?,label}` | Tarjeta e historia destino existentes; tarjeta destino opcional también preexistente. |
+
+No se permiten referencias a IDs de páginas/tarjetas añadidas dentro del mismo `guide.actions`, ni dependencias entre propuestas del mismo lote. Tras crear, hay que reexportar antes de vincular o añadir apariciones/conexiones. El importador presenta la acción y su resultado para aprobación manual; un conflicto bloquea toda la actualización de esa historia.
+
+Ejemplo válido (los UUID y valores de `expected` deben copiarse de la exportación privada; no se deben reutilizar estos identificadores de muestra):
+
+<!-- ai-proposal-example: guide-v1.2 -->
+
+```json
+{
+  "schema": "bloodkeeper.ai-proposals",
+  "schemaVersion": "1.2.0",
+  "chronicleId": "11111111-1111-4111-8111-111111111111",
+  "sourceExport": {
+    "schema": "bloodkeeper.ai-narrative-context",
+    "schemaVersion": "1.6.0",
+    "generatedAt": "2026-12-06T12:00:00.000Z"
+  },
+  "proposals": [
+    {
+      "clientId": "guide-close-superseded-branch",
+      "operation": "update_story_guide",
+      "target": { "kind": "story", "id": "22222222-2222-4222-8222-222222222222" },
+      "expected": { "revision": 12 },
+      "changes": [
+        {
+          "field": "guide.actions",
+          "value": [
+            {
+              "type": "update_card",
+              "cardId": "33333333-3333-4333-8333-333333333333",
+              "expected": { "state": "discovered", "narratorNote": "" },
+              "changes": { "state": "resolved", "narratorNote": "Rama superada por la alternativa documentada en la historia." }
+            },
+            {
+              "type": "remove_connection",
+              "connectionId": "55555555-5555-4555-8555-555555555555",
+              "expected": {
+                "from": "33333333-3333-4333-8333-333333333333",
+                "to": "44444444-4444-4444-8444-444444444444",
+                "label": "conduce a",
+                "color": "rose"
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
+```
+
+Una tarjeta de conocimiento que referencia una escena se crea en una importación sucesiva, usando un UUID de escena ya exportado y perteneciente a una sesión vinculada a la historia:
+
+<!-- ai-proposal-example: knowledge-scene-reference -->
+
+```json
+{
+  "schema": "bloodkeeper.ai-proposals",
+  "schemaVersion": "1.0.0",
+  "chronicleId": "11111111-1111-4111-8111-111111111111",
+  "sourceExport": {
+    "schema": "bloodkeeper.ai-narrative-context",
+    "schemaVersion": "1.6.0",
+    "generatedAt": "2026-12-06T12:05:00.000Z"
+  },
+  "proposals": [
+    {
+      "clientId": "knowledge-card-for-existing-scene",
+      "operation": "create_knowledge_card",
+      "target": { "kind": "story", "id": "22222222-2222-4222-8222-222222222222" },
+      "expected": { "revision": 13 },
+      "changes": [
+        { "field": "card.kind", "value": "clue" },
+        { "field": "card.title", "value": "La marca en el umbral" },
+        { "field": "knowledge.references", "value": [
+          { "kind": "scene", "id": "66666666-6666-4666-8666-666666666666" }
+        ] }
+      ]
+    }
+  ]
+}
+```
+
+La referencia a `scene` se prevalida contra escenas cargadas de sesiones que ya pertenecen a la historia; la API vuelve a comprobar pertenencia a la crónica. Escenas no vinculadas o UUIDs inválidos bloquean la propuesta sin escribir.
 
 Los campos narrativos de PNJ admitidos son `personality`, `valuesPrinciples`, `knownInformation`, `falseBeliefs`, `unknownInformation`, `ambition`, `currentDesire`, `deeperMotivation`, `internalConflict`, `interests`, `hiddenInterests`, `fears`, `loyalties`, `personalLimits`, `vulnerabilities`, `currentPlan`, `nextMove`, `actionConditions`, `threatResponse`, `speakingStyle`, `mannerisms`, `attitudeToPlayers`, `canOffer` y `asksInReturn`. Son datos del dossier privado y no se incluyen en proyecciones de jugador.
 

@@ -45,13 +45,16 @@ export function applyStoryGuideActions(currentGuide, actions, options = {}) {
   const pages = Array.isArray(guide.pages) ? guide.pages.map(page => ({ ...page })) : []
   const cards = Array.isArray(guide.cards) ? guide.cards.map(card => ({ ...card })) : []
   const connections = Array.isArray(guide.connections) ? guide.connections.map(connection => ({ ...connection })) : []
+  const originalPageIds = new Set(pages.map(page => page.id))
+  const originalCardIds = new Set(cards.map(card => card.id))
+  const originalConnectionIds = new Set(connections.map(connection => connection.id))
   const resources = resourceSet(options.resourceIds)
   const stories = storyList(options.stories)
   const storyId = options.storyId
   const pageById = id => pages.find(page => page.id === id)
   const cardById = id => cards.find(card => card.id === id)
-  const assertPage = (id, label) => { uuid(id, label); if (!pageById(id)) throw new Error(`${label} no existe en la guía actual.`) }
-  const assertCard = (id, label) => { uuid(id, label); if (!cardById(id)) throw new Error(`${label} no existe en la guía actual.`) }
+  const assertPage = (id, label) => { uuid(id, label); if (!originalPageIds.has(id) || !pageById(id)) throw new Error(`${label} no existe en la guía exportada; las referencias a páginas recién creadas requieren otra importación.`) }
+  const assertCard = (id, label) => { uuid(id, label); if (!originalCardIds.has(id) || !cardById(id)) throw new Error(`${label} no existe en la guía exportada; las referencias a tarjetas recién creadas requieren otra importación.`) }
   const assertCoordinates = (x, y, label) => { coordinate(x, `${label}.x`); coordinate(y, `${label}.y`) }
 
   for (const [index, raw] of actions.entries()) {
@@ -100,7 +103,7 @@ export function applyStoryGuideActions(currentGuide, actions, options = {}) {
         assertCard(action.cardId, `${label}.cardId`)
         const card = cardById(action.cardId)
         const changes = object(action.changes, `${label}.changes`)
-        const allowed = new Set(['title', 'summary', 'narratorNote', 'pageId'])
+        const allowed = new Set(['title', 'summary', 'narratorNote', 'pageId', 'state'])
         keys(changes, allowed, `${label}.changes`)
         if (!Object.keys(changes).length) throw new Error(`${label} no cambia ningún campo.`)
         expectFields(action.expected, card, Object.keys(changes), label)
@@ -108,6 +111,7 @@ export function applyStoryGuideActions(currentGuide, actions, options = {}) {
         if (changes.summary !== undefined) text(changes.summary, `${label}.summary`, 1200)
         if (changes.narratorNote !== undefined) text(changes.narratorNote, `${label}.narratorNote`, 4000)
         if (changes.pageId !== undefined && changes.pageId !== null) assertPage(changes.pageId, `${label}.pageId`)
+        if (changes.state !== undefined && (changes.state !== 'resolved' || card.state === 'resolved' || typeof changes.narratorNote !== 'string' || !changes.narratorNote.trim())) throw new Error(`${label}.state solo puede cerrar una tarjeta con una nota privada que explique la rama superada; no puede descubrirse ni reabrirse mediante propuestas.`)
         Object.assign(card, changes, changes.title === undefined ? {} : { title: changes.title.trim() })
         break
       }
@@ -135,6 +139,7 @@ export function applyStoryGuideActions(currentGuide, actions, options = {}) {
       case 'update_connection': {
         keys(action, new Set(['type', 'connectionId', 'expected', 'changes']), label)
         uuid(action.connectionId, `${label}.connectionId`)
+        if (!originalConnectionIds.has(action.connectionId)) throw new Error(`${label}: solo se pueden actualizar conexiones presentes en la exportación.`)
         const edge = connections.find(item => item.id === action.connectionId)
         if (!edge) throw new Error(`${label}: la conexión no existe.`)
         const changes = object(action.changes, `${label}.changes`)
@@ -148,6 +153,16 @@ export function applyStoryGuideActions(currentGuide, actions, options = {}) {
         if (!COLORS.has(next.color)) throw new Error(`${label}.color no es válido.`)
         if (connections.some(item => item.id !== edge.id && item.from === next.from && item.to === next.to && item.label === next.label)) throw new Error('La conexión resultante duplicaría otra conexión.')
         Object.assign(edge, next, { label: next.label.trim() })
+        break
+      }
+      case 'remove_connection': {
+        keys(action, new Set(['type', 'connectionId', 'expected']), label)
+        uuid(action.connectionId, `${label}.connectionId`)
+        if (!originalConnectionIds.has(action.connectionId)) throw new Error(`${label}: solo se pueden retirar conexiones presentes en la exportación.`)
+        const index = connections.findIndex(item => item.id === action.connectionId)
+        if (index < 0) throw new Error(`${label}: la conexión ya no existe.`)
+        expectFields(action.expected, connections[index], ['from', 'to', 'label', 'color'], label)
+        connections.splice(index, 1)
         break
       }
       case 'add_appearance': {
@@ -207,7 +222,7 @@ export function applyStoryGuideActions(currentGuide, actions, options = {}) {
         card.storyLinks = [...links, { id: link.id, storyId: link.storyId, ...(link.cardId ? { cardId: link.cardId } : {}), label: link.label.trim() }]
         break
       }
-      default: throw new Error(`${label}: tipo de acción no admitido; no se permiten borrados.`)
+      default: throw new Error(`${label}: tipo de acción no admitido; no se permiten borrados de tarjetas ni reemplazos integrales.`)
     }
   }
   return { ...guide, pages, cards, connections }

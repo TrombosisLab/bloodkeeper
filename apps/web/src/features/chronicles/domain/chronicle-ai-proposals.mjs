@@ -1,5 +1,5 @@
 const PROPOSAL_SCHEMA = 'bloodkeeper.ai-proposals'
-const PROPOSAL_VERSIONS = new Set(['1.0.0', '1.1.0'])
+const PROPOSAL_VERSIONS = new Set(['1.0.0', '1.1.0', '1.2.0'])
 const EXPORT_SCHEMA = 'bloodkeeper.ai-narrative-context'
 const EXPORT_VERSIONS = new Set(['1.0.0', '1.1.0', '1.2.0', '1.3.0', '1.4.0', '1.5.0', '1.6.0'])
 export const MAX_PROPOSAL_BYTES = 1_048_576
@@ -490,7 +490,7 @@ function validateGuideExpected(expected, changes, label) {
   const changedNames = Object.keys(changes).sort()
   if (!changedNames.length || expectedNames.length !== changedNames.length || expectedNames.some((name, index) => name !== changedNames[index])) throw new Error(`${label} debe comparar exactamente cada campo modificado.`)
 }
-function validateGuideAction(raw, index) {
+function validateGuideAction(raw, index, version) {
   const label = `guide.actions[${index}]`
   const action = record(raw, label)
   if (typeof action.type !== 'string') throw new Error(`${label}.type no es válido.`)
@@ -517,12 +517,13 @@ function validateGuideAction(raw, index) {
     onlyKeys(action, new Set(['type', 'cardId', 'expected', 'changes']), label)
     if (typeof action.cardId !== 'string' || !UUID.test(action.cardId)) throw new Error(`${label}.cardId debe ser UUID.`)
     const changes = record(action.changes, `${label}.changes`)
-    onlyKeys(changes, new Set(['title', 'summary', 'narratorNote', 'pageId']), `${label}.changes`)
+    onlyKeys(changes, new Set(['title', 'summary', 'narratorNote', 'pageId', ...(version === '1.2.0' ? ['state'] : [])]), `${label}.changes`)
     validateGuideExpected(action.expected, changes, label)
     if (changes.title !== undefined) text(changes.title, `${label}.title`, 140)
     if (changes.summary !== undefined) text(changes.summary, `${label}.summary`, 1200)
     if (changes.narratorNote !== undefined) text(changes.narratorNote, `${label}.narratorNote`, 4000)
     if (changes.pageId !== undefined && changes.pageId !== null && (typeof changes.pageId !== 'string' || !UUID.test(changes.pageId))) throw new Error(`${label}.pageId debe ser UUID o null.`)
+    if (changes.state !== undefined && (changes.state !== 'resolved' || typeof changes.narratorNote !== 'string' || !changes.narratorNote.trim())) throw new Error(`${label}.state solo puede clasificar una tarjeta resuelta con nota privada sobre la rama superada.`)
   } else if (action.type === 'move_card') {
     onlyKeys(action, new Set(['type', 'cardId', 'expected', 'x', 'y']), label)
     if (typeof action.cardId !== 'string' || !UUID.test(action.cardId) || !Number.isFinite(action.x) || action.x < 0 || action.x > 5000 || !Number.isFinite(action.y) || action.y < 0 || action.y > 5000) throw new Error(`${label} contiene una posición inválida.`)
@@ -541,6 +542,15 @@ function validateGuideAction(raw, index) {
     for (const field of ['from', 'to']) if (changes[field] !== undefined && (typeof changes[field] !== 'string' || !UUID.test(changes[field]))) throw new Error(`${label}.${field} debe ser UUID.`)
     if (changes.label !== undefined) text(changes.label, `${label}.label`, 160)
     if (changes.color !== undefined && !['rose', 'gold', 'blue', 'green'].includes(changes.color)) throw new Error(`${label}.color no es válido.`)
+  } else if (action.type === 'remove_connection') {
+    if (version !== '1.2.0') throw new Error(`${label}: remove_connection requiere el formato de propuestas 1.2.0.`)
+    onlyKeys(action, new Set(['type', 'connectionId', 'expected']), label)
+    if (typeof action.connectionId !== 'string' || !UUID.test(action.connectionId)) throw new Error(`${label}.connectionId debe ser UUID.`)
+    const expected = record(action.expected, `${label}.expected`)
+    onlyKeys(expected, new Set(['from', 'to', 'label', 'color']), `${label}.expected`)
+    if (Object.keys(expected).length !== 4 || ['from', 'to'].some(field => typeof expected[field] !== 'string' || !UUID.test(expected[field]))) throw new Error(`${label}.expected debe incluir exactamente extremos, etiqueta y color exportados.`)
+    text(expected.label, `${label}.expected.label`, 160)
+    if (!['rose', 'gold', 'blue', 'green'].includes(expected.color)) throw new Error(`${label}.expected.color no es válido.`)
   } else if (action.type === 'add_appearance') {
     onlyKeys(action, new Set(['type', 'cardId', 'appearance']), label)
     if (typeof action.cardId !== 'string' || !UUID.test(action.cardId)) throw new Error(`${label}.cardId debe ser UUID.`)
@@ -564,13 +574,13 @@ function validateGuideAction(raw, index) {
     text(link.label, `${label}.storyLink.label`, 160)
   } else throw new Error(`${label}: tipo desconocido; no se permiten borrados.`)
 }
-function validateUpdateStoryGuide(proposal) {
+function validateUpdateStoryGuide(proposal, version) {
   requireRevisionTarget(proposal, 'story')
   const fields = changeMap(proposal)
   if (fields.size !== 1 || !fields.has('guide.actions')) throw new Error('update_story_guide requiere únicamente guide.actions.')
   const actions = fields.get('guide.actions')
   if (!Array.isArray(actions) || actions.length < 1 || actions.length > 30) throw new Error('guide.actions debe contener entre 1 y 30 acciones.')
-  actions.forEach(validateGuideAction)
+  actions.forEach((action, index) => validateGuideAction(action, index, version))
 }
 function validateCreateSession(proposal) {
   if (proposal.target !== null || proposal.expected !== null) throw new Error('Crear sesión no admite target ni expected.')
@@ -781,7 +791,7 @@ export function parseProposalDocument(source, chronicleId) {
     if (clientIds.has(item.clientId)) throw new Error(`clientId repetido: ${item.clientId}`)
     clientIds.add(item.clientId)
     if (typeof item.operation !== 'string' || !OPERATIONS.has(item.operation)) throw new Error(`Operación desconocida en ${item.clientId}.`)
-    if (item.operation === 'update_story_guide' && root.schemaVersion !== '1.1.0') throw new Error('update_story_guide requiere el formato de propuestas 1.1.0.')
+    if (item.operation === 'update_story_guide' && !['1.1.0', '1.2.0'].includes(root.schemaVersion)) throw new Error('update_story_guide requiere el formato de propuestas 1.1.0 o posterior.')
     if (item.target !== null) {
       const target = record(item.target, `target de ${item.clientId}`)
       onlyKeys(target, new Set(['kind', 'id']), `target de ${item.clientId}`)
@@ -843,7 +853,7 @@ export function parseProposalDocument(source, chronicleId) {
     if (item.operation === 'create_global_history_entry') validateCreateGlobalHistoryEntry(item)
     if (item.operation === 'update_global_history_entry') validateUpdateGlobalHistoryEntry(item)
     if (item.operation === 'update_story') validateUpdateStory(item)
-    if (item.operation === 'update_story_guide') validateUpdateStoryGuide(item)
+    if (item.operation === 'update_story_guide') validateUpdateStoryGuide(item, root.schemaVersion)
     if (item.operation === 'update_world_move') validateUpdateWorldMove(item)
     if (item.operation === 'update_story_participant') validateUpdateStoryParticipant(item)
     if (item.operation === 'create_world_move') validateCreateWorldMove(item)

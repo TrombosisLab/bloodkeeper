@@ -11,11 +11,15 @@ const current = {
 const options = { storyId: id(9), resourceIds: [id(6)], stories: [{ id: id(8), narratorGuide: { cards: [{ id: id(7) }] } }] }
 
 test('applies structural guide actions in one draft while preserving state and existing cards', () => {
-  const result = applyStoryGuideActions(current, [
+  const withPage = applyStoryGuideActions(current, [
     { type: 'add_page', page: { id: id(3), title: 'Página secundaria' } },
     { type: 'update_page', pageId: id(1), expected: { title: 'Página inicial' }, changes: { title: 'Página revisada' } },
     { type: 'move_card', cardId: id(2), expected: { x: 10, y: 20 }, x: 24, y: 35 },
+  ], options)
+  const withCard = applyStoryGuideActions(withPage, [
     { type: 'add_card', card: { id: id(4), kind: 'document', title: 'Documento sintético', x: 100, y: 120, pageId: id(3) } },
+  ], options)
+  const result = applyStoryGuideActions(withCard, [
     { type: 'add_appearance', cardId: id(4), appearance: { pageId: id(1), sourcePageId: id(3), x: 280, y: 300 } },
     { type: 'add_connection', connection: { id: id(5), from: id(2), to: id(4), label: 'Conduce a', color: 'gold' } },
     { type: 'link_resource', cardId: id(4), resourceId: id(6) },
@@ -39,6 +43,44 @@ test('updates guide content only when the exact expected values still match', ()
   assert.equal(updated.cards[0].title, 'Pista revisada')
   assert.equal(updated.cards[0].state, 'discovered')
   assert.throws(() => applyStoryGuideActions(current, [{ type: 'update_card', cardId: id(2), expected: { title: 'Título obsoleto' }, changes: { title: 'Otro' } }], options), /cambió desde la exportación/)
+})
+
+test('closes a superseded card without revealing or reopening it and removes only an unchanged exported connection', () => {
+  const resolved = applyStoryGuideActions(current, [{
+    type: 'update_card', cardId: id(2),
+    expected: { state: 'discovered', narratorNote: 'Privada' },
+    changes: { state: 'resolved', narratorNote: 'Rama superada por la pista alternativa.' },
+  }], options)
+  assert.equal(resolved.cards[0].state, 'resolved')
+  assert.equal(resolved.cards[0].narratorNote, 'Rama superada por la pista alternativa.')
+  assert.throws(() => applyStoryGuideActions(current, [{
+    type: 'update_card', cardId: id(2), expected: { state: 'discovered' }, changes: { state: 'hidden' },
+  }], options), /no puede descubrirse ni reabrirse/)
+  assert.throws(() => applyStoryGuideActions(current, [{
+    type: 'update_card', cardId: id(2), expected: { state: 'discovered' }, changes: { state: 'resolved' },
+  }], options), /nota privada que explique la rama superada/)
+
+  const connected = { ...current, cards: [...current.cards, { id: id(12), kind: 'outcome', state: 'hidden', title: 'Rama alternativa', x: 30, y: 40 }],
+    connections: [{ id: id(13), from: id(2), to: id(12), label: 'conduce a', color: 'rose' }] }
+  const removed = applyStoryGuideActions(connected, [{
+    type: 'remove_connection', connectionId: id(13), expected: { from: id(2), to: id(12), label: 'conduce a', color: 'rose' },
+  }], options)
+  assert.deepEqual(removed.connections, [])
+  assert.equal(removed.cards.length, 2)
+  assert.throws(() => applyStoryGuideActions(connected, [{
+    type: 'remove_connection', connectionId: id(13), expected: { from: id(2), to: id(12), label: 'cambió', color: 'rose' },
+  }], options), /cambió desde la exportación/)
+})
+
+test('requires a re-export before new pages or cards can be used as references', () => {
+  assert.throws(() => applyStoryGuideActions(current, [
+    { type: 'add_page', page: { id: id(20), title: 'Página nueva' } },
+    { type: 'add_card', card: { id: id(21), kind: 'clue', title: 'Pista nueva', x: 5, y: 6, pageId: id(20) } },
+  ], options), /páginas recién creadas requieren otra importación/)
+  assert.throws(() => applyStoryGuideActions(current, [
+    { type: 'add_card', card: { id: id(22), kind: 'clue', title: 'Pista nueva', x: 5, y: 6 } },
+    { type: 'add_connection', connection: { id: id(23), from: id(2), to: id(22), label: 'enlaza', color: 'gold' } },
+  ], options), /tarjetas recién creadas requieren otra importación/)
 })
 
 test('rejects deletions, stale positions and references outside the narrator catalog', () => {
