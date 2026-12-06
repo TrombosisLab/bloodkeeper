@@ -38,6 +38,17 @@ function expectFields(expected, current, changed, label) {
 function resourceSet(value) { return value instanceof Set ? value : new Set(Array.isArray(value) ? value : []) }
 function storyList(value) { return Array.isArray(value) ? value : [] }
 const GUIDE_RESOURCE_KINDS = ['npc', 'location', 'organization', 'artifact', 'document']
+function assertNoConflictingResourceLinkActions(actions) {
+  const seen = new Set()
+  for (const action of actions) {
+    if (!action || typeof action !== 'object' || Array.isArray(action)) continue
+    if (!['link_resource', 'unlink_resource'].includes(action.type)) continue
+    if (typeof action.cardId !== 'string' || typeof action.resourceId !== 'string') continue
+    const key = JSON.stringify([action.cardId, action.resourceId])
+    if (seen.has(key)) throw new Error('Una propuesta no puede repetir ni invertir el vínculo del mismo recurso y tarjeta.')
+    seen.add(key)
+  }
+}
 
 export function storyGuideResourceKinds(proposals) {
   const needsGuideResourceCatalog = Array.isArray(proposals) && proposals.some(proposal =>
@@ -45,13 +56,14 @@ export function storyGuideResourceKinds(proposals) {
     && Array.isArray(proposal.changes)
     && proposal.changes.some(change => change?.field === 'guide.actions'
       && Array.isArray(change.value)
-      && change.value.some(action => action?.type === 'link_resource')))
+      && change.value.some(action => ['link_resource', 'unlink_resource'].includes(action?.type))))
   return needsGuideResourceCatalog ? [...GUIDE_RESOURCE_KINDS] : []
 }
 
 export function applyStoryGuideActions(currentGuide, actions, options = {}) {
   object(currentGuide ?? {}, 'La guía actual')
   if (!Array.isArray(actions) || actions.length < 1 || actions.length > 30) throw new Error('guide.actions debe contener entre 1 y 30 acciones.')
+  assertNoConflictingResourceLinkActions(actions)
   const guide = currentGuide ?? {}
   const pages = Array.isArray(guide.pages) ? guide.pages.map(page => ({ ...page })) : []
   const cards = Array.isArray(guide.cards) ? guide.cards.map(card => ({ ...card })) : []
@@ -141,10 +153,11 @@ export function applyStoryGuideActions(currentGuide, actions, options = {}) {
         keys(edge, new Set(['id', 'from', 'to', 'label', 'color']), `${label}.connection`)
         uuid(edge.id, `${label}.connection.id`); assertCard(edge.from, `${label}.connection.from`); assertCard(edge.to, `${label}.connection.to`)
         if (edge.from === edge.to) throw new Error('Una conexión no puede enlazar una tarjeta consigo misma.')
-        text(edge.label, `${label}.connection.label`, 160)
+        text(edge.label, `${label}.connection.label`, 120, true)
         if (!COLORS.has(edge.color)) throw new Error(`${label}.connection.color no es válido.`)
-        if (connections.some(item => item.id === edge.id || (item.from === edge.from && item.to === edge.to && item.label === edge.label))) throw new Error('La conexión ya existe.')
-        connections.push({ id: edge.id, from: edge.from, to: edge.to, label: edge.label.trim(), color: edge.color })
+        const normalizedLabel = edge.label.trim()
+        if (connections.some(item => item.id === edge.id || (item.from === edge.from && item.to === edge.to && item.label === normalizedLabel))) throw new Error('La conexión ya existe.')
+        connections.push({ id: edge.id, from: edge.from, to: edge.to, label: normalizedLabel, color: edge.color })
         break
       }
       case 'update_connection': {
@@ -160,10 +173,11 @@ export function applyStoryGuideActions(currentGuide, actions, options = {}) {
         const next = { ...edge, ...changes }
         assertCard(next.from, `${label}.from`); assertCard(next.to, `${label}.to`)
         if (next.from === next.to) throw new Error('Una conexión no puede enlazar una tarjeta consigo misma.')
-        text(next.label, `${label}.label`, 160)
+        text(next.label, `${label}.label`, 120, true)
+        if (changes.label !== undefined) next.label = next.label.trim()
         if (!COLORS.has(next.color)) throw new Error(`${label}.color no es válido.`)
         if (connections.some(item => item.id !== edge.id && item.from === next.from && item.to === next.to && item.label === next.label)) throw new Error('La conexión resultante duplicaría otra conexión.')
-        Object.assign(edge, next, { label: next.label.trim() })
+        Object.assign(edge, next)
         break
       }
       case 'remove_connection': {
@@ -213,6 +227,22 @@ export function applyStoryGuideActions(currentGuide, actions, options = {}) {
         if (resourceIds.includes(action.resourceId)) throw new Error('El recurso ya está vinculado a esta tarjeta.')
         if (resourceIds.length >= 12) throw new Error('La tarjeta alcanzó el límite de recursos vinculados.')
         card.resourceIds = [...resourceIds, action.resourceId]
+        break
+      }
+      case 'unlink_resource': {
+        keys(action, new Set(['type', 'cardId', 'resourceId', 'expected']), label)
+        assertCard(action.cardId, `${label}.cardId`); uuid(action.resourceId, `${label}.resourceId`)
+        const expected = object(action.expected, `${label}.expected`)
+        keys(expected, new Set(['linked']), `${label}.expected`)
+        if (Object.keys(expected).length !== 1 || expected.linked !== true) throw new Error(`${label}.expected debe ser exactamente { linked: true }.`)
+        const originalCard = (Array.isArray(guide.cards) ? guide.cards : []).find(item => item.id === action.cardId)
+        if (!Array.isArray(originalCard?.resourceIds) || !originalCard.resourceIds.includes(action.resourceId)) {
+          throw new Error(`${label}: el recurso no estaba vinculado a esta tarjeta en la guía exportada.`)
+        }
+        const card = cardById(action.cardId)
+        const resourceIds = Array.isArray(card.resourceIds) ? card.resourceIds : []
+        if (!resourceIds.includes(action.resourceId)) throw new Error(`${label}: el vínculo cambió desde la exportación.`)
+        card.resourceIds = resourceIds.filter(resourceId => resourceId !== action.resourceId)
         break
       }
       case 'link_story': {

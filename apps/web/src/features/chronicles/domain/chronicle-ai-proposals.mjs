@@ -1,5 +1,5 @@
 const PROPOSAL_SCHEMA = 'bloodkeeper.ai-proposals'
-const PROPOSAL_VERSIONS = new Set(['1.0.0', '1.1.0', '1.2.0'])
+const PROPOSAL_VERSIONS = new Set(['1.0.0', '1.1.0', '1.2.0', '1.3.0'])
 const EXPORT_SCHEMA = 'bloodkeeper.ai-narrative-context'
 const EXPORT_VERSIONS = new Set(['1.0.0', '1.1.0', '1.2.0', '1.3.0', '1.4.0', '1.5.0', '1.6.0'])
 export const MAX_PROPOSAL_BYTES = 1_048_576
@@ -490,6 +490,9 @@ function validateGuideExpected(expected, changes, label) {
   const changedNames = Object.keys(changes).sort()
   if (!changedNames.length || expectedNames.length !== changedNames.length || expectedNames.some((name, index) => name !== changedNames[index])) throw new Error(`${label} debe comparar exactamente cada campo modificado.`)
 }
+function validateGuideConnectionLabel(value, label) {
+  if (typeof value !== 'string' || value.length > 120) throw new Error(`${label} debe ser una cadena de hasta 120 caracteres (se admite "").`)
+}
 function validateGuideAction(raw, index, version) {
   const label = `guide.actions[${index}]`
   const action = record(raw, label)
@@ -517,7 +520,7 @@ function validateGuideAction(raw, index, version) {
     onlyKeys(action, new Set(['type', 'cardId', 'expected', 'changes']), label)
     if (typeof action.cardId !== 'string' || !UUID.test(action.cardId)) throw new Error(`${label}.cardId debe ser UUID.`)
     const changes = record(action.changes, `${label}.changes`)
-    onlyKeys(changes, new Set(['title', 'summary', 'narratorNote', 'pageId', ...(version === '1.2.0' ? ['state'] : [])]), `${label}.changes`)
+    onlyKeys(changes, new Set(['title', 'summary', 'narratorNote', 'pageId', ...(['1.2.0', '1.3.0'].includes(version) ? ['state'] : [])]), `${label}.changes`)
     validateGuideExpected(action.expected, changes, label)
     if (changes.title !== undefined) text(changes.title, `${label}.title`, 140)
     if (changes.summary !== undefined) text(changes.summary, `${label}.summary`, 1200)
@@ -532,7 +535,7 @@ function validateGuideAction(raw, index, version) {
     onlyKeys(action, new Set(['type', 'connection']), label)
     const edge = record(action.connection, `${label}.connection`); onlyKeys(edge, new Set(['id', 'from', 'to', 'label', 'color']), `${label}.connection`)
     for (const field of ['id', 'from', 'to']) if (typeof edge[field] !== 'string' || !UUID.test(edge[field])) throw new Error(`${label}.connection.${field} debe ser UUID.`)
-    text(edge.label, `${label}.connection.label`, 160)
+    validateGuideConnectionLabel(edge.label, `${label}.connection.label`)
     if (!['rose', 'gold', 'blue', 'green'].includes(edge.color)) throw new Error(`${label}.connection.color no es válido.`)
   } else if (action.type === 'update_connection') {
     onlyKeys(action, new Set(['type', 'connectionId', 'expected', 'changes']), label)
@@ -540,16 +543,16 @@ function validateGuideAction(raw, index, version) {
     const changes = record(action.changes, `${label}.changes`); onlyKeys(changes, new Set(['from', 'to', 'label', 'color']), `${label}.changes`)
     validateGuideExpected(action.expected, changes, label)
     for (const field of ['from', 'to']) if (changes[field] !== undefined && (typeof changes[field] !== 'string' || !UUID.test(changes[field]))) throw new Error(`${label}.${field} debe ser UUID.`)
-    if (changes.label !== undefined) text(changes.label, `${label}.label`, 160)
+    if (changes.label !== undefined) validateGuideConnectionLabel(changes.label, `${label}.label`)
     if (changes.color !== undefined && !['rose', 'gold', 'blue', 'green'].includes(changes.color)) throw new Error(`${label}.color no es válido.`)
   } else if (action.type === 'remove_connection') {
-    if (version !== '1.2.0') throw new Error(`${label}: remove_connection requiere el formato de propuestas 1.2.0.`)
+    if (!['1.2.0', '1.3.0'].includes(version)) throw new Error(`${label}: remove_connection requiere el formato de propuestas 1.2.0 o posterior.`)
     onlyKeys(action, new Set(['type', 'connectionId', 'expected']), label)
     if (typeof action.connectionId !== 'string' || !UUID.test(action.connectionId)) throw new Error(`${label}.connectionId debe ser UUID.`)
     const expected = record(action.expected, `${label}.expected`)
     onlyKeys(expected, new Set(['from', 'to', 'label', 'color']), `${label}.expected`)
     if (Object.keys(expected).length !== 4 || ['from', 'to'].some(field => typeof expected[field] !== 'string' || !UUID.test(expected[field]))) throw new Error(`${label}.expected debe incluir exactamente extremos, etiqueta y color exportados.`)
-    text(expected.label, `${label}.expected.label`, 160)
+    validateGuideConnectionLabel(expected.label, `${label}.expected.label`)
     if (!['rose', 'gold', 'blue', 'green'].includes(expected.color)) throw new Error(`${label}.expected.color no es válido.`)
   } else if (action.type === 'add_appearance') {
     onlyKeys(action, new Set(['type', 'cardId', 'appearance']), label)
@@ -565,6 +568,13 @@ function validateGuideAction(raw, index, version) {
   } else if (action.type === 'link_resource') {
     onlyKeys(action, new Set(['type', 'cardId', 'resourceId']), label)
     for (const field of ['cardId', 'resourceId']) if (typeof action[field] !== 'string' || !UUID.test(action[field])) throw new Error(`${label}.${field} debe ser UUID.`)
+  } else if (action.type === 'unlink_resource') {
+    if (version !== '1.3.0') throw new Error(`${label}: unlink_resource requiere el formato de propuestas 1.3.0.`)
+    onlyKeys(action, new Set(['type', 'cardId', 'resourceId', 'expected']), label)
+    for (const field of ['cardId', 'resourceId']) if (typeof action[field] !== 'string' || !UUID.test(action[field])) throw new Error(`${label}.${field} debe ser UUID.`)
+    const expected = record(action.expected, `${label}.expected`)
+    onlyKeys(expected, new Set(['linked']), `${label}.expected`)
+    if (Object.keys(expected).length !== 1 || expected.linked !== true) throw new Error(`${label}.expected debe ser exactamente { linked: true }.`)
   } else if (action.type === 'link_story') {
     onlyKeys(action, new Set(['type', 'cardId', 'storyLink']), label)
     if (typeof action.cardId !== 'string' || !UUID.test(action.cardId)) throw new Error(`${label}.cardId debe ser UUID.`)
@@ -581,6 +591,13 @@ function validateUpdateStoryGuide(proposal, version) {
   const actions = fields.get('guide.actions')
   if (!Array.isArray(actions) || actions.length < 1 || actions.length > 30) throw new Error('guide.actions debe contener entre 1 y 30 acciones.')
   actions.forEach((action, index) => validateGuideAction(action, index, version))
+  const resourcePairs = new Set()
+  for (const action of actions) {
+    if (!['link_resource', 'unlink_resource'].includes(action.type)) continue
+    const key = JSON.stringify([action.cardId, action.resourceId])
+    if (resourcePairs.has(key)) throw new Error('Una propuesta no puede repetir ni invertir el vínculo del mismo recurso y tarjeta.')
+    resourcePairs.add(key)
+  }
 }
 function validateCreateSession(proposal) {
   if (proposal.target !== null || proposal.expected !== null) throw new Error('Crear sesión no admite target ni expected.')
@@ -791,7 +808,7 @@ export function parseProposalDocument(source, chronicleId) {
     if (clientIds.has(item.clientId)) throw new Error(`clientId repetido: ${item.clientId}`)
     clientIds.add(item.clientId)
     if (typeof item.operation !== 'string' || !OPERATIONS.has(item.operation)) throw new Error(`Operación desconocida en ${item.clientId}.`)
-    if (item.operation === 'update_story_guide' && !['1.1.0', '1.2.0'].includes(root.schemaVersion)) throw new Error('update_story_guide requiere el formato de propuestas 1.1.0 o posterior.')
+    if (item.operation === 'update_story_guide' && !['1.1.0', '1.2.0', '1.3.0'].includes(root.schemaVersion)) throw new Error('update_story_guide requiere el formato de propuestas 1.1.0 o posterior.')
     if (item.target !== null) {
       const target = record(item.target, `target de ${item.clientId}`)
       onlyKeys(target, new Set(['kind', 'id']), `target de ${item.clientId}`)

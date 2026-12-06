@@ -506,6 +506,14 @@ function inspectProposal(
       const to = cardById.get(edge.to)?.title ?? edge.to
       return [`Retirar conexión: «${from}» — ${edge.label} → «${to}»`]
     })
+    const unlinked = actions.flatMap(action => {
+      if (!action || typeof action !== 'object' || Array.isArray(action)) return []
+      const item = action as Record<string, unknown>
+      if (item.type !== 'unlink_resource') return []
+      const card = cardById.get(String(item.cardId))
+      const resource = resources.get(String(item.resourceId))
+      return [`Desvincular de «${card?.title ?? item.cardId}» el recurso «${resource?.name ?? item.resourceId}» (el recurso se conserva; solo se retira este vínculo).`]
+    })
     const resolved = actions.flatMap(action => {
       if (!action || typeof action !== 'object' || Array.isArray(action)) return []
       const item = action as Record<string, unknown>
@@ -514,8 +522,9 @@ function inspectProposal(
       const card = cardById.get(String(item.cardId))
       return [`Marcar rama como Resuelto: «${card?.title ?? item.cardId}»`]
     })
-    const details = [...removed, ...resolved]
-    return { level: 'ready', message: `Se aplicarán ${actions.length} cambios a la mesa privada de «${story.title}» en una sola revisión. No se borrarán tarjetas o páginas ni se descubrirán pistas.`, before: `${guideCards.length} tarjetas · ${story.narratorGuide?.pages?.length ?? 0} páginas · ${guideConnections.length} conexiones`, after: [`${actions.length} acciones con referencias y valores previos comprobados`, ...details].join('\n') }
+    const details = [...removed, ...resolved, ...unlinked]
+    const unlinkNotice = unlinked.length ? ' Los recursos permanecen en el catálogo y en los demás vínculos.' : ''
+    return { level: 'ready', message: `Se aplicarán ${actions.length} cambios a la mesa privada de «${story.title}» en una sola revisión. No se borrarán tarjetas o páginas ni se descubrirán pistas.${unlinkNotice}`, before: `${guideCards.length} tarjetas · ${story.narratorGuide?.pages?.length ?? 0} páginas · ${guideConnections.length} conexiones`, after: [`${actions.length} acciones con referencias y valores previos comprobados`, ...details].join('\n') }
   }
   if (proposal.operation === 'link_story_participant' && proposal.target) {
     const story = stories.find(item => item.id === proposal.target?.id)

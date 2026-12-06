@@ -10,12 +10,12 @@ En `worldMoves[]`, `status` conserva el estado de la tarjeta de la pizarra por c
 
 ## Sobre de propuesta
 
-El archivo de propuestas usa `schema: "bloodkeeper.ai-proposals"` y admite `schemaVersion: "1.0.0"`, `"1.1.0"` y `"1.2.0"`. `update_story_guide` requiere 1.1.0 o posterior. Las acciones `remove_connection` y el cambio de estado de tarjeta a `resolved` requieren 1.2.0; los formatos anteriores y sus acciones siguen siendo válidos. Las demás operaciones mantienen compatibilidad con las tres versiones. Sobre:
+El archivo de propuestas usa `schema: "bloodkeeper.ai-proposals"` y admite `schemaVersion: "1.0.0"`, `"1.1.0"`, `"1.2.0"` y `"1.3.0"`. `update_story_guide` requiere 1.1.0 o posterior. Las acciones `remove_connection` y el cambio de estado de tarjeta a `resolved` requieren 1.2.0 o posterior. `unlink_resource` requiere 1.3.0. Las etiquetas de conexión pueden ser `""`; las precondiciones siguen comparándose literalmente, sin normalización. Los formatos anteriores y sus acciones siguen siendo válidos. Sobre:
 
 | Campo | Tipo | Propósito |
 | --- | --- | --- |
 | `schema` | literal | Debe ser `bloodkeeper.ai-proposals`. |
-| `schemaVersion` | literal | `1.0.0`, `1.1.0` o `1.2.0`; `update_story_guide` requiere `1.1.0` o posterior. |
+| `schemaVersion` | literal | `1.0.0`, `1.1.0`, `1.2.0` o `1.3.0`; `update_story_guide` requiere `1.1.0` o posterior. |
 | `chronicleId` | UUID | Crónica de destino; debe coincidir con la sesión autenticada del narrador. |
 | `sourceExport` | objeto | `schema`, `schemaVersion` y `generatedAt` de la exportación utilizada. Son procedencia, no autorización. |
 | `proposals` | lista de 1 a 50 elementos | Operaciones independientes, con el límite vigente del importador. |
@@ -76,7 +76,7 @@ Una exportación privada puede contener información secreta. El archivo de prop
 
 ## Compatibilidad y límites de esta fase
 
-- El importador acepta sobres `bloodkeeper.ai-proposals` 1.0.0, 1.1.0 y 1.2.0; `update_story_guide` exige 1.1.0 o posterior, y `remove_connection`/marcar una tarjeta como `resolved` exige 1.2.0. El catálogo tiene 32 operaciones. La exportación privada 1.6.0 añade `readAloud` al contexto de escenas y conserva el detalle 1.5 de sesiones vinculadas por historia (`stories[].sessions[]`, con UUID, estado y `progressNotes`) y el inventario privado de biblioteca. Se mantiene compatibilidad con exportaciones 1.0.0–1.6.0. El catálogo no autoriza editar recursos no vinculados: siguen siendo informativos y cualquier modificación debe hacerse manualmente en la biblioteca.
+- El importador acepta sobres `bloodkeeper.ai-proposals` 1.0.0, 1.1.0, 1.2.0 y 1.3.0; `update_story_guide` exige 1.1.0 o posterior, `remove_connection`/marcar una tarjeta como `resolved` exige 1.2.0 o posterior y `unlink_resource` exige 1.3.0. Las etiquetas de conexión admiten cadena vacía y sus precondiciones mantienen comparación exacta. `unlink_resource` retira un vínculo concreto de una tarjeta; no elimina ni modifica el recurso ni sus demás vínculos. La exportación privada sigue en 1.6.0: añade `readAloud` al contexto de escenas y conserva el detalle 1.5 de sesiones vinculadas por historia (`stories[].sessions[]`, con UUID, estado y `progressNotes`) y el inventario privado de biblioteca. Se mantiene compatibilidad con exportaciones 1.0.0–1.6.0. El catálogo no autoriza editar recursos no vinculados: siguen siendo informativos y cualquier modificación debe hacerse manualmente en la biblioteca.
 - `whoKnows` de pistas es texto libre en v1; no se puede inferir de ahí un ID de personaje ni una revelación confirmada.
 - Los movimientos del mundo propuestos o planificados y las escenas pendientes no se convierten automáticamente en sucesos realizados.
 - `sourceExport.generatedAt` solo activa un aviso visual a partir de 14 días; no prueba que el contenido siga vigente. Las propuestas nuevas de mapa, pizarra, escenas e historias requieren las revisiones exportadas y vuelven a verificarlas antes de escribir.
@@ -121,7 +121,7 @@ La interfaz está disponible únicamente para el narrador desde el Resumen de la
 | `create_relationship` | `null` | `fromCardId`, `toCardId`, `relationType`, `direction`, `label`, `customColor`, `narrative.<campo>` | Requiere revisión del mapa privado y dos tarjetas preexistentes identificadas por UUID. Añade solo una conexión privada y vuelve a guardar con revisión atómica; no crea tarjetas ni publica al mapa compartido. |
 | `create_global_history_entry` | `null` | título, período, fechas estructuradas, categoría, resumen, contenido, procedencia y etiquetas | Crea borrador `narrators_only`, sin vínculos a crónicas, referencias, imagen ni adjuntos. Fechas y contenido comparten validadores y límites con la historia global. No crea un suceso de crónica. |
 | `update_global_history_entry` | `{ kind: "global_history_entry", id }` | mismos campos narrativos/fechas que creación | Requiere `expected.updatedAt` y valor anterior exacto de cada campo. Guardado atómico; conflicto devuelve 409. No admite `status`, `visibility`, `chronicleIds`, `references`, medios ni adjuntos. No edita sucesos de crónica. |
-| `update_story_guide` | `{ kind: "story", id }` | `guide.actions` (1–30 acciones tipadas) | Requiere revisión actual de historia. Acciones 1.1: `add_page`, `update_page`, `add_card`, `update_card`, `move_card`, `add_connection`, `update_connection`, `add_appearance`, `move_appearance`, `link_resource`, `link_story`. Acciones 1.2: además `remove_connection` y `update_card.changes.state="resolved"`. Conserva datos no mencionados; las expectativas comparan valores exactos. Solo se puede retirar una conexión ya exportada si coinciden UUID, extremos, etiqueta y color; las tarjetas permanecen. Una rama superada se conserva marcando su tarjeta `resolved` y explicando el reemplazo en `narratorNote`; no se puede descubrir una tarjeta ni reabrir una resuelta mediante esta operación. Las tarjetas nuevas empiezan `hidden` y no aceptan dossier `knowledge`. No admite borrar páginas/tarjetas, desvincular recursos/historias ni reemplazar la guía completa. Cada referencia debe apuntar a entidades existentes en la exportación inicial; una página/tarjeta creada en la lista no puede ser referenciada por otra acción del mismo lote. Reexportar para continuar. Una propuesta de guion por historia/lote. |
+| `update_story_guide` | `{ kind: "story", id }` | `guide.actions` (1–30 acciones tipadas) | Requiere revisión actual de historia. Acciones 1.1: `add_page`, `update_page`, `add_card`, `update_card`, `move_card`, `add_connection`, `update_connection`, `add_appearance`, `move_appearance`, `link_resource`, `link_story`. Acciones 1.2: además `remove_connection` y `update_card.changes.state="resolved"`. Acciones 1.3: además `unlink_resource`. Conserva datos no mencionados; las expectativas comparan valores exactos. Las etiquetas de conexión pueden ser `""`; sus precondiciones conservan el valor literal exportado. Solo se puede retirar una conexión ya exportada si coinciden UUID, extremos, etiqueta y color; las tarjetas permanecen. `unlink_resource` retira solo la asociación indicada de una tarjeta existente que ya contiene ese UUID; el recurso canónico, sus notas/visibilidad y sus demás asociaciones permanecen intactos. Una rama superada se conserva marcando su tarjeta `resolved` y explicando el reemplazo en `narratorNote`; no se puede descubrir una tarjeta ni reabrir una resuelta mediante esta operación. Las tarjetas nuevas empiezan `hidden` y no aceptan dossier `knowledge`. No admite borrar páginas/tarjetas, desvincular historias ni reemplazar la guía completa. Cada referencia debe apuntar a entidades existentes en la exportación inicial; una página/tarjeta creada en la lista no puede ser referenciada por otra acción del mismo lote. Reexportar para continuar. Una propuesta de guion por historia/lote. |
 
 ### Acciones de `update_story_guide`
 
@@ -134,24 +134,25 @@ Todas las acciones se aplican sobre una copia de la guía exportada y se guardan
 | `add_card` | `card:{id,kind,title,summary?,narratorNote?,x,y,pageId?}` | UUID nuevo, tipo canónico, límites de texto/coordenadas; opcionalmente página ya exportada. Se crea `hidden`. |
 | `update_card` | `cardId, expected:{campos cambiados}, changes:{title?,summary?,narratorNote?,pageId?}` | Cambios ordinarios 1.1. En 1.2 admite además `expected.state` y `changes.state:"resolved"` para cerrar una rama conservada, pero exige cambiar `narratorNote` por una explicación privada no vacía de qué alternativa la sustituye. No acepta `hidden` ni `discovered` como nuevo estado. |
 | `move_card` | `cardId, expected:{x,y}, x,y` | Tarjeta preexistente; compara ambas coordenadas y aplica posición entre 0–5000. |
-| `add_connection` | `connection:{id,from,to,label,color}` | UUID nuevo, extremos preexistentes distintos, etiqueta y color canónico. |
-| `update_connection` | `connectionId, expected:{campos cambiados}, changes:{from?,to?,label?,color?}` | Conexión preexistente; extremos resultantes deben ser tarjetas existentes y no duplicar otra conexión. |
-| `remove_connection` | `connectionId, expected:{from,to,label,color}` | Solo 1.2. Elimina una conexión concreta si coincide toda su proyección exportada; no elimina ni modifica las tarjetas. |
+| `add_connection` | `connection:{id,from,to,label,color}` | UUID nuevo, extremos preexistentes distintos, etiqueta de hasta 120 caracteres (incluida `""`) y color canónico. |
+| `update_connection` | `connectionId, expected:{campos cambiados}, changes:{from?,to?,label?,color?}` | Conexión preexistente; extremos resultantes deben ser tarjetas existentes y no duplicar otra conexión. Una etiqueta modificada admite `""`; `expected` compara literalmente solo los campos cambiados. |
+| `remove_connection` | `connectionId, expected:{from,to,label,color}` | 1.2 o posterior. Elimina una conexión concreta si coincide toda su proyección exportada, incluso `label:""`; no elimina ni modifica las tarjetas. |
 | `add_appearance` | `cardId, appearance:{pageId,sourcePageId,x,y}` | Tarjeta y páginas preexistentes; agrega una aparición/continuación sin duplicar la misma pareja de páginas. |
 | `move_appearance` | `cardId,pageId,sourcePageId,expected:{x,y},x,y` | Aparición existente; comparación exacta y nueva posición acotada. |
 | `link_resource` | `cardId,resourceId` | Tarjeta preexistente y recurso activo ya vinculado a la crónica; no crea ni resuelve recursos. |
+| `unlink_resource` | `cardId,resourceId,expected:{linked:true}` | Solo 1.3. Requiere la asociación exacta en la guía exportada. Quita únicamente ese UUID de `resourceIds` de esa tarjeta; no borra el recurso ni cambia notas, visibilidad, asociaciones de otras tarjetas/escenas o metadatos. `expected` solo admite `{ "linked": true }`. No combinar con `link_resource`/`unlink_resource` repetido para la misma pareja tarjeta-recurso en una propuesta. |
 | `link_story` | `cardId,storyLink:{id,storyId,cardId?,label}` | Tarjeta e historia destino existentes; tarjeta destino opcional también preexistente. |
 
 No se permiten referencias a IDs de páginas/tarjetas añadidas dentro del mismo `guide.actions`, ni dependencias entre propuestas del mismo lote. Tras crear, hay que reexportar antes de vincular o añadir apariciones/conexiones. El importador presenta la acción y su resultado para aprobación manual; un conflicto bloquea toda la actualización de esa historia.
 
 Ejemplo válido (los UUID y valores de `expected` deben copiarse de la exportación privada; no se deben reutilizar estos identificadores de muestra):
 
-<!-- ai-proposal-example: guide-v1.2 -->
+<!-- ai-proposal-example: guide-v1.3 -->
 
 ```json
 {
   "schema": "bloodkeeper.ai-proposals",
-  "schemaVersion": "1.2.0",
+  "schemaVersion": "1.3.0",
   "chronicleId": "11111111-1111-4111-8111-111111111111",
   "sourceExport": {
     "schema": "bloodkeeper.ai-narrative-context",
@@ -183,6 +184,12 @@ Ejemplo válido (los UUID y valores de `expected` deben copiarse de la exportaci
                 "label": "conduce a",
                 "color": "rose"
               }
+            },
+            {
+              "type": "unlink_resource",
+              "cardId": "33333333-3333-4333-8333-333333333333",
+              "resourceId": "77777777-7777-4777-8777-777777777777",
+              "expected": { "linked": true }
             }
           ]
         }
