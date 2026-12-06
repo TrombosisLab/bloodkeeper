@@ -11,8 +11,8 @@ const schema = await readFile(resolve(root, 'prisma/schema.prisma'), 'utf8')
 const migration = await readFile(resolve(root, 'prisma/migrations/20261130130000_add_session_scene_narrative_context/migration.sql'), 'utf8')
 
 test('scene narrative fields are optional, allowlisted, bounded and persisted additively', () => {
-  assert.match(controller, /activationCondition.*sensoryReferences.*interactiveElements.*clueAvailability.*suggestedRolls/s)
-  assert.match(controller, /field\.length > 2000/)
+  assert.match(controller, /readAloud.*activationCondition.*sensoryReferences.*interactiveElements.*clueAvailability.*suggestedRolls/s)
+  assert.match(controller, /field\.length > \(key === 'readAloud' \? 6000 : 2000\)/)
   assert.match(controller, /JSON\.stringify\(result\)\.length > 20_000/)
   assert.match(schema, /narrativeContext Json\?/)
   assert.match(migration, /ADD COLUMN "narrativeContext" JSONB/)

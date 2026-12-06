@@ -4,18 +4,18 @@
 
 Este documento define el formato de intercambio para propuestas narrativas. La aplicación valida, previsualiza y permite aprobar por separado las operaciones habilitadas; no se conecta a proveedores de IA. La IA propone datos; BloodKeeper conserva la autoridad canónica y el narrador decide qué se escribe.
 
-La entrada de referencia es la exportación privada `bloodkeeper.ai-narrative-context` 1.5.0 descrita en [BLOODKEEPER_AI_SCHEMA.md](../BLOODKEEPER_AI_SCHEMA.md); se mantiene lectura compatible de todas las versiones 1.0.0–1.5.0. `resourceCatalog[]` lista, de forma completa y paginada, los recursos activos y archivados propiedad del narrador autenticado, estén o no vinculados a la crónica. El catálogo incluye solo identificadores, tipo, nombre, resumen, estado y fechas; omite dossiers, notas privadas, visibilidad e imágenes. Es informativo: si un recurso no está vinculado a la crónica, el importador bloquea propuestas para modificarlo y los cambios deben hacerse manualmente en la biblioteca. El inventario completo no se recorta por la selección de historias/sesiones. `resources[]` conserva el detalle de las fichas activas vinculadas a la crónica; cada una conserva su UUID. `narratorNpcs[]` también incluye los PNJ relacionados, con el mismo UUID, `updatedAt`, valores editables permitidos y dossier narrativo/mecánico allowlisted. `sessions[]` incluye UUID, revisión y recursos vinculados a las escenas; cada `stories[]` incluye `sessions[]` con el UUID vinculado y `progressNotes` exacto, además de conservar `sessionIds[]`; `worldMoveBoardRevision` y `privateRelationships.revision` incluyen revisiones incluso si valen cero. Si se activan capacidades mecánicas de PJ, `playerCharacters[]` contiene la proyección privada descrita en el contrato 1.2; el importador no permite modificar fichas de PJ.
+La entrada de referencia es la exportación privada `bloodkeeper.ai-narrative-context` 1.6.0 descrita en [BLOODKEEPER_AI_SCHEMA.md](../BLOODKEEPER_AI_SCHEMA.md); se mantiene lectura compatible de todas las versiones 1.0.0–1.6.0. `resourceCatalog[]` lista, de forma completa y paginada, los recursos activos y archivados propiedad del narrador autenticado, estén o no vinculados a la crónica. El catálogo incluye solo identificadores, tipo, nombre, resumen, estado y fechas; omite dossiers, notas privadas, visibilidad e imágenes. Es informativo: si un recurso no está vinculado a la crónica, el importador bloquea propuestas para modificarlo y los cambios deben hacerse manualmente en la biblioteca. El inventario completo no se recorta por la selección de historias/sesiones. `resources[]` conserva el detalle de las fichas activas vinculadas a la crónica; cada una conserva su UUID. `narratorNpcs[]` también incluye los PNJ relacionados, con el mismo UUID, `updatedAt`, valores editables permitidos y dossier narrativo/mecánico allowlisted. `sessions[]` incluye UUID, revisión y recursos vinculados a las escenas; cada `stories[]` incluye `sessions[]` con el UUID vinculado y `progressNotes` exacto, además de conservar `sessionIds[]`; `worldMoveBoardRevision` y `privateRelationships.revision` incluyen revisiones incluso si valen cero. La versión 1.6 añade el contexto de escena completo, incluido `readAloud` (máx. 6.000 caracteres). Si se activan capacidades mecánicas de PJ, `playerCharacters[]` contiene la proyección privada descrita en el contrato 1.2; el importador no permite modificar fichas de PJ.
 
 En `worldMoves[]`, `status` conserva el estado de la tarjeta de la pizarra por compatibilidad y `worldMove.status` es el estado propio del movimiento; las expectativas `worldMove.*` se comparan con esta proyección anidada.
 
-## Sobre de propuesta v1
+## Sobre de propuesta
 
-El archivo de propuestas usa `schema: "bloodkeeper.ai-proposals"` y `schemaVersion: "1.0.0"`, con:
+El archivo de propuestas usa `schema: "bloodkeeper.ai-proposals"` y admite `schemaVersion: "1.0.0"`, `"1.1.0"` y `"1.2.0"`. `update_story_guide` requiere 1.1.0 o posterior. Las acciones `remove_connection` y el cambio de estado de tarjeta a `resolved` requieren 1.2.0; los formatos anteriores y sus acciones siguen siendo válidos. Las demás operaciones mantienen compatibilidad con las tres versiones. Sobre:
 
 | Campo | Tipo | Propósito |
 | --- | --- | --- |
 | `schema` | literal | Debe ser `bloodkeeper.ai-proposals`. |
-| `schemaVersion` | literal | Debe ser `1.0.0`. |
+| `schemaVersion` | literal | `1.0.0`, `1.1.0` o `1.2.0`; `update_story_guide` requiere `1.1.0` o posterior. |
 | `chronicleId` | UUID | Crónica de destino; debe coincidir con la sesión autenticada del narrador. |
 | `sourceExport` | objeto | `schema`, `schemaVersion` y `generatedAt` de la exportación utilizada. Son procedencia, no autorización. |
 | `proposals` | lista de 1 a 50 elementos | Operaciones independientes, con el límite vigente del importador. |
@@ -76,7 +76,7 @@ Una exportación privada puede contener información secreta. El archivo de prop
 
 ## Compatibilidad y límites de esta fase
 
-- El sobre de propuestas sigue en `bloodkeeper.ai-proposals` 1.0.0 y admite 31 operaciones. La exportación privada 1.5.0 añade el detalle de sesiones vinculadas por historia (`stories[].sessions[]`, con UUID, estado y `progressNotes`) al contrato 1.4, que ya incluía el inventario privado de biblioteca. El importador mantiene compatibilidad con exportaciones 1.0.0–1.5.0. El catálogo no autoriza editar recursos no vinculados: siguen siendo informativos y cualquier modificación/vínculo se realiza manualmente en la biblioteca.
+- El importador acepta sobres `bloodkeeper.ai-proposals` 1.0.0, 1.1.0 y 1.2.0; `update_story_guide` exige 1.1.0 o posterior, y `remove_connection`/marcar una tarjeta como `resolved` exige 1.2.0. El catálogo tiene 32 operaciones. La exportación privada 1.6.0 añade `readAloud` al contexto de escenas y conserva el detalle 1.5 de sesiones vinculadas por historia (`stories[].sessions[]`, con UUID, estado y `progressNotes`) y el inventario privado de biblioteca. Se mantiene compatibilidad con exportaciones 1.0.0–1.6.0. El catálogo no autoriza editar recursos no vinculados: siguen siendo informativos y cualquier modificación debe hacerse manualmente en la biblioteca.
 - `whoKnows` de pistas es texto libre en v1; no se puede inferir de ahí un ID de personaje ni una revelación confirmada.
 - Los movimientos del mundo propuestos o planificados y las escenas pendientes no se convierten automáticamente en sucesos realizados.
 - `sourceExport.generatedAt` solo activa un aviso visual a partir de 14 días; no prueba que el contenido siga vigente. Las propuestas nuevas de mapa, pizarra, escenas e historias requieren las revisiones exportadas y vuelven a verificarlas antes de escribir.
@@ -121,6 +121,110 @@ La interfaz está disponible únicamente para el narrador desde el Resumen de la
 | `create_relationship` | `null` | `fromCardId`, `toCardId`, `relationType`, `direction`, `label`, `customColor`, `narrative.<campo>` | Requiere revisión del mapa privado y dos tarjetas preexistentes identificadas por UUID. Añade solo una conexión privada y vuelve a guardar con revisión atómica; no crea tarjetas ni publica al mapa compartido. |
 | `create_global_history_entry` | `null` | título, período, fechas estructuradas, categoría, resumen, contenido, procedencia y etiquetas | Crea borrador `narrators_only`, sin vínculos a crónicas, referencias, imagen ni adjuntos. Fechas y contenido comparten validadores y límites con la historia global. No crea un suceso de crónica. |
 | `update_global_history_entry` | `{ kind: "global_history_entry", id }` | mismos campos narrativos/fechas que creación | Requiere `expected.updatedAt` y valor anterior exacto de cada campo. Guardado atómico; conflicto devuelve 409. No admite `status`, `visibility`, `chronicleIds`, `references`, medios ni adjuntos. No edita sucesos de crónica. |
+| `update_story_guide` | `{ kind: "story", id }` | `guide.actions` (1–30 acciones tipadas) | Requiere revisión actual de historia. Acciones 1.1: `add_page`, `update_page`, `add_card`, `update_card`, `move_card`, `add_connection`, `update_connection`, `add_appearance`, `move_appearance`, `link_resource`, `link_story`. Acciones 1.2: además `remove_connection` y `update_card.changes.state="resolved"`. Conserva datos no mencionados; las expectativas comparan valores exactos. Solo se puede retirar una conexión ya exportada si coinciden UUID, extremos, etiqueta y color; las tarjetas permanecen. Una rama superada se conserva marcando su tarjeta `resolved` y explicando el reemplazo en `narratorNote`; no se puede descubrir una tarjeta ni reabrir una resuelta mediante esta operación. Las tarjetas nuevas empiezan `hidden` y no aceptan dossier `knowledge`. No admite borrar páginas/tarjetas, desvincular recursos/historias ni reemplazar la guía completa. Cada referencia debe apuntar a entidades existentes en la exportación inicial; una página/tarjeta creada en la lista no puede ser referenciada por otra acción del mismo lote. Reexportar para continuar. Una propuesta de guion por historia/lote. |
+
+### Acciones de `update_story_guide`
+
+Todas las acciones se aplican sobre una copia de la guía exportada y se guardan juntas con `expected.revision` de la historia. `expected` de una actualización debe contener exactamente los campos indicados y sus valores observados, incluidos `null` o cadena vacía cuando corresponda.
+
+| Acción | Campos | Condición y efecto |
+| --- | --- | --- |
+| `add_page` | `page:{id,title}` | ID UUID nuevo; título 1–120 caracteres. Añade página. |
+| `update_page` | `pageId, expected:{title}, changes:{title}` | Página preexistente; compara título exacto y lo cambia. |
+| `add_card` | `card:{id,kind,title,summary?,narratorNote?,x,y,pageId?}` | UUID nuevo, tipo canónico, límites de texto/coordenadas; opcionalmente página ya exportada. Se crea `hidden`. |
+| `update_card` | `cardId, expected:{campos cambiados}, changes:{title?,summary?,narratorNote?,pageId?}` | Cambios ordinarios 1.1. En 1.2 admite además `expected.state` y `changes.state:"resolved"` para cerrar una rama conservada, pero exige cambiar `narratorNote` por una explicación privada no vacía de qué alternativa la sustituye. No acepta `hidden` ni `discovered` como nuevo estado. |
+| `move_card` | `cardId, expected:{x,y}, x,y` | Tarjeta preexistente; compara ambas coordenadas y aplica posición entre 0–5000. |
+| `add_connection` | `connection:{id,from,to,label,color}` | UUID nuevo, extremos preexistentes distintos, etiqueta y color canónico. |
+| `update_connection` | `connectionId, expected:{campos cambiados}, changes:{from?,to?,label?,color?}` | Conexión preexistente; extremos resultantes deben ser tarjetas existentes y no duplicar otra conexión. |
+| `remove_connection` | `connectionId, expected:{from,to,label,color}` | Solo 1.2. Elimina una conexión concreta si coincide toda su proyección exportada; no elimina ni modifica las tarjetas. |
+| `add_appearance` | `cardId, appearance:{pageId,sourcePageId,x,y}` | Tarjeta y páginas preexistentes; agrega una aparición/continuación sin duplicar la misma pareja de páginas. |
+| `move_appearance` | `cardId,pageId,sourcePageId,expected:{x,y},x,y` | Aparición existente; comparación exacta y nueva posición acotada. |
+| `link_resource` | `cardId,resourceId` | Tarjeta preexistente y recurso activo ya vinculado a la crónica; no crea ni resuelve recursos. |
+| `link_story` | `cardId,storyLink:{id,storyId,cardId?,label}` | Tarjeta e historia destino existentes; tarjeta destino opcional también preexistente. |
+
+No se permiten referencias a IDs de páginas/tarjetas añadidas dentro del mismo `guide.actions`, ni dependencias entre propuestas del mismo lote. Tras crear, hay que reexportar antes de vincular o añadir apariciones/conexiones. El importador presenta la acción y su resultado para aprobación manual; un conflicto bloquea toda la actualización de esa historia.
+
+Ejemplo válido (los UUID y valores de `expected` deben copiarse de la exportación privada; no se deben reutilizar estos identificadores de muestra):
+
+<!-- ai-proposal-example: guide-v1.2 -->
+
+```json
+{
+  "schema": "bloodkeeper.ai-proposals",
+  "schemaVersion": "1.2.0",
+  "chronicleId": "11111111-1111-4111-8111-111111111111",
+  "sourceExport": {
+    "schema": "bloodkeeper.ai-narrative-context",
+    "schemaVersion": "1.6.0",
+    "generatedAt": "2026-12-06T12:00:00.000Z"
+  },
+  "proposals": [
+    {
+      "clientId": "guide-close-superseded-branch",
+      "operation": "update_story_guide",
+      "target": { "kind": "story", "id": "22222222-2222-4222-8222-222222222222" },
+      "expected": { "revision": 12 },
+      "changes": [
+        {
+          "field": "guide.actions",
+          "value": [
+            {
+              "type": "update_card",
+              "cardId": "33333333-3333-4333-8333-333333333333",
+              "expected": { "state": "discovered", "narratorNote": "" },
+              "changes": { "state": "resolved", "narratorNote": "Rama superada por la alternativa documentada en la historia." }
+            },
+            {
+              "type": "remove_connection",
+              "connectionId": "55555555-5555-4555-8555-555555555555",
+              "expected": {
+                "from": "33333333-3333-4333-8333-333333333333",
+                "to": "44444444-4444-4444-8444-444444444444",
+                "label": "conduce a",
+                "color": "rose"
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
+```
+
+Una tarjeta de conocimiento que referencia una escena se crea en una importación sucesiva, usando un UUID de escena ya exportado y perteneciente a una sesión vinculada a la historia:
+
+<!-- ai-proposal-example: knowledge-scene-reference -->
+
+```json
+{
+  "schema": "bloodkeeper.ai-proposals",
+  "schemaVersion": "1.0.0",
+  "chronicleId": "11111111-1111-4111-8111-111111111111",
+  "sourceExport": {
+    "schema": "bloodkeeper.ai-narrative-context",
+    "schemaVersion": "1.6.0",
+    "generatedAt": "2026-12-06T12:05:00.000Z"
+  },
+  "proposals": [
+    {
+      "clientId": "knowledge-card-for-existing-scene",
+      "operation": "create_knowledge_card",
+      "target": { "kind": "story", "id": "22222222-2222-4222-8222-222222222222" },
+      "expected": { "revision": 13 },
+      "changes": [
+        { "field": "card.kind", "value": "clue" },
+        { "field": "card.title", "value": "La marca en el umbral" },
+        { "field": "knowledge.references", "value": [
+          { "kind": "scene", "id": "66666666-6666-4666-8666-666666666666" }
+        ] }
+      ]
+    }
+  ]
+}
+```
+
+La referencia a `scene` se prevalida contra escenas cargadas de sesiones que ya pertenecen a la historia; la API vuelve a comprobar pertenencia a la crónica. Escenas no vinculadas o UUIDs inválidos bloquean la propuesta sin escribir.
 
 Los campos narrativos de PNJ admitidos son `personality`, `valuesPrinciples`, `knownInformation`, `falseBeliefs`, `unknownInformation`, `ambition`, `currentDesire`, `deeperMotivation`, `internalConflict`, `interests`, `hiddenInterests`, `fears`, `loyalties`, `personalLimits`, `vulnerabilities`, `currentPlan`, `nextMove`, `actionConditions`, `threatResponse`, `speakingStyle`, `mannerisms`, `attitudeToPlayers`, `canOffer` y `asksInReturn`. Son datos del dossier privado y no se incluyen en proyecciones de jugador.
 
@@ -140,7 +244,7 @@ Las operaciones de historia global admiten `title` (1–160), `periodLabel` (má
 
 `record_consequence`, `resolve_clue`, `update_knowledge_card`, `update_story`, `update_story_context`, `update_story_participant` y `update_relationship` requieren `expected.revision` y valores exactos en `expected.fields`; una revisión obsoleta bloquea la propuesta. Las operaciones de creación aditivas (`create_knowledge_card`, `link_story_participant`, `create_world_move`, `create_relationship`) también requieren revisión de su contenedor; la escritura se vuelve a guardar con esa revisión. `update_global_history_entry` usa `expected.updatedAt` además de los valores previos; la API hace el compare-and-update atómico. `update_story_context` solo modifica campos privados de trasfondo y conserva participantes. `update_story_participant` conserva otras perspectivas. `link_story_session` agrega con revision-guard y comprobación de lista actual; `update_story_session_progress` conserva la sesión y modifica solo `progressNotes`; `update_story_status` invoca las transiciones/endpoints de dominio y no altera hitos. `update_knowledge_card` conserva el resto del conocimiento y guion. `update_relationship` solo modifica el mapa privado propio. Las propuestas que comparten revisión de historia/mapa/pizarra deben aplicarse y revisarse de una en una; los lotes no son transacciones y no se permiten referencias temporales a IDs aún no creados.
 
-Las escenas admiten `create_scene` con sus campos narrativos y operativos (`purpose`, `narrativePhase`, `intensity` y `narrativeContext`) y `update_scene` permite además proponer `completed` de forma explícita. En Director Desk existe además un control manual de escena realizada/pendiente con contador; usa actualización revisionada, conserva todos los demás campos y recarga ante conflicto. Los UUID de los recursos ya vinculados se exportan para `link_resources`; como no se admiten referencias temporales dentro del mismo lote, para vincular una escena recién creada hay que volver a exportar y proponer el vínculo en una importación sucesiva. Un recurso o entidad inaccesible se bloquea, no se crea ni se resuelve por nombre automáticamente. No se escribe nada al abrir o validar el archivo; solo las propuestas seleccionadas y aprobadas por el narrador se envían a los endpoints existentes. Si se seleccionan varias y alguna falla, cada resultado se informa por separado; los éxitos anteriores no se revierten automáticamente.
+Las escenas admiten `create_scene` con sus campos narrativos y operativos (`purpose`, `narrativePhase`, `intensity` y `narrativeContext`, incluido `readAloud` hasta 6.000 caracteres; los demás textos, hasta 2.000 y con límite total del objeto de 20.000). `update_scene` permite además proponer `completed` de forma explícita. En Director Desk existe también un control manual de escena realizada/pendiente con contador; usa actualización revisionada, conserva todos los demás campos y recarga ante conflicto. Los UUID de los recursos ya vinculados se exportan para `link_resources`; como no se admiten referencias temporales dentro del mismo lote, para vincular una escena recién creada hay que volver a exportar y proponer el vínculo en una importación sucesiva. Un recurso o entidad inaccesible se bloquea, no se crea ni se resuelve por nombre automáticamente. No se escribe nada al abrir o validar el archivo; solo las propuestas seleccionadas y aprobadas por el narrador se envían a los endpoints existentes. Si se seleccionan varias y alguna falla, cada resultado se informa por separado; los éxitos anteriores no se revierten automáticamente.
 
 La aplicación registra cada lote seleccionado y el resultado individual en una auditoría privada del narrador. Los errores se registran como códigos, no se conserva el mensaje libre del servidor. Para actualizaciones con precondición `updatedAt`, la auditoría guarda también la marca de tiempo devuelta por el servidor tras la escritura. Puede descargarse una propuesta de recuperación para actualizaciones aplicadas con valores anteriores completos y una revisión posterior; esta propuesta debe revisarse y aprobarse como cualquier otra. No hay rollback automático. Creaciones y operaciones aditivas requieren corrección manual; un cambio posterior del recurso bloquea la recuperación para evitar sobrescrituras.
 

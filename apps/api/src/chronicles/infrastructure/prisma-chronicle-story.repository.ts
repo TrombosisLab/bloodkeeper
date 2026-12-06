@@ -502,6 +502,18 @@ export class PrismaChronicleStoryRepository
       : toDomain(row)
   }
 
+  async hasSceneLinkedToStory(chronicleId: string, storyId: string, sceneId: string): Promise<boolean> {
+    const scene = await this.database.chronicleSessionScene.findFirst({
+      where: {
+        id: sceneId,
+        chronicleId,
+        session: { is: { storyLinks: { some: { storyId, chronicleId } } } },
+      },
+      select: { id: true },
+    })
+    return scene !== null
+  }
+
   async create(
     data: CreateChronicleStoryData,
   ): Promise<ChronicleStorySnapshot> {
@@ -923,74 +935,48 @@ export class PrismaChronicleStoryRepository
 
       const contextReferences = await this.assertContextReferences(transaction, data)
 
-      await Promise.all([
-        transaction.chronicleStorySession.deleteMany({
-          where: { storyId: data.storyId, chronicleId: data.chronicleId },
-        }),
-        transaction.chronicleStoryEvent.deleteMany({
-          where: { storyId: data.storyId, chronicleId: data.chronicleId },
-        }),
-        transaction.chronicleStoryCharacter.deleteMany({
-          where: { storyId: data.storyId, chronicleId: data.chronicleId },
-        }),
-        transaction.chronicleStoryNpc.deleteMany({
-          where: { storyId: data.storyId, chronicleId: data.chronicleId },
-        }),
-        transaction.chronicleStoryLocation.deleteMany({
-          where: { storyId: data.storyId, chronicleId: data.chronicleId },
-        }),
-        transaction.chronicleStoryResource.deleteMany({ where: { storyId: data.storyId, chronicleId: data.chronicleId } }),
+      const reconcileIds = async (
+        existingIds: readonly string[],
+        desiredIds: readonly string[],
+        remove: (ids: readonly string[]) => Promise<unknown>,
+        add: (ids: readonly string[]) => Promise<unknown>,
+      ): Promise<void> => {
+        const existing = new Set(existingIds)
+        const desired = new Set(desiredIds)
+        const removed = [...existing].filter((id) => !desired.has(id))
+        const added = [...desired].filter((id) => !existing.has(id))
+        if (removed.length) await remove(removed)
+        if (added.length) await add(added)
+      }
+      const where = { storyId: data.storyId, chronicleId: data.chronicleId }
+      const [sessionLinks, eventLinks, characterLinks, npcLinks, locationLinks, resourceLinks] = await Promise.all([
+        transaction.chronicleStorySession.findMany({ where, select: { sessionId: true } }),
+        transaction.chronicleStoryEvent.findMany({ where, select: { eventId: true } }),
+        transaction.chronicleStoryCharacter.findMany({ where, select: { characterId: true } }),
+        transaction.chronicleStoryNpc.findMany({ where, select: { npcId: true } }),
+        transaction.chronicleStoryLocation.findMany({ where, select: { locationId: true } }),
+        transaction.chronicleStoryResource.findMany({ where, select: { resourceId: true } }),
       ])
-
+      const resourceIds = [...contextReferences.libraryNpcIds, ...contextReferences.libraryLocationIds, ...contextReferences.organizationIds]
       await Promise.all([
-        data.sessionIds.length === 0
-          ? Promise.resolve()
-          : transaction.chronicleStorySession.createMany({
-              data: data.sessionIds.map((sessionId) => ({
-                storyId: data.storyId,
-                chronicleId: data.chronicleId,
-                sessionId,
-              })),
-            }),
-        data.eventIds.length === 0
-          ? Promise.resolve()
-          : transaction.chronicleStoryEvent.createMany({
-              data: data.eventIds.map((eventId) => ({
-                storyId: data.storyId,
-                chronicleId: data.chronicleId,
-                eventId,
-              })),
-            }),
-        data.characterIds.length === 0
-          ? Promise.resolve()
-          : transaction.chronicleStoryCharacter.createMany({
-              data: data.characterIds.map((characterId) => ({
-                storyId: data.storyId,
-                chronicleId: data.chronicleId,
-                characterId,
-              })),
-            }),
-        contextReferences.legacyNpcIds.length === 0
-          ? Promise.resolve()
-          : transaction.chronicleStoryNpc.createMany({
-              data: contextReferences.legacyNpcIds.map((npcId) => ({
-                storyId: data.storyId,
-                chronicleId: data.chronicleId,
-                npcId,
-              })),
-            }),
-        contextReferences.legacyLocationIds.length === 0
-          ? Promise.resolve()
-          : transaction.chronicleStoryLocation.createMany({
-              data: contextReferences.legacyLocationIds.map((locationId) => ({
-                storyId: data.storyId,
-                chronicleId: data.chronicleId,
-                locationId,
-              })),
-            }),
-        contextReferences.libraryNpcIds.length + contextReferences.libraryLocationIds.length + contextReferences.organizationIds.length === 0
-          ? Promise.resolve()
-          : transaction.chronicleStoryResource.createMany({ data: [...contextReferences.libraryNpcIds, ...contextReferences.libraryLocationIds, ...contextReferences.organizationIds].map((resourceId) => ({ storyId: data.storyId, chronicleId: data.chronicleId, resourceId })) }),
+        reconcileIds(sessionLinks.map((link) => link.sessionId), data.sessionIds,
+          (ids) => transaction.chronicleStorySession.deleteMany({ where: { ...where, sessionId: { in: [...ids] } } }),
+          (ids) => transaction.chronicleStorySession.createMany({ data: ids.map((sessionId) => ({ ...where, sessionId })) })),
+        reconcileIds(eventLinks.map((link) => link.eventId), data.eventIds,
+          (ids) => transaction.chronicleStoryEvent.deleteMany({ where: { ...where, eventId: { in: [...ids] } } }),
+          (ids) => transaction.chronicleStoryEvent.createMany({ data: ids.map((eventId) => ({ ...where, eventId })) })),
+        reconcileIds(characterLinks.map((link) => link.characterId), data.characterIds,
+          (ids) => transaction.chronicleStoryCharacter.deleteMany({ where: { ...where, characterId: { in: [...ids] } } }),
+          (ids) => transaction.chronicleStoryCharacter.createMany({ data: ids.map((characterId) => ({ ...where, characterId })) })),
+        reconcileIds(npcLinks.map((link) => link.npcId), contextReferences.legacyNpcIds,
+          (ids) => transaction.chronicleStoryNpc.deleteMany({ where: { ...where, npcId: { in: [...ids] } } }),
+          (ids) => transaction.chronicleStoryNpc.createMany({ data: ids.map((npcId) => ({ ...where, npcId })) })),
+        reconcileIds(locationLinks.map((link) => link.locationId), contextReferences.legacyLocationIds,
+          (ids) => transaction.chronicleStoryLocation.deleteMany({ where: { ...where, locationId: { in: [...ids] } } }),
+          (ids) => transaction.chronicleStoryLocation.createMany({ data: ids.map((locationId) => ({ ...where, locationId })) })),
+        reconcileIds(resourceLinks.map((link) => link.resourceId), resourceIds,
+          (ids) => transaction.chronicleStoryResource.deleteMany({ where: { ...where, resourceId: { in: [...ids] } } }),
+          (ids) => transaction.chronicleStoryResource.createMany({ data: ids.map((resourceId) => ({ ...where, resourceId })) })),
       ])
 
       return toDomain(await this.requiredStoryInTransaction(

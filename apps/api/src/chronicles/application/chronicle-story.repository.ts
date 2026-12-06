@@ -99,6 +99,8 @@ export interface ChronicleStoryRepository {
     storyId: string,
   ): Promise<ChronicleStorySnapshot | null>
 
+  hasSceneLinkedToStory(chronicleId: string, storyId: string, sceneId: string): Promise<boolean>
+
   create(
     data: CreateChronicleStoryData,
   ): Promise<ChronicleStorySnapshot>

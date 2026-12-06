@@ -1,7 +1,7 @@
 const PROPOSAL_SCHEMA = 'bloodkeeper.ai-proposals'
-const PROPOSAL_VERSION = '1.0.0'
+const PROPOSAL_VERSIONS = new Set(['1.0.0', '1.1.0', '1.2.0'])
 const EXPORT_SCHEMA = 'bloodkeeper.ai-narrative-context'
-const EXPORT_VERSIONS = new Set(['1.0.0', '1.1.0', '1.2.0', '1.3.0', '1.4.0', '1.5.0'])
+const EXPORT_VERSIONS = new Set(['1.0.0', '1.1.0', '1.2.0', '1.3.0', '1.4.0', '1.5.0', '1.6.0'])
 export const MAX_PROPOSAL_BYTES = 1_048_576
 export const MAX_PROPOSALS = 50
 
@@ -13,7 +13,7 @@ const OPERATIONS = new Set([
   'update_world_move',
   'update_story_participant', 'link_story_session', 'update_story_session_progress', 'update_story_status',
   'update_knowledge_card',
-  'create_world_move', 'create_relationship', 'create_knowledge_card', 'link_story_participant',
+  'create_world_move', 'create_relationship', 'create_knowledge_card', 'link_story_participant', 'update_story_guide',
 ])
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
 const MILESTONES = new Set(['hook', 'first_turn', 'revelation', 'climax', 'resolution'])
@@ -50,7 +50,7 @@ const RELATION_NARRATIVE_FIELDS = new Set([
   'debtsAndFavors', 'commitments', 'dependencies', 'sharedSecrets', 'pendingConflicts', 'privateNotes',
 ])
 const SCENE_FIELDS = new Set([
-  'activationCondition', 'sensoryReferences', 'interactiveElements', 'clueAvailability',
+  'readAloud', 'activationCondition', 'sensoryReferences', 'interactiveElements', 'clueAvailability',
   'suggestedRolls', 'successConsequences', 'failureConsequences', 'complications',
   'alternativesAndTransitions',
 ])
@@ -88,7 +88,7 @@ function validateCreateScene(proposal) {
   if (fields.has('narrativeContext')) {
     const context = record(fields.get('narrativeContext'), 'El contexto de escena')
     onlyKeys(context, SCENE_FIELDS, 'El contexto de escena')
-    for (const [key, value] of Object.entries(context)) text(value, `narrativeContext.${key}`, 2000, true)
+    for (const [key, value] of Object.entries(context)) text(value, `narrativeContext.${key}`, key === 'readAloud' ? 6000 : 2000, true)
   }
 }
 function validateUpdateScene(proposal) {
@@ -102,7 +102,7 @@ function validateUpdateScene(proposal) {
   if (fields.has('completed') && typeof fields.get('completed') !== 'boolean') throw new Error('El estado operativo de la escena debe ser booleano.')
   for (const field of ['purpose', 'narrativePhase']) if (fields.has(field)) text(fields.get(field), field, 2000, true)
   if (fields.has('intensity') && fields.get('intensity') !== null && (!Number.isInteger(fields.get('intensity')) || fields.get('intensity') < 0 || fields.get('intensity') > 5)) throw new Error('La intensidad de escena debe estar entre 0 y 5.')
-  for (const [field, value] of fields) if (field.startsWith('narrativeContext.')) text(value, field, 2000, true)
+  for (const [field, value] of fields) if (field.startsWith('narrativeContext.')) text(value, field, field === 'narrativeContext.readAloud' ? 6000 : 2000, true)
   if (!proposal.expected || !Array.isArray(proposal.expected.fields)) throw new Error('La actualización necesita los valores actuales esperados para detectar conflictos.')
   const expected = new Set(proposal.expected.fields.map(item => item.field))
   const changed = new Set([...fields.keys()].filter(field => field !== 'sessionId'))
@@ -484,6 +484,104 @@ function validateUpdateStory(proposal) {
   const expected = new Set(proposal.expected.fields.map(item => item.field))
   if (expected.size !== fields.size || [...expected].some(field => !fields.has(field))) throw new Error('Los valores esperados deben corresponder exactamente a los campos que cambian.')
 }
+function validateGuideExpected(expected, changes, label) {
+  if (!expected || typeof expected !== 'object' || Array.isArray(expected) || !changes || typeof changes !== 'object' || Array.isArray(changes)) throw new Error(`${label} necesita expected y changes.`)
+  const expectedNames = Object.keys(expected).sort()
+  const changedNames = Object.keys(changes).sort()
+  if (!changedNames.length || expectedNames.length !== changedNames.length || expectedNames.some((name, index) => name !== changedNames[index])) throw new Error(`${label} debe comparar exactamente cada campo modificado.`)
+}
+function validateGuideAction(raw, index, version) {
+  const label = `guide.actions[${index}]`
+  const action = record(raw, label)
+  if (typeof action.type !== 'string') throw new Error(`${label}.type no es válido.`)
+  if (action.type === 'add_page') {
+    onlyKeys(action, new Set(['type', 'page']), label)
+    const page = record(action.page, `${label}.page`); onlyKeys(page, new Set(['id', 'title']), `${label}.page`)
+    if (typeof page.id !== 'string' || !UUID.test(page.id)) throw new Error(`${label}.page.id debe ser UUID.`)
+    text(page.title, `${label}.page.title`, 120)
+  } else if (action.type === 'update_page') {
+    onlyKeys(action, new Set(['type', 'pageId', 'expected', 'changes']), label)
+    if (typeof action.pageId !== 'string' || !UUID.test(action.pageId)) throw new Error(`${label}.pageId debe ser UUID.`)
+    const changes = record(action.changes, `${label}.changes`); onlyKeys(changes, new Set(['title']), `${label}.changes`)
+    validateGuideExpected(action.expected, changes, label); text(changes.title, `${label}.title`, 120)
+  } else if (action.type === 'add_card') {
+    onlyKeys(action, new Set(['type', 'card']), label)
+    const card = record(action.card, `${label}.card`)
+    onlyKeys(card, new Set(['id', 'kind', 'title', 'summary', 'narratorNote', 'x', 'y', 'pageId']), `${label}.card`)
+    if (typeof card.id !== 'string' || !UUID.test(card.id) || !['clue', 'npc', 'location', 'document', 'event', 'decision', 'outcome'].includes(card.kind)) throw new Error(`${label}.card necesita un UUID y tipo válido.`)
+    text(card.title, `${label}.card.title`, 140)
+    for (const field of ['summary', 'narratorNote']) if (card[field] !== undefined) text(card[field], `${label}.card.${field}`, field === 'summary' ? 1200 : 4000, true)
+    for (const field of ['x', 'y']) if (!Number.isFinite(card[field]) || card[field] < 0 || card[field] > 5000) throw new Error(`${label}.card.${field} debe estar entre 0 y 5000.`)
+    if (card.pageId !== undefined && (typeof card.pageId !== 'string' || !UUID.test(card.pageId))) throw new Error(`${label}.card.pageId debe ser UUID.`)
+  } else if (action.type === 'update_card') {
+    onlyKeys(action, new Set(['type', 'cardId', 'expected', 'changes']), label)
+    if (typeof action.cardId !== 'string' || !UUID.test(action.cardId)) throw new Error(`${label}.cardId debe ser UUID.`)
+    const changes = record(action.changes, `${label}.changes`)
+    onlyKeys(changes, new Set(['title', 'summary', 'narratorNote', 'pageId', ...(version === '1.2.0' ? ['state'] : [])]), `${label}.changes`)
+    validateGuideExpected(action.expected, changes, label)
+    if (changes.title !== undefined) text(changes.title, `${label}.title`, 140)
+    if (changes.summary !== undefined) text(changes.summary, `${label}.summary`, 1200)
+    if (changes.narratorNote !== undefined) text(changes.narratorNote, `${label}.narratorNote`, 4000)
+    if (changes.pageId !== undefined && changes.pageId !== null && (typeof changes.pageId !== 'string' || !UUID.test(changes.pageId))) throw new Error(`${label}.pageId debe ser UUID o null.`)
+    if (changes.state !== undefined && (changes.state !== 'resolved' || typeof changes.narratorNote !== 'string' || !changes.narratorNote.trim())) throw new Error(`${label}.state solo puede clasificar una tarjeta resuelta con nota privada sobre la rama superada.`)
+  } else if (action.type === 'move_card') {
+    onlyKeys(action, new Set(['type', 'cardId', 'expected', 'x', 'y']), label)
+    if (typeof action.cardId !== 'string' || !UUID.test(action.cardId) || !Number.isFinite(action.x) || action.x < 0 || action.x > 5000 || !Number.isFinite(action.y) || action.y < 0 || action.y > 5000) throw new Error(`${label} contiene una posición inválida.`)
+    validateGuideExpected(action.expected, { x: action.x, y: action.y }, label)
+  } else if (action.type === 'add_connection') {
+    onlyKeys(action, new Set(['type', 'connection']), label)
+    const edge = record(action.connection, `${label}.connection`); onlyKeys(edge, new Set(['id', 'from', 'to', 'label', 'color']), `${label}.connection`)
+    for (const field of ['id', 'from', 'to']) if (typeof edge[field] !== 'string' || !UUID.test(edge[field])) throw new Error(`${label}.connection.${field} debe ser UUID.`)
+    text(edge.label, `${label}.connection.label`, 160)
+    if (!['rose', 'gold', 'blue', 'green'].includes(edge.color)) throw new Error(`${label}.connection.color no es válido.`)
+  } else if (action.type === 'update_connection') {
+    onlyKeys(action, new Set(['type', 'connectionId', 'expected', 'changes']), label)
+    if (typeof action.connectionId !== 'string' || !UUID.test(action.connectionId)) throw new Error(`${label}.connectionId debe ser UUID.`)
+    const changes = record(action.changes, `${label}.changes`); onlyKeys(changes, new Set(['from', 'to', 'label', 'color']), `${label}.changes`)
+    validateGuideExpected(action.expected, changes, label)
+    for (const field of ['from', 'to']) if (changes[field] !== undefined && (typeof changes[field] !== 'string' || !UUID.test(changes[field]))) throw new Error(`${label}.${field} debe ser UUID.`)
+    if (changes.label !== undefined) text(changes.label, `${label}.label`, 160)
+    if (changes.color !== undefined && !['rose', 'gold', 'blue', 'green'].includes(changes.color)) throw new Error(`${label}.color no es válido.`)
+  } else if (action.type === 'remove_connection') {
+    if (version !== '1.2.0') throw new Error(`${label}: remove_connection requiere el formato de propuestas 1.2.0.`)
+    onlyKeys(action, new Set(['type', 'connectionId', 'expected']), label)
+    if (typeof action.connectionId !== 'string' || !UUID.test(action.connectionId)) throw new Error(`${label}.connectionId debe ser UUID.`)
+    const expected = record(action.expected, `${label}.expected`)
+    onlyKeys(expected, new Set(['from', 'to', 'label', 'color']), `${label}.expected`)
+    if (Object.keys(expected).length !== 4 || ['from', 'to'].some(field => typeof expected[field] !== 'string' || !UUID.test(expected[field]))) throw new Error(`${label}.expected debe incluir exactamente extremos, etiqueta y color exportados.`)
+    text(expected.label, `${label}.expected.label`, 160)
+    if (!['rose', 'gold', 'blue', 'green'].includes(expected.color)) throw new Error(`${label}.expected.color no es válido.`)
+  } else if (action.type === 'add_appearance') {
+    onlyKeys(action, new Set(['type', 'cardId', 'appearance']), label)
+    if (typeof action.cardId !== 'string' || !UUID.test(action.cardId)) throw new Error(`${label}.cardId debe ser UUID.`)
+    const appearance = record(action.appearance, `${label}.appearance`); onlyKeys(appearance, new Set(['pageId', 'sourcePageId', 'x', 'y']), `${label}.appearance`)
+    for (const field of ['pageId', 'sourcePageId']) if (typeof appearance[field] !== 'string' || !UUID.test(appearance[field])) throw new Error(`${label}.appearance.${field} debe ser UUID.`)
+    for (const field of ['x', 'y']) if (!Number.isFinite(appearance[field]) || appearance[field] < 0 || appearance[field] > 5000) throw new Error(`${label}.appearance.${field} debe estar entre 0 y 5000.`)
+  } else if (action.type === 'move_appearance') {
+    onlyKeys(action, new Set(['type', 'cardId', 'pageId', 'sourcePageId', 'expected', 'x', 'y']), label)
+    for (const field of ['cardId', 'pageId', 'sourcePageId']) if (typeof action[field] !== 'string' || !UUID.test(action[field])) throw new Error(`${label}.${field} debe ser UUID.`)
+    for (const field of ['x', 'y']) if (!Number.isFinite(action[field]) || action[field] < 0 || action[field] > 5000) throw new Error(`${label}.${field} debe estar entre 0 y 5000.`)
+    validateGuideExpected(action.expected, { x: action.x, y: action.y }, label)
+  } else if (action.type === 'link_resource') {
+    onlyKeys(action, new Set(['type', 'cardId', 'resourceId']), label)
+    for (const field of ['cardId', 'resourceId']) if (typeof action[field] !== 'string' || !UUID.test(action[field])) throw new Error(`${label}.${field} debe ser UUID.`)
+  } else if (action.type === 'link_story') {
+    onlyKeys(action, new Set(['type', 'cardId', 'storyLink']), label)
+    if (typeof action.cardId !== 'string' || !UUID.test(action.cardId)) throw new Error(`${label}.cardId debe ser UUID.`)
+    const link = record(action.storyLink, `${label}.storyLink`); onlyKeys(link, new Set(['id', 'storyId', 'cardId', 'label']), `${label}.storyLink`)
+    for (const field of ['id', 'storyId']) if (typeof link[field] !== 'string' || !UUID.test(link[field])) throw new Error(`${label}.storyLink.${field} debe ser UUID.`)
+    if (link.cardId !== undefined && (typeof link.cardId !== 'string' || !UUID.test(link.cardId))) throw new Error(`${label}.storyLink.cardId debe ser UUID.`)
+    text(link.label, `${label}.storyLink.label`, 160)
+  } else throw new Error(`${label}: tipo desconocido; no se permiten borrados.`)
+}
+function validateUpdateStoryGuide(proposal, version) {
+  requireRevisionTarget(proposal, 'story')
+  const fields = changeMap(proposal)
+  if (fields.size !== 1 || !fields.has('guide.actions')) throw new Error('update_story_guide requiere únicamente guide.actions.')
+  const actions = fields.get('guide.actions')
+  if (!Array.isArray(actions) || actions.length < 1 || actions.length > 30) throw new Error('guide.actions debe contener entre 1 y 30 acciones.')
+  actions.forEach((action, index) => validateGuideAction(action, index, version))
+}
 function validateCreateSession(proposal) {
   if (proposal.target !== null || proposal.expected !== null) throw new Error('Crear sesión no admite target ni expected.')
   const fields = changeMap(proposal)
@@ -679,7 +777,7 @@ export function parseProposalDocument(source, chronicleId) {
   try { parsed = JSON.parse(source) } catch { throw new Error('El archivo no contiene JSON válido.') }
   const root = record(parsed, 'La propuesta')
   onlyKeys(root, new Set(['schema', 'schemaVersion', 'chronicleId', 'sourceExport', 'proposals']), 'El documento')
-  if (root.schema !== PROPOSAL_SCHEMA || root.schemaVersion !== PROPOSAL_VERSION) throw new Error('Formato o versión de propuestas no compatible.')
+  if (root.schema !== PROPOSAL_SCHEMA || !PROPOSAL_VERSIONS.has(root.schemaVersion)) throw new Error('Formato o versión de propuestas no compatible.')
   if (!UUID.test(root.chronicleId) || root.chronicleId !== chronicleId) throw new Error('La propuesta no pertenece a esta crónica.')
   const sourceExport = record(root.sourceExport, 'sourceExport')
   onlyKeys(sourceExport, new Set(['schema', 'schemaVersion', 'generatedAt']), 'sourceExport')
@@ -693,6 +791,7 @@ export function parseProposalDocument(source, chronicleId) {
     if (clientIds.has(item.clientId)) throw new Error(`clientId repetido: ${item.clientId}`)
     clientIds.add(item.clientId)
     if (typeof item.operation !== 'string' || !OPERATIONS.has(item.operation)) throw new Error(`Operación desconocida en ${item.clientId}.`)
+    if (item.operation === 'update_story_guide' && !['1.1.0', '1.2.0'].includes(root.schemaVersion)) throw new Error('update_story_guide requiere el formato de propuestas 1.1.0 o posterior.')
     if (item.target !== null) {
       const target = record(item.target, `target de ${item.clientId}`)
       onlyKeys(target, new Set(['kind', 'id']), `target de ${item.clientId}`)
@@ -754,13 +853,14 @@ export function parseProposalDocument(source, chronicleId) {
     if (item.operation === 'create_global_history_entry') validateCreateGlobalHistoryEntry(item)
     if (item.operation === 'update_global_history_entry') validateUpdateGlobalHistoryEntry(item)
     if (item.operation === 'update_story') validateUpdateStory(item)
+    if (item.operation === 'update_story_guide') validateUpdateStoryGuide(item, root.schemaVersion)
     if (item.operation === 'update_world_move') validateUpdateWorldMove(item)
     if (item.operation === 'update_story_participant') validateUpdateStoryParticipant(item)
     if (item.operation === 'create_world_move') validateCreateWorldMove(item)
     if (item.operation === 'create_relationship') validateCreateRelationship(item)
     if (item.operation === 'create_knowledge_card') validateCreateKnowledgeCard(item)
     if (item.operation === 'link_story_participant') validateLinkStoryParticipant(item)
-    return { ...item, supported: ['create_scene', 'update_story_milestone', 'link_resources', 'create_npc', 'create_resource', 'update_resource', 'update_npc', 'update_npc_motivation', 'create_story', 'update_story', 'create_event', 'record_consequence', 'resolve_clue', 'update_relationship', 'update_story_context', 'update_scene', 'update_npc_mechanics', 'create_session', 'update_session', 'create_global_history_entry', 'update_global_history_entry', 'update_world_move', 'update_story_participant', 'link_story_session', 'update_story_session_progress', 'update_story_status', 'update_knowledge_card', 'create_world_move', 'create_relationship', 'create_knowledge_card', 'link_story_participant'].includes(item.operation) }
+    return { ...item, supported: ['create_scene', 'update_story_milestone', 'link_resources', 'create_npc', 'create_resource', 'update_resource', 'update_npc', 'update_npc_motivation', 'create_story', 'update_story', 'create_event', 'record_consequence', 'resolve_clue', 'update_relationship', 'update_story_context', 'update_scene', 'update_npc_mechanics', 'create_session', 'update_session', 'create_global_history_entry', 'update_global_history_entry', 'update_world_move', 'update_story_participant', 'link_story_session', 'update_story_session_progress', 'update_story_status', 'update_knowledge_card', 'create_world_move', 'create_relationship', 'create_knowledge_card', 'link_story_participant', 'update_story_guide'].includes(item.operation) }
   })
   return { schema: root.schema, schemaVersion: root.schemaVersion, chronicleId: root.chronicleId, sourceExport, proposals }
 }
