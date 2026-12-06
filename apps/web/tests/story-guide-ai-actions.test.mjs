@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { applyStoryGuideActions } from '../src/features/chronicles/domain/story-guide-ai-actions.mjs'
+import { applyStoryGuideActions, storyGuideResourceKinds } from '../src/features/chronicles/domain/story-guide-ai-actions.mjs'
 
 const id = n => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`
 const current = {
@@ -9,6 +9,13 @@ const current = {
   connections: [],
 }
 const options = { storyId: id(9), resourceIds: [id(6)], stories: [{ id: id(8), narratorGuide: { cards: [{ id: id(7) }] } }] }
+
+test('loads all active chronicle resource catalogs for a director-guide resource-link action', () => {
+  const proposal = { operation: 'update_story_guide', changes: [{ field: 'guide.actions', value: [{ type: 'link_resource', resourceId: id(6) }] }] }
+  assert.deepEqual(storyGuideResourceKinds([proposal]), ['npc', 'location', 'organization', 'artifact', 'document'])
+  assert.deepEqual(storyGuideResourceKinds([{ ...proposal, changes: [{ field: 'guide.actions', value: [{ type: 'move_card', cardId: id(2), x: 1, y: 2 }] }] }]), [])
+  assert.deepEqual(storyGuideResourceKinds([{ ...proposal, operation: 'update_story' }]), [])
+})
 
 test('applies structural guide actions in one draft while preserving state and existing cards', () => {
   const withPage = applyStoryGuideActions(current, [
@@ -36,6 +43,13 @@ test('applies structural guide actions in one draft while preserving state and e
   assert.equal(result.cards[1].appearances[0].sourcePageId, id(3))
   assert.equal(result.cards[1].storyLinks[0].cardId, id(7))
   assert.equal(result.connections.length, 1)
+})
+test('rejects adding a card appearance on its primary page before the API rejects the guide', () => {
+  const multiPage = { ...current, pages: [...current.pages, { id: id(3), title: 'Página secundaria' }] }
+  assert.throws(() => applyStoryGuideActions(multiPage, [{
+    type: 'add_appearance', cardId: id(2),
+    appearance: { pageId: id(1), sourcePageId: id(3), x: 50, y: 60 },
+  }], options), /la tarjeta ya tiene su página principal/)
 })
 
 test('updates guide content only when the exact expected values still match', () => {

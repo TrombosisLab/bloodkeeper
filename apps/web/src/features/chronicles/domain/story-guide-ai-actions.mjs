@@ -37,6 +37,17 @@ function expectFields(expected, current, changed, label) {
 }
 function resourceSet(value) { return value instanceof Set ? value : new Set(Array.isArray(value) ? value : []) }
 function storyList(value) { return Array.isArray(value) ? value : [] }
+const GUIDE_RESOURCE_KINDS = ['npc', 'location', 'organization', 'artifact', 'document']
+
+export function storyGuideResourceKinds(proposals) {
+  const needsGuideResourceCatalog = Array.isArray(proposals) && proposals.some(proposal =>
+    proposal?.operation === 'update_story_guide'
+    && Array.isArray(proposal.changes)
+    && proposal.changes.some(change => change?.field === 'guide.actions'
+      && Array.isArray(change.value)
+      && change.value.some(action => action?.type === 'link_resource')))
+  return needsGuideResourceCatalog ? [...GUIDE_RESOURCE_KINDS] : []
+}
 
 export function applyStoryGuideActions(currentGuide, actions, options = {}) {
   object(currentGuide ?? {}, 'La guía actual')
@@ -173,6 +184,7 @@ export function applyStoryGuideActions(currentGuide, actions, options = {}) {
         assertPage(appearance.pageId, `${label}.appearance.pageId`); assertPage(appearance.sourcePageId, `${label}.appearance.sourcePageId`)
         assertCoordinates(appearance.x, appearance.y, `${label}.appearance`)
         const card = cardById(action.cardId)
+        if (appearance.pageId === card.pageId) throw new Error(`${label}: la tarjeta ya tiene su página principal; la aparición requiere otra página.`)
         const appearances = [...(card.appearances ?? [])]
         if (appearances.some(item => item.pageId === appearance.pageId && item.sourcePageId === appearance.sourcePageId)) throw new Error('La aparición de tarjeta ya existe en esa página.')
         appearances.push({ pageId: appearance.pageId, sourcePageId: appearance.sourcePageId, x: appearance.x, y: appearance.y })

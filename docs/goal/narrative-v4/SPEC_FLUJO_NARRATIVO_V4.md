@@ -7,13 +7,13 @@ Completar el flujo ya existente de preparación y dirección, y cubrir por propu
 ## Contratos de intercambio
 
 - Exportación privada del Narrador: `bloodkeeper.ai-narrative-context` **1.6.0**. Conserva los vínculos historia-sesión de 1.5 y añade el campo de lectura en voz alta (`readAloud`) en contexto de escena, manteniendo las proyecciones privadas.
-- Propuesta importable: `bloodkeeper.ai-proposals` **1.0.0 y 1.1.0**. El parser admite fuentes de exportación 1.0.0–1.6.0; `update_story_guide` requiere envelope 1.1.0. El lote se previsualiza y cada propuesta requiere aprobación explícita en la app.
+- Propuesta importable: `bloodkeeper.ai-proposals` **1.0.0, 1.1.0 y 1.2.0**. El parser admite fuentes de exportación 1.0.0–1.6.0; `update_story_guide` requiere envelope 1.1.0 o posterior. En 1.2.0 se habilita retirar una conexión no modificada y clasificar una tarjeta existente como `resolved` con nota privada. El lote se previsualiza y cada propuesta requiere aprobación explícita en la app.
 - Hay **32 operaciones** admitidas según el esquema y SPEC-076 canónicos. V4 añade continuidad historia-sesión y estado, y conserva `update_story_guide` como operación incremental de guía.
 - Para seguimiento, `update_story_session_progress` tiene como destino una historia existente y cambia solo `progressNotes` del vínculo existente. Exige revisión de historia, UUID de sesión y valor anterior exacto (incluido `null`). No cambia resumen, notas, estado ni campos propios de la sesión.
 - `link_story_session` vincula una sesión existente; tras aplicarla hay que reexportar y usar la revisión nueva para escribir el progreso. No se admiten UUID temporales ni dependencias resueltas dentro del mismo lote.
 - `update_story_status` usa exclusivamente estas transiciones canónicas y no altera hitos: `planned → active`, `planned|active|completed → archived` y `active → completed`. No se permiten retrocesos ni otras transiciones. Completar requiere una resolución no vacía y `confirmed: true`; archivar no equivale a completar.
 - Las revisiones compartidas se consumen operación por operación: aplicar, comprobar resultado, reexportar y preparar la siguiente propuesta con valores actuales.
-- `update_story_guide` aplica de 1 a 30 acciones allowlisted sobre una historia existente, preserva los datos no mencionados y requiere revisión actual; no admite borrados, desvinculaciones ni referencias temporales. Las tarjetas añadidas nacen ocultas.
+- `update_story_guide` aplica de 1 a 30 acciones allowlisted sobre una historia existente, preserva los datos no mencionados y requiere revisión actual. `remove_connection` solo retira una conexión del snapshot inicial si UUID, extremos, etiqueta y color coinciden exactamente, sin borrar tarjetas. Una rama superada puede conservarse con una tarjeta `resolved` y explicación privada; no se puede descubrir/reabrir tarjetas, borrar páginas/tarjetas, desvincular recursos/historias ni usar referencias temporales. Las tarjetas añadidas nacen ocultas.
 
 ## Mesa de dirección
 
@@ -52,3 +52,9 @@ Las instrucciones fuente V4 se contrastaron directamente con los apartados 15–
 ### Verificación visual adicional — 2026-12-06
 
 En `.84`, con datos QA sintéticos, se confirmó el flujo de entrada de la mesa y las ocho pestañas del diálogo de escena. Se enlazaron un PNJ y una localización de prueba; ambos aparecen en sus apartados y sus fichas abren desde Recursos. La ficha privada se mostró en sesión Narrador y su botón de retorno restauró la escena. La lectura en mesa tiene un rótulo explícito de audiencia. Escape cerró el diálogo y devolvió el foco a la acción de apertura. Sin cambios en API, Prisma ni contrato de agente. Suite web desplegada: 2753/2753; suite API reconstruida desde la rama: 1183/1183.
+
+### Cierre de contrato del guion — 2026-12-06
+
+El importador de guía requiere propuestas 1.1.0 o posteriores. En formato 1.2.0 admite `remove_connection` con UUID y valores anteriores exactos (`from`, `to`, `label`, `color`), retirando solo el enlace y manteniendo las tarjetas. También admite clasificar una tarjeta ya existente como `resolved` con una nota privada no vacía que explique la rama sustituta. Se prohíbe descubrir/reabrir mediante esta acción, borrar páginas/tarjetas, desvincular recursos/historias, reemplazar la guía entera o usar referencias temporales. Las acciones 1.1 y exportaciones privadas 1.0–1.6 conservan compatibilidad.
+
+Validación sintética real: fase A importó cambios de estructura, textos, posiciones, conexiones, apariciones y vínculos; fase B retiró una conexión obsoleta y conservó la rama como resuelta. Reexportación privada confirmó el resultado y los datos no mencionados. La lista de recursos de previsualización del importador se completó para las cinco categorías activas; la comprobación de aparición en la página primaria se alinea ahora con el rechazo del servidor. Suites finales de esta revisión: web 2761/2761 y API 1183/1183. No se ensayaron manualmente todas las permutaciones de las 32 operaciones ni una conversación de agente externo; no hubo push, merge ni cambios en producción.

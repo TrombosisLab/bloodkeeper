@@ -89,3 +89,22 @@ Entorno: `.84`, cuenta Narrador, ventana de navegador integrada. Se creó una cr
 El primer intento de suite API se ejecutó sobre una imagen anterior y reportó una aserción estática de test desfasada. Se comparó el test dentro de la imagen con el archivo versionado, se reconstruyó la imagen desde la rama y se repitió la suite completa: 1183/1183. No se modificó ni reinició el servicio API en ejecución.
 
 La captura visual de escritorio mostró el diálogo centrado, controles legibles y pestañas en una fila. Esta comprobación no incluye una nueva inspección visual de dispositivo móvil para el diálogo; permanecen vigentes las pruebas responsive y la revisión de viewports registradas en el cierre del 2026-12-05. Los registros QA sintéticos quedan en `.84` para revisión y no forman parte del ZIP de agente.
+
+## Cierre de importación de guion V4/V5 — 2026-12-06
+
+| Comprobación | Método y evidencia | Resultado |
+|---|---|---|
+| Coherencia código–SPEC–esquema–fuentes del agente | Revisados el contrato ejecutable en `.84`, SPEC-076, `BLOODKEEPER_AI_SCHEMA.md` y los 13 archivos fuente. El ZIP anterior omitía la versión 1.2.0 en algunas instrucciones aunque la SPEC/código ya la admitían; sincronizadas y reempaquetadas las fuentes. | CORREGIDO Y VERIFICADO |
+| Acciones de `update_story_guide` en flujo real | Dos importaciones sintéticas aprobadas por Narrador y reexportadas. Fase A: páginas, tarjetas, actualización, posición, conexiones, apariencia/continuación y vínculos a recurso/historia. Fase B: retirada de conexión y clasificación de rama superada. | APLICADO; las dos fases figuran correctas |
+| Retirada segura de conexión | Propuesta identificó conexión existente por UUID y `expected:{from,to,label,color}` exactos. El resultado mantuvo ambas tarjetas y su contenido, retirando solo el enlace solicitado; las conexiones ajenas se conservaron. | VERIFICADO |
+| Clasificación de rama superada | Tarjeta permaneció en guía, estado `resolved`, con nota privada de sustitución. La importación no descubre pistas ni elimina la rama. | VERIFICADO |
+| Conflicto/entrada inválida | Revisión y proyección anterior se comprobaron; una aparición en página principal fue rechazada sin mutación. El payload ajustado, usando una página distinta existente, se aprobó. | VERIFICADO |
+| Vista previa de `link_resource` | Importador actualizado para cargar los cinco catálogos de recursos privados activos; se preservan la aprobación manual y revisión del servidor. Pruebas de contrato incluidas en la suite web completa. | CORREGIDO Y VERIFICADO |
+| Mesa de dirección de sesión/escena | En navegador integrado `.84` como Narrador: sesión nueva en preparación → selector compacto «Dirigir sesión» → panel de escena. Se inspeccionaron las ocho pestañas; artefacto sintético visible en Pistas/Recursos, contenido de lectura rotulado, consecuencias y campos de dirección legibles. | VERIFICADO VISUALMENTE EN ESCRITORIO |
+| Estado de juego | Escena permaneció pendiente; no se pulsó «Marcar como realizada» ni se generó una tirada/hecho. Fixtures QA sintéticos; no canon. | SIN MUTACIÓN DE JUEGO |
+| Suites completas con build/typecheck | Web: 2761/2761. API: 1183/1183. | 0 FALLOS |
+| Reexportación y privacidad | Preview privado 1.6.0 tras fase B: guía y conexiones finales, referencias a escenas y notas de historia-sesión. Las vistas de Chuela/Flukke siguen sin exponer proyección privada según comprobación previa. | VERIFICADO EN QA |
+
+La comprobación responsive de este addendum fue solo de escritorio; para tablet/móvil siguen vigentes las verificaciones de viewport anteriores (390×844 y 1024×768). No se repitió esa captura en esta última revisión. No se probaron todas las permutaciones manuales de las 32 operaciones ni una conversación con un agente externo real. Rama `.84`: `feature/narrative-workflow-v5-84`, HEAD antes del cierre `32b4c11`; no se hizo push ni merge y no se tocó producción.
+
+El ZIP final contiene exactamente las 13 fuentes del agente, sin archivos de QA ni credenciales. SHA-256: `05290A11CA1A4419B98EBC18D4E35566AC269FC31EF93B69456612AD3065F128`. La especificación de operaciones y el esquema incluidos son los canónicos de la misma revisión de `.84`.
