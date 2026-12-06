@@ -198,6 +198,49 @@ test('export selection filters stories, sessions, workspaces, resources and dang
   assert.ok(!JSON.stringify(json).includes(otherSessionId))
   assert.ok(!JSON.stringify(json).includes(resourceId))
 })
+test('filtered private export keeps scene references from selected session workspaces', () => {
+  const data = input()
+  const includedSessionId = 'included-session-id'
+  const excludedSessionId = 'excluded-session-id'
+  const includedSceneId = 'included-scene-id'
+  const excludedSceneId = 'excluded-scene-id'
+  data.shared.sessions = [
+    { id:includedSessionId, revision:1, sessionNumber:1, title:'Sesión incluida' },
+    { id:excludedSessionId, revision:1, sessionNumber:2, title:'Sesión excluida' },
+  ]
+  data.stories[0].sessions = [
+    { id:includedSessionId, title:'Sesión incluida' },
+    { id:excludedSessionId, title:'Sesión excluida' },
+  ]
+  data.stories[0].narratorGuide.cards[0].knowledge = { references: [
+    { kind:'scene', id:includedSceneId },
+    { kind:'scene', id:excludedSceneId },
+    { kind:'session', id:includedSessionId },
+    { kind:'session', id:excludedSessionId },
+  ] }
+  data.sessionWorkspaces = [
+    { sessionId:includedSessionId, scenes:[{ id:includedSceneId, title:'Escena incluida' }] },
+    { sessionId:excludedSessionId, scenes:[{ id:excludedSceneId, title:'Escena excluida' }] },
+  ]
+
+  const filtered = filterNarratorExportSources(data, {
+    storyIds:new Set(['story-id']),
+    sessionIds:new Set([includedSessionId]),
+    includeRelatedResources:true,
+  })
+  const json = JSON.parse(buildNarratorJson(filtered, '2026-12-06T00:00:00.000Z'))
+  const expectedReferences = [
+    { kind:'scene', id:includedSceneId },
+    { kind:'session', id:includedSessionId },
+  ]
+
+  assert.deepEqual(filtered.stories[0].narratorGuide.cards[0].knowledge.references, expectedReferences)
+  assert.deepEqual(json.stories[0].guide.cards[0].knowledge.references, expectedReferences)
+  assert.deepEqual(json.sessions.map(session => session.id), [includedSessionId])
+  assert.deepEqual(json.sessions[0].scenes.map(scene => scene.id), [includedSceneId])
+  assert.ok(!JSON.stringify(json).includes(excludedSceneId))
+  assert.ok(!JSON.stringify(json).includes(excludedSessionId))
+})
 test('la exportación compartible se construye solo desde la proyección compartida', () => {
   const data = input()
   data.stories[0].premise = 'PRIVATE_STORY_SECRET'

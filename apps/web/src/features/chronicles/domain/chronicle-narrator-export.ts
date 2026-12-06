@@ -63,9 +63,16 @@ export interface NarratorExportSelection {
 export interface NarratorExportOptions { readonly includeNpcMechanics?: boolean; readonly includePlayerMechanics?: boolean }
 
 export function filterNarratorExportSources(input: NarratorExportSources, selection: NarratorExportSelection): NarratorExportSources {
+  const includedSceneIds = new Set([
+    ...input.stories.flatMap(story => story.sessions
+      .filter(session => selection.sessionIds.has(session.id))
+      .flatMap(session => (session.scenes ?? []).map(scene => scene.id))),
+    ...(input.sessionWorkspaces ?? [])
+      .filter(workspace => selection.sessionIds.has(workspace.sessionId))
+      .flatMap(workspace => workspace.scenes.map(scene => scene.id)),
+  ])
   const stories = input.stories.filter(story => selection.storyIds.has(story.id)).map(story => {
     const includedSessions = story.sessions.filter(session => selection.sessionIds.has(session.id))
-    const includedSceneIds = new Set(includedSessions.flatMap(session => (session.scenes ?? []).map(scene => scene.id)))
     const narratorGuide = story.narratorGuide ? {
       ...story.narratorGuide,
       cards: story.narratorGuide.cards.map(card => ({
