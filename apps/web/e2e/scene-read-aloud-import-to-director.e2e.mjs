@@ -1,13 +1,26 @@
 import assert from 'node:assert/strict'
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { randomBytes } from 'node:crypto'
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import test from 'node:test'
+import pg from 'pg'
 import { chromium } from 'playwright'
 
 const baseUrl = process.env.BK_E2E_APP_URL ?? 'http://127.0.0.1:5173'
-const username = process.env.BK_E2E_NARRATOR_USERNAME
-const password = process.env.BK_E2E_NARRATOR_PASSWORD
+const databaseUrl = process.env.DATABASE_URL
+const artifactsDir = process.env.BK_E2E_ARTIFACT_DIR
+const QA_USERNAME = 'qa-readaloud-e2e-84'
+const tabContent = {
+  direction: ['Al entrar en el andén sintético, la puerta se cierra sola.', 'Olor a lluvia, ozono y metal frío.', 'Tres luces se apagan en secuencia.', 'La salida segura queda al norte.'],
+  location: 'QA RAL Localización de prueba',
+  clueAvailability: 'La pista aparece al revisar la taquilla sintética.',
+  clues: ['QA RAL Pista objeto', 'QA RAL Pista documento'],
+  npc: 'QA RAL PNJ de prueba',
+  rolls: 'Astucia + Investigación dificultad 3; solo prueba automatizada.',
+  consequences: ['El éxito revela el pasadizo sintético.', 'El fallo consume tiempo ficticio.', 'Una complicación deja una marca de agua.'],
+  resources: ['QA RAL Localización de prueba', 'QA RAL Pista objeto', 'QA RAL Pista documento', 'QA RAL PNJ de prueba', 'QA RAL Organización de prueba'],
+}
 
 const scenes = [
   ['Andén', 'El andén está cubierto por una película de agua oscura. Una lámpara parpadea al fondo y, entre cada destello, algo parece cambiar de sitio.\n\nEl aire trae sal húmeda y un zumbido bajo, constante, como si la estación siguiera respirando.'],
@@ -30,19 +43,18 @@ async function expectStatus(response, expected, label) {
   return response.json()
 }
 
-async function openChronicle(page, chronicleId) {
+async function openChronicle(page) {
   const url = new URL(baseUrl)
   url.searchParams.set('chronicle-space', 'fresh')
-  url.searchParams.set('chronicleId', chronicleId)
-  url.searchParams.set('section', 'ARCHIVE')
   url.hash = '/chronicles'
   await page.goto(url.toString())
+  await page.getByRole('button', { name: /Abrir crónica/ }).click()
   const sections = page.getByRole('tablist', { name: 'Contenido de la crónica' })
   await sections.getByRole('tab', { name: 'Resumen' }).waitFor({ state: 'visible' })
   return sections
 }
 
-async function downloadPrivateExport(page, tempDir) {
+async function downloadPrivateExport(page, tempDir, evidenceName) {
   await page.getByRole('button', { name: 'Exportar contexto privado del narrador' }).click()
   const button = page.getByRole('button', { name: 'Descargar privado .json' })
   await button.waitFor({ state: 'visible' })
@@ -55,10 +67,53 @@ async function downloadPrivateExport(page, tempDir) {
   ])
   const file = path.join(tempDir, `private-export-${Date.now()}.json`)
   await download.saveAs(file)
-  return JSON.parse(await readFile(file, 'utf8'))
+  const parsed = JSON.parse(await readFile(file, 'utf8'))
+  if (artifactsDir && evidenceName) await writeFile(path.join(artifactsDir, evidenceName), `${JSON.stringify(parsed, null, 2)}\n`, 'utf8')
+  await page.getByRole('button', { name: 'Cerrar exportación privada' }).click()
+  return parsed
 }
 
-async function assertAllScenesRendered(page, sessionTitle, expectedScenes) {
+async function visibleText(container, value, label) {
+  const item = container.getByText(value, { exact: true }).first()
+  await item.waitFor({ state: 'visible', timeout: 10_000 }).catch(error => { throw new Error(`${label}: no se mostró «${value}». ${error.message}`) })
+}
+
+async function assertFirstSceneTabsWithContent(dialog, artifactsDir) {
+  const checks = [
+    ['Dirección', 'direction', async () => {
+      for (const value of [...tabContent.direction, 'Investigación sintética', '3/5']) await visibleText(dialog, value, 'Dirección')
+    }],
+    ['Lectura en mesa', 'read-aloud', async () => {
+      await visibleText(dialog, scenes[0][1], 'Lectura en mesa')
+    }],
+    ['Localizaciones', 'locations', async () => {
+      await visibleText(dialog, tabContent.location, 'Localizaciones')
+    }],
+    ['Pistas', 'clues', async () => {
+      await visibleText(dialog, tabContent.clueAvailability, 'Pistas')
+      for (const value of tabContent.clues) await visibleText(dialog, value, 'Pistas')
+    }],
+    ['PNJ', 'npcs', async () => {
+      await visibleText(dialog, tabContent.npc, 'PNJ')
+    }],
+    ['Tiradas', 'rolls', async () => {
+      await visibleText(dialog, tabContent.rolls, 'Tiradas')
+    }],
+    ['Consecuencias', 'consequences', async () => {
+      for (const value of tabContent.consequences) await visibleText(dialog, value, 'Consecuencias')
+    }],
+    ['Recursos', 'resources', async () => {
+      for (const value of tabContent.resources) await visibleText(dialog, value, 'Recursos')
+    }],
+  ]
+  for (const [label, id, verify] of checks) {
+    await dialog.getByRole('tab', { name: label }).click()
+    await verify()
+    if (artifactsDir) await dialog.screenshot({ path: path.join(artifactsDir, `tab-${id}.png`) })
+  }
+}
+
+async function assertAllScenesRendered(page, sessionTitle, expectedScenes, captureTabs = false) {
   const sections = page.getByRole('tablist', { name: 'Contenido de la crónica' })
   await sections.getByRole('tab', { name: 'Sesiones' }).click()
   await page.getByRole('button', { name: 'Dirigir sesión' }).waitFor({ state: 'visible' })
@@ -75,34 +130,86 @@ async function assertAllScenesRendered(page, sessionTitle, expectedScenes) {
     const dialog = page.getByRole('dialog', { name: scene.title })
     await dialog.getByRole('tab', { name: 'Lectura en mesa' }).click()
     assert.equal(await dialog.getByRole('blockquote').innerText(), scene.readAloud, `${scene.title}: texto renderizado`)
-    if (index === 0) {
-      for (const tabName of ['Dirección', 'Localizaciones', 'Pistas', 'PNJ', 'Tiradas', 'Consecuencias', 'Recursos']) {
-        await dialog.getByRole('tab', { name: tabName }).click()
-        assert.equal(await dialog.getByRole('tabpanel', { name: tabName }).count(), 1, `${scene.title}: pestaña ${tabName}`)
-      }
-    }
+    if (index === 0 && captureTabs) await assertFirstSceneTabsWithContent(dialog, artifactsDir)
     await dialog.getByRole('button', { name: 'Cerrar dirección de escena' }).click()
   }
 }
 
+async function removeSyntheticAccountAndChronicle(pool, { chronicleId, userId, username }) {
+  if (!userId && !username) return
+  const client = await pool.connect()
+  try {
+    await client.query('BEGIN')
+    if (!userId && username) {
+      const found = await client.query('SELECT "id" FROM "users" WHERE "username" = $1', [username])
+      userId = found.rows[0]?.id ?? null
+    }
+    if (chronicleId) {
+      await client.query('DELETE FROM "director_scene_resources" WHERE "sceneId" IN (SELECT "id" FROM "chronicle_session_scenes" WHERE "chronicleId" = $1)', [chronicleId])
+      await client.query('DELETE FROM "chronicle_session_scenes" WHERE "chronicleId" = $1', [chronicleId])
+      await client.query('DELETE FROM "chronicle_session_preparation_items" WHERE "chronicleId" = $1', [chronicleId])
+      await client.query('DELETE FROM "chronicle_session_participant_notes" WHERE "chronicleId" = $1', [chronicleId])
+      await client.query('DELETE FROM "chronicle_sessions" WHERE "chronicleId" = $1', [chronicleId])
+      await client.query('DELETE FROM "chronicle_resource_bindings" WHERE "chronicleId" = $1', [chronicleId])
+      await client.query('DELETE FROM "chronicle_participants" WHERE "chronicleId" = $1', [chronicleId])
+      await client.query('DELETE FROM "chronicle_ai_proposal_imports" WHERE "chronicleId" = $1', [chronicleId])
+      const removedChronicle = await client.query('DELETE FROM "chronicles" WHERE "id" = $1 AND "narratorId" = $2', [chronicleId, userId])
+      assert.equal(removedChronicle.rowCount, 1, 'limpieza: eliminar solo la crónica sintética propia')
+    }
+    if (userId) {
+      await client.query('DELETE FROM "library_resources" WHERE "ownerId" = $1', [userId])
+      await client.query('DELETE FROM "users" WHERE "id" = $1 AND "username" = $2', [userId, username])
+      const remaining = await client.query('SELECT COUNT(*)::int AS count FROM "users" WHERE "id" = $1 OR "username" = $2', [userId, username])
+      assert.equal(remaining.rows[0].count, 0, 'limpieza: cuenta QA eliminada')
+    }
+    await client.query('COMMIT')
+    return { chronicleDeleted: Boolean(chronicleId), accountDeleted: Boolean(userId) }
+  } catch (error) {
+    await client.query('ROLLBACK').catch(() => {})
+    throw error
+  } finally {
+    client.release()
+  }
+}
+
 test('importa 13 update_scene desde la UI, exporta y renderiza los mismos textos tras recarga, cambio de sesión y reautenticación', { timeout: 240_000 }, async () => {
-  assert.ok(username && password, 'Define BK_E2E_NARRATOR_USERNAME y BK_E2E_NARRATOR_PASSWORD para una cuenta QA de Narrador.')
+  assert.ok(databaseUrl, 'Define DATABASE_URL para la base de datos de pruebas de .84.')
+  if (artifactsDir) await mkdir(artifactsDir, { recursive: true })
+  const pool = new pg.Pool({ connectionString: databaseUrl, max: 2 })
   const browser = await chromium.launch({ headless: true })
   const context = await browser.newContext({ acceptDownloads: true })
   const page = await context.newPage()
   const tempDir = await mkdtemp(path.join(os.tmpdir(), 'bk-read-aloud-e2e-'))
+  const username = QA_USERNAME
+  const password = randomBytes(24).toString('base64url')
+  let userId
+  let accountCreated = false
+  let registrationAttempted = false
   let chronicleId
   let sessionId
   const suffix = `E2E ${new Date().toISOString()} ${Math.random().toString(16).slice(2, 8)}`
   const sessionTitle = `QA lectura · ${suffix}`
+  const evidence = { startedAt: new Date().toISOString(), username, status: 'running', expectedScenes: 13, verifiedTabs: [], cleanup: 'pending' }
   try {
+    const existing = await pool.query('SELECT "id" FROM "users" WHERE "username" = $1', [username])
+    assert.equal(existing.rowCount, 0, 'la cuenta QA fija no existía antes de comenzar')
     await page.goto(baseUrl)
+    const api = context.request
+    registrationAttempted = true
+    const registered = await expectStatus(await api.post(new URL('/api/users/register', baseUrl).toString(), {
+      data: { username, displayName: 'QA Lectura en mesa 84', password },
+    }), 201, 'crear cuenta QA temporal')
+    accountCreated = true
+    assert.equal(registered.username, username)
+    userId = (await pool.query('SELECT "id" FROM "users" WHERE "username" = $1', [username])).rows[0]?.id
+    assert.ok(userId, 'la cuenta QA se registró en la base')
+    const elevated = await pool.query('UPDATE "users" SET "roles" = ARRAY[\'NARRATOR\']::"UserRole"[] WHERE "id" = $1 AND "username" = $2', [userId, username])
+    assert.equal(elevated.rowCount, 1, 'la cuenta QA temporal obtiene únicamente rol Narrador')
     await page.getByRole('textbox', { name: 'Usuario' }).fill(username)
     await page.getByRole('textbox', { name: 'Contraseña' }).fill(password)
     await page.getByRole('button', { name: 'Entrar' }).click()
-    await page.getByRole('button', { name: /Nueva crónica/ }).waitFor({ state: 'visible' })
+    await page.getByRole('button', { name: 'Cerrar sesión', exact: true }).waitFor({ state: 'visible' })
 
-    const api = context.request
     const chronicle = await expectStatus(await api.post(new URL('/api/chronicles', baseUrl).toString(), {
       data: { name: `QA ReadAloud E2E · ${suffix}`, description: 'Datos totalmente ficticios para automatización E2E de Lectura en mesa.' },
     }), 201, 'crear crónica')
@@ -120,15 +227,27 @@ test('importa 13 update_scene desde la UI, exporta y renderiza los mismos textos
     for (let index = 0; index < scenes.length; index += 1) {
       const [shortName, readAloud] = scenes[index]
       const title = `QA RAL ${String(index + 1).padStart(2, '0')} · ${shortName}`
+      const firstScene = index === 0
       const created = await expectStatus(await api.post(new URL(`/api/chronicles/${chronicleId}/sessions/${sessionId}/workspace/scenes`, baseUrl).toString(), {
         data: {
           title,
           purpose: `Escena sintética ${index + 1}: validar la lectura preparada.`,
-          narrativePhase: 'investigation',
-          intensity: 2,
+          narrativePhase: firstScene ? 'Investigación sintética' : 'investigation',
+          intensity: firstScene ? 3 : 2,
           narrativeContext: {
             activationCondition: `Al llegar al espacio ${index + 1}.`,
             sensoryReferences: `Referencia sensorial sintética ${index + 1}: olor salino y un zumbido tenue.`,
+            ...(firstScene ? {
+              activationCondition: tabContent.direction[0],
+              sensoryReferences: tabContent.direction[1],
+              interactiveElements: tabContent.direction[2],
+              alternativesAndTransitions: tabContent.direction[3],
+              clueAvailability: tabContent.clueAvailability,
+              suggestedRolls: tabContent.rolls,
+              successConsequences: tabContent.consequences[0],
+              failureConsequences: tabContent.consequences[1],
+              complications: tabContent.consequences[2],
+            } : {}),
           },
           completed: false,
         },
@@ -137,9 +256,20 @@ test('importa 13 update_scene desde la UI, exporta y renderiza los mismos textos
       expectedScenes.push({ id: created.id, title, readAloud })
     }
 
-    const sections = await openChronicle(page, chronicleId)
+    const firstSceneId = expectedScenes[0].id
+    const sceneResourcesUrl = `/api/chronicles/${chronicleId}/sessions/${sessionId}/workspace/scenes/${firstSceneId}/resources`
+    for (const [kind, name] of [
+      ['location', tabContent.location], ['artifact', tabContent.clues[0]], ['document', tabContent.clues[1]],
+      ['npc', tabContent.npc], ['organization', tabContent.resources[4]],
+    ]) {
+      await expectStatus(await api.post(new URL(sceneResourcesUrl, baseUrl).toString(), {
+        data: { kind, name, note: 'Dato totalmente ficticio de la prueba E2E.' },
+      }), 201, `crear y vincular recurso sintético ${name}`)
+    }
+
+    const sections = await openChronicle(page)
     await sections.getByRole('tab', { name: 'Resumen' }).click()
-    const before = await downloadPrivateExport(page, tempDir)
+    const before = await downloadPrivateExport(page, tempDir, 'private-export-before.json')
     assert.equal(before.schema, 'bloodkeeper.ai-narrative-context')
     const beforeScenes = before.sessions?.find(item => item.id === sessionId)?.scenes ?? []
     assert.equal(beforeScenes.length, 13, 'exportación inicial con trece escenas')
@@ -171,16 +301,19 @@ test('importa 13 update_scene desde la UI, exporta y renderiza los mismos textos
     }
     const proposalFile = path.join(tempDir, 'proposals.json')
     await writeFile(proposalFile, JSON.stringify(proposals, null, 2), 'utf8')
+    if (artifactsDir) await writeFile(path.join(artifactsDir, 'proposals-update-13-scenes.json'), `${JSON.stringify(proposals, null, 2)}\n`, 'utf8')
 
     await page.getByRole('button', { name: 'Revisar propuestas IA' }).click()
-    await page.locator('input[type="file"]').setInputFiles(proposalFile)
+    const importDialog = page.getByRole('dialog', { name: 'Revisar propuesta de IA' })
+    await importDialog.locator('input[type="file"]').setInputFiles(proposalFile)
     await page.getByText('13 propuestas', { exact: false }).waitFor({ state: 'visible' })
     await page.getByRole('button', { name: 'Seleccionar las disponibles' }).click()
     await page.getByRole('button', { name: 'Aplicar 13 propuestas' }).click()
     await page.getByText('Aplicada correctamente.', { exact: false }).nth(12).waitFor({ state: 'visible' })
     assert.equal(await page.getByText('Aplicada correctamente.', { exact: false }).count(), 13)
+    await importDialog.getByRole('button', { name: 'Cerrar', exact: true }).click()
 
-    const after = await downloadPrivateExport(page, tempDir)
+    const after = await downloadPrivateExport(page, tempDir, 'private-export-after-13-scenes.json')
     const afterScenes = after.sessions?.find(item => item.id === sessionId)?.scenes ?? []
     assert.equal(afterScenes.length, 13)
     for (const expected of expectedScenes) {
@@ -198,9 +331,10 @@ test('importa 13 update_scene desde la UI, exporta y renderiza los mismos textos
       assert.equal(storedProjection?.narrativeContext?.readAloud, expected.readAloud, `${expected.title}: respuesta HTTP`)
     }
 
-    await assertAllScenesRendered(page, sessionTitle, expectedScenes)
+    await assertAllScenesRendered(page, sessionTitle, expectedScenes, true)
+    evidence.verifiedTabs = ['Dirección', 'Lectura en mesa', 'Localizaciones', 'Pistas', 'PNJ', 'Tiradas', 'Consecuencias', 'Recursos']
     await page.reload()
-    await openChronicle(page, chronicleId)
+    await openChronicle(page)
     await assertAllScenesRendered(page, sessionTitle, expectedScenes)
 
     const secondSession = await expectStatus(await api.post(new URL(`/api/chronicles/${chronicleId}/sessions`, baseUrl).toString(), {
@@ -208,7 +342,7 @@ test('importa 13 update_scene desde la UI, exporta y renderiza los mismos textos
     }), 201, 'crear sesión secundaria')
     assert.ok(secondSession.id)
     await page.reload()
-    await openChronicle(page, chronicleId)
+    await openChronicle(page)
     const sessionTabs = page.getByRole('tablist', { name: 'Contenido de la crónica' })
     await sessionTabs.getByRole('tab', { name: 'Sesiones' }).click()
     await page.getByRole('button', { name: /Ver historial de sesiones/ }).click()
@@ -221,12 +355,34 @@ test('importa 13 update_scene desde la UI, exporta y renderiza los mismos textos
     await page.getByRole('textbox', { name: 'Usuario' }).fill(username)
     await page.getByRole('textbox', { name: 'Contraseña' }).fill(password)
     await page.getByRole('button', { name: 'Entrar' }).click()
-    await page.getByRole('button', { name: /Nueva crónica/ }).waitFor({ state: 'visible' })
-    await openChronicle(page, chronicleId)
+    await page.getByRole('button', { name: 'Cerrar sesión', exact: true }).waitFor({ state: 'visible' })
+    await openChronicle(page)
     await assertAllScenesRendered(page, sessionTitle, expectedScenes)
+    evidence.status = 'passed'
+  } catch (error) {
+    evidence.status = 'failed'
+    evidence.failure = error instanceof Error ? error.message : String(error)
+    evidence.pageText = await page.locator('body').innerText().catch(() => '')
+    if (artifactsDir) await page.screenshot({ path: path.join(artifactsDir, 'failure-state.png'), fullPage: true }).catch(() => {})
+    throw error
   } finally {
-    await browser.close()
-    await rm(tempDir, { recursive: true, force: true })
+    evidence.chronicleId = chronicleId ?? null
+    evidence.sessionId = sessionId ?? null
+    await browser.close().catch(() => {})
+    try {
+      evidence.cleanup = registrationAttempted || userId
+        ? await removeSyntheticAccountAndChronicle(pool, { chronicleId, userId, username })
+        : 'not-needed: no se creó ni se modificó cuenta'
+    } catch (error) {
+      evidence.cleanup = { status: 'failed', error: error instanceof Error ? error.message : String(error) }
+      evidence.status = 'failed-cleanup'
+    } finally {
+      await pool.end()
+      evidence.finishedAt = new Date().toISOString()
+      if (artifactsDir) await writeFile(path.join(artifactsDir, 'e2e-results.json'), `${JSON.stringify(evidence, null, 2)}\n`, 'utf8')
+      await rm(tempDir, { recursive: true, force: true })
+    }
+    assert.ok((!registrationAttempted && !userId) || (evidence.cleanup?.accountDeleted && (!chronicleId || evidence.cleanup?.chronicleDeleted)), 'la limpieza de cuenta y datos sintéticos terminó correctamente')
   }
 })
 
