@@ -1,4 +1,3 @@
-Attempting to perform the InitializeDefaultDrives operation on the 'FileSystem' provider failed.
 # Evidencias sintéticas — Lectura en mesa en `.84`
 
 - `proposals-update-13-scenes.json`: propuestas ficticias para actualizar las 13 escenas existentes.
