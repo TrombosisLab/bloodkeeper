@@ -52,3 +52,26 @@ test('mantiene propuestas de guía anteriores y no altera el contrato de exporta
   assert.equal(envelope('1.3.0', [unlink]).sourceExport.schemaVersion, '1.6.0')
   assert.throws(() => parse('1.4.0', [unlink]), /versión de propuestas no compatible/)
 })
+
+test('acepta exactamente 30 acciones de guía y rechaza 31', () => {
+  const actions = Array.from({ length: 30 }, (_, index) => ({
+    type: 'move_card', cardId: cardA,
+    expected: { x: index, y: index + 1 }, x: index + 2, y: index + 3,
+  }))
+  assert.equal(parse('1.3.0', actions).proposals[0].supported, true)
+  assert.throws(() => parse('1.3.0', [...actions, actions[0]]), /entre 1 y 30 acciones/)
+})
+
+test('mantiene las capacidades por versión de propuestas anteriores', () => {
+  const move = { type: 'move_card', cardId: cardA, expected: { x: 1, y: 2 }, x: 3, y: 4 }
+  const remove = { type: 'remove_connection', connectionId: edgeId, expected: { from: cardA, to: cardB, label: '', color: 'rose' } }
+  const resolve = { type: 'update_card', cardId: cardA, expected: { state: 'discovered', narratorNote: 'nota previa' }, changes: { state: 'resolved', narratorNote: 'Cerrada por una rama anterior.' } }
+
+  assert.throws(() => parse('1.0.0', [move]), /update_story_guide requiere el formato de propuestas 1\.1\.0 o posterior/)
+  assert.equal(parse('1.1.0', [move]).proposals[0].supported, true)
+  assert.throws(() => parse('1.1.0', [remove]), /remove_connection requiere/)
+  assert.throws(() => parse('1.1.0', [resolve]), /campos no permitidos/)
+  assert.equal(parse('1.2.0', [remove, resolve]).proposals[0].supported, true)
+  assert.throws(() => parse('1.2.0', [unlink]), /unlink_resource requiere.*1\.3\.0/)
+  assert.equal(parse('1.3.0', [unlink]).proposals[0].supported, true)
+})

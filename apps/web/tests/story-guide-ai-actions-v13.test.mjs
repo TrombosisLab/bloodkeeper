@@ -73,3 +73,46 @@ test('unlink_resource exige vínculo actual, precondición exacta y prohíbe acc
     { type: 'link_resource', cardId: id(1), resourceId: id(80) },
   ], options), /no puede repetir ni invertir/)
 })
+
+test('desvincula un recurso histórico aunque esté archivado y ya no figure en el catálogo activo', () => {
+  const activeCatalog = { ...options, resourceIds: [id(81)] }
+  const result = applyStoryGuideActions(guide, [{
+    type: 'unlink_resource', cardId: id(1), resourceId: id(80), expected: { linked: true },
+  }], activeCatalog)
+
+  assert.deepEqual(result.cards[0].resourceIds, [id(81)])
+  assert.deepEqual(result.cards[1].resourceIds, [id(80)])
+  assert.equal(guide.cards[0].resourceIds.includes(id(80)), true, 'solo se edita la copia propuesta')
+})
+
+test('rechaza referencias de recursos y destinos de historia ajenos al catálogo exportado', () => {
+  const storyOptions = { ...options, stories: [{ id: id(8), narratorGuide: { cards: [{ id: id(7) }] } }] }
+  assert.throws(() => applyStoryGuideActions(guide, [{
+    type: 'link_resource', cardId: id(1), resourceId: id(82),
+  }], options), /no está activo y vinculado/)
+  assert.throws(() => applyStoryGuideActions(guide, [{
+    type: 'link_story', cardId: id(1), storyLink: { id: id(83), storyId: id(77), cardId: id(78), label: 'Ajena' },
+  }], options), /no existe o coincide/)
+  assert.throws(() => applyStoryGuideActions(guide, [{
+    type: 'link_story', cardId: id(1), storyLink: { id: id(83), storyId: id(8), cardId: id(78), label: 'Tarjeta ajena' },
+  }], storyOptions), /tarjeta de destino no existe/)
+})
+
+test('una acción inválida al final del lote no muta parcialmente la guía de entrada', () => {
+  const unchanged = structuredClone(guide)
+  assert.throws(() => applyStoryGuideActions(guide, [
+    { type: 'remove_connection', connectionId: id(20), expected: { from: id(1), to: id(2), label: '', color: 'rose' } },
+    { type: 'unlink_resource', cardId: id(3), resourceId: id(80), expected: { linked: true } },
+  ], options), /no estaba vinculado/)
+  assert.deepEqual(guide, unchanged)
+})
+
+test('normaliza la etiqueta nueva, pero compara literalmente la etiqueta previa', () => {
+  const added = applyStoryGuideActions(guide, [{
+    type: 'add_connection', connection: { id: id(26), from: id(2), to: id(7), label: '  Pista nueva  ', color: 'blue' },
+  }], options)
+  assert.equal(added.connections.find(edge => edge.id === id(26)).label, 'Pista nueva')
+  assert.throws(() => applyStoryGuideActions(guide, [{
+    type: 'update_connection', connectionId: id(20), expected: { label: ' ' }, changes: { label: '  Pista nueva  ' },
+  }], options), /cambió desde la exportación/)
+})
