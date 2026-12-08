@@ -20,6 +20,7 @@ async function run(options = {}) {
     const path = url.slice(`/api/chronicles/${chronicle.id}`.length)
     let value
     if (url.startsWith('/api/library/resources/catalog?')) value = { items: [], nextOffset: null }
+    else if (url === '/api/history') value = { canManage: options.narrator === true, availableChronicles: [], items: [] }
     else if (path.startsWith('/sessions?') || path.startsWith('/stories/shared?') || path.startsWith('/resources?')) value = { items: [], nextOffset: null }
     else if (path === '/notebook') value = { items: [], canManage: options.narrator === true, viewerUserId: options.narrator ? 'owner' : 'player' }
     else if (path.startsWith('/stories?')) value = { items: [], nextOffset: null }

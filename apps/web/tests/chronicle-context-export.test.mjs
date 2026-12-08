@@ -5,7 +5,19 @@ import { loadChronicleExport } from '../src/features/chronicles/infrastructure/c
 
 const session = (id, realDate, status = 'completed') => ({ id, chronicleId: 'c', title: id, realDate, sessionNumber: 1, status, summary: `Resumen ${id}`, narratorNotes: 'PRIVATE_SESSION_SECRET', createdAt: '2026-01-01', updatedAt: '2026-01-02' })
 const note = (id, visibility = 'CHRONICLE', sessionId = null) => ({ id, visibility, sessionId, title: id, content: visibility === 'CHRONICLE' ? 'Teoría compartida' : 'PRIVATE_NOTE_SECRET', updatedAt: '2026-02-01', author: { id: 'u', username: 'Jugador', displayName: 'Jugador' }, tags: [], references: [], audienceUserIds: [], session: null })
+const globalHistoryEntry = (overrides = {}) => ({
+  id: 'database-global-history-id',
+  title: 'La fundación del Archivo de la Sal',
+  periodLabel: null, startYear: 1776, startMonth: 4, startDay: 12, endYear: null, endMonth: null, endDay: null,
+  category: 'event', summary: 'Se funda el archivo municipal.', content: 'Una entrada global publicada.',
+  sourceKind: 'custom', visibility: 'all_users', status: 'published', tags: ['archivo'],
+  author: { id: 'private-author-id', displayName: 'Cronista' }, chronicles: [],
+  references: [{ key: 'archivo', type: 'resource', id: 'private-resource-id', label: 'El Archivo de la Sal', category: 'location' }],
+  imageCaption: null, imageCredit: null, imageUpdatedAt: null, canEdit: true, createdAt: '2026-01-01', updatedAt: '2026-01-02',
+  ...overrides,
+})
 const sources = () => ({ chronicle: { id: 'c', name: 'Coruña', description: 'Premisa' }, sessions: [session('second', '2026-02-01'), session('first', '2026-01-01'), session('undated', null)],
+  globalHistory: [globalHistoryEntry()],
   stories: [{ id: 's', title: 'Historia', status: 'active', sharedSummary: 'Resumen compartido', sessionIds: ['first'], milestones: [{ key: 'hook', sortOrder: 0, completed: true, completedAt: '2026-02-03' }], narratorNotes: 'PRIVATE_STORY_SECRET', narratorGuide: { cards: [{ narratorNote: 'PRIVATE_GUIDE_SECRET' }] } }],
   notes: [note('public', 'CHRONICLE', 'first'), note('private', 'PRIVATE'), note('selected', 'SELECTED_PLAYERS')],
   context: { characters: [{ id: 'pj', name: 'Jugador', concept: 'PRIVATE_CONCEPT' }], npcs: [{ id: 'n', name: 'Elena', description: 'Descripción compartida' }], locations: [], resources: [{ id: 'r', name: 'Secret resource', visibility: 'narrator_only', summary: 'PRIVATE_RESOURCE_SECRET' }], imageCandidates: [], players: [] },
@@ -32,6 +44,30 @@ test('private notes, private guide, restricted resources and private edges never
   assert.doesNotMatch(result, /PRIVATE|Secret resource/)
   assert.match(result, /Teoría compartida/)
   assert.match(result, /Algunas conexiones se omiten/)
+})
+
+test('analysis instructions cite global History as independent GH sources', () => {
+  assert.match(EXPORT_INSTRUCTIONS, /historia de crónica \(H\), entrada global de Historia \(GH\)/)
+  assert.match(EXPORT_INSTRUCTIONS, /no las atribuyas a sus sesiones/)
+})
+test('all published global History entries are included independently of chronicle links', () => {
+  const input = sources()
+  input.globalHistory.push(
+    globalHistoryEntry({ id: 'global-unlinked', title: 'Memoria de todos', category: 'era', periodLabel: 'Antes de la crónica', summary: 'Una época compartida.' }),
+    globalHistoryEntry({ id: 'global-draft', title: 'DRAFT_GLOBAL_SECRET', content: 'DRAFT_GLOBAL_SECRET', status: 'draft' }),
+    globalHistoryEntry({ id: 'global-private', title: 'PRIVATE_GLOBAL_SECRET', content: 'PRIVATE_GLOBAL_SECRET', visibility: 'private' }),
+    globalHistoryEntry({ id: 'global-narrators', title: 'NARRATOR_GLOBAL_SECRET', content: 'NARRATOR_GLOBAL_SECRET', visibility: 'narrators_only' }),
+    globalHistoryEntry({ id: 'global-archived', title: 'ARCHIVED_GLOBAL_SECRET', content: 'ARCHIVED_GLOBAL_SECRET', status: 'archived' }),
+  )
+  const result = buildChronicleContext(input)
+  assert.match(result, /## Historia global compartida — archivo de Historia/)
+  assert.match(result, /### La fundación del Archivo de la Sal \[GH1\]/)
+  assert.match(result, /### Memoria de todos \[GH2\]/)
+  assert.match(result, /Categoría: Acontecimiento; origen: Creación propia; estado: publicada para todos\./)
+  assert.match(result, /12 de abril de 1776/)
+  assert.match(result, /Referencias compartidas: El Archivo de la Sal/)
+  assert.doesNotMatch(result, /DRAFT_GLOBAL_SECRET|PRIVATE_GLOBAL_SECRET|NARRATOR_GLOBAL_SECRET|ARCHIVED_GLOBAL_SECRET|private-author-id|private-resource-id|database-global-history-id/)
+  assert.ok(result.indexOf('GH1') < result.indexOf('GH2'))
 })
 test('prepared sessions are excluded and archived ones are not represented as played', () => {
   const input = sources()
@@ -145,19 +181,39 @@ async function withFetch(routes, action) {
   const calls = []
   globalThis.fetch = async (url, options) => {
     calls.push(String(url)); assert.equal(options.credentials, 'include'); assert.equal(options.cache, 'no-store')
-    const path = String(url).replace('/api/chronicles/c', '')
+    const requestUrl = String(url)
+    const path = requestUrl.startsWith('/api/chronicles/c') ? requestUrl.replace('/api/chronicles/c', '') : requestUrl.replace(/^\/api/, '')
     const route = routes[path]
     return new Response(JSON.stringify(route ?? {}), { status: route === undefined ? 403 : 200, headers: { 'Content-Type': 'application/json' } })
   }
   try { await action(calls) } finally { globalThis.fetch = previous }
 }
-const routes = () => ({ '/sessions?limit=50&offset=0': { items: [], nextOffset: null }, '/stories/shared?limit=50&offset=0': { items: [], nextOffset: null }, '/notebook': { items: [] }, '/notebook/context': sources().context, '/space-board': { connections: [] }, '/relationships/shared': [{ ownerId: 'u', name: 'Jugador' }], '/relationships/shared/u': { map: sources().maps[0].map } })
-test('loader requests only shared story and map endpoints, never private maps or full dossiers', async () => {
+const routes = () => ({ '/sessions?limit=50&offset=0': { items: [], nextOffset: null }, '/stories/shared?limit=50&offset=0': { items: [], nextOffset: null }, '/history': { canManage: true, availableChronicles: [], items: [] }, '/notebook': { items: [] }, '/notebook/context': sources().context, '/space-board': { connections: [] }, '/relationships/shared': [{ ownerId: 'u', name: 'Jugador' }], '/relationships/shared/u': { map: sources().maps[0].map } })
+test('loader requests shared global History plus shared story and map endpoints, never private maps or full dossiers', async () => {
   await withFetch(routes(), async calls => {
     const result = await loadChronicleExport(sources().chronicle, new AbortController().signal)
     assert.equal(result.maps[0].owner, 'Jugador')
     assert.ok(calls.some(url => url.includes('/stories/shared')))
+    assert.ok(calls.includes('/api/history'))
     assert.ok(calls.every(url => !/\/me|\/resource\/|personal/.test(url)))
+  })
+})
+test('loader imports every published public global History entry and filters drafts and private entries', async () => {
+  const input = routes()
+  input['/history'].items = [
+    globalHistoryEntry(),
+    globalHistoryEntry({ id: 'global-draft', title: 'DRAFT_LOADER_SECRET', status: 'draft', content: 'DRAFT_LOADER_SECRET' }),
+    globalHistoryEntry({ id: 'global-private', title: 'PRIVATE_LOADER_SECRET', visibility: 'private', content: 'PRIVATE_LOADER_SECRET' }),
+    globalHistoryEntry({ id: 'global-narrators', title: 'NARRATOR_LOADER_SECRET', visibility: 'narrators_only', content: 'NARRATOR_LOADER_SECRET' }),
+    globalHistoryEntry({ id: 'global-archived', title: 'ARCHIVED_LOADER_SECRET', status: 'archived', content: 'ARCHIVED_LOADER_SECRET' }),
+  ]
+  await withFetch(input, async calls => {
+    const result = await loadChronicleExport(sources().chronicle, new AbortController().signal)
+    assert.ok(calls.includes('/api/history'))
+    assert.equal(result.globalHistory.length, 1)
+    const document = buildChronicleContext(result)
+    assert.match(document, /Una entrada global publicada\./)
+    assert.doesNotMatch(document, /DRAFT_LOADER_SECRET|PRIVATE_LOADER_SECRET|NARRATOR_LOADER_SECRET|ARCHIVED_LOADER_SECRET/)
   })
 })
 test('loader follows all pages and rejects stalled pagination', async () => {
