@@ -8,6 +8,12 @@
 .chronicle-context-export pre { white-space: pre-wrap; overflow-wrap: anywhere; padding: 1rem; border: 1px solid #49313a; border-radius: .4rem; background: #100d0e; font: .85rem/1.55 monospace; max-height: 45dvh; overflow: auto; }
 .chronicle-context-export__option { display: flex; align-items: center; gap: .6rem; margin: 1rem 0; }
 .chronicle-context-export__option input { width: auto; flex: 0 0 auto; }
+.chronicle-context-export__instruction-modes { display: grid; grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); gap: .6rem; margin: 1rem 0; padding: .8rem; border: 1px solid #49313a; border-radius: .5rem; }
+.chronicle-context-export__instruction-modes legend { padding: 0 .35rem; font-weight: 700; }
+.chronicle-context-export__instruction-modes label { display: flex; align-items: flex-start; gap: .55rem; padding: .65rem; border: 1px solid #49313a; border-radius: .4rem; cursor: pointer; }
+.chronicle-context-export__instruction-modes label > input { width: auto; flex: 0 0 auto; margin-top: .2rem; }
+.chronicle-context-export__instruction-modes label > span { display: grid; gap: .25rem; }
+.chronicle-context-export__instruction-modes label small { color: #bfb2ac; line-height: 1.4; }
 .chronicle-context-export__filters { border: 1px solid #49313a; border-radius: .5rem; padding: .8rem; margin: 1rem 0; }
 .chronicle-context-export__filters > summary { cursor: pointer; font-weight: 700; }
 .chronicle-context-export__filters fieldset { display: grid; gap: .45rem; max-height: 12rem; overflow: auto; margin: .8rem 0; padding: .7rem; border: 1px solid #49313a; }

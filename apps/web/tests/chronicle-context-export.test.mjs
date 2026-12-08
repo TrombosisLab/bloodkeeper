@@ -45,6 +45,11 @@ test('private notes, private guide, restricted resources and private edges never
   assert.match(result, /Teoría compartida/)
   assert.match(result, /Algunas conexiones se omiten/)
 })
+
+test('analysis instructions cite global History as independent GH sources', () => {
+  assert.match(EXPORT_INSTRUCTIONS, /historia de crónica \(H\), entrada global de Historia \(GH\)/)
+  assert.match(EXPORT_INSTRUCTIONS, /no las atribuyas a sus sesiones/)
+})
 test('all published global History entries are included independently of chronicle links', () => {
   const input = sources()
   input.globalHistory.push(

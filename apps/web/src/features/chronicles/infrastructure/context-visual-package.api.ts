@@ -4,7 +4,8 @@ import { loadChronicleExport } from './chronicle-context-export.api.ts'
 import { loadNarratorExport } from './chronicle-narrator-export.api.ts'
 import { buildChronicleContext, EXPORT_INSTRUCTIONS, safeExportText } from '../domain/chronicle-context-export.ts'
 import { buildNarratorContext, NARRATOR_EXPORT_INSTRUCTIONS } from '../domain/chronicle-narrator-export.ts'
-import { planVisualPackage, mapLegend, buildStoredZip, PDF_PACKAGE_INSTRUCTIONS, PACKAGE_MAX_BYTES } from '../domain/context-visual-package.ts'
+import { CONTEXT_EXPORT_INSTRUCTION_MODES, planVisualPackage, mapLegend, buildStoredZip, PDF_PACKAGE_INSTRUCTIONS, PACKAGE_MAX_BYTES } from '../domain/context-visual-package.ts'
+import type { ContextExportInstructionMode } from '../domain/context-visual-package.ts'
 import type { PackageScope, ZipEntry } from '../domain/context-visual-package.ts'
 
 export interface VisualPackageResult { readonly blob: Blob; readonly images: number; readonly maps: number; readonly unavailable: number; readonly excluded: number }
@@ -59,12 +60,16 @@ async function renderImage(blob: Blob, map: ChronicleMapSnapshot | undefined, si
   } finally { bitmap.close() }
 }
 
-export async function prepareVisualPackage(chronicle: ChronicleApiSnapshot, scope: PackageScope, includeInstructions: boolean, signal: AbortSignal, progress: (message: string) => void): Promise<VisualPackageResult> {
+export async function prepareVisualPackage(chronicle: ChronicleApiSnapshot, scope: PackageScope, instructionSelection: boolean | ContextExportInstructionMode | null, signal: AbortSignal, progress: (message: string) => void): Promise<VisualPackageResult> {
   progress('Consultando contexto autorizado…')
   const privateSources = scope === 'narrator' ? await loadNarratorExport(chronicle, signal) : null
   const sources = privateSources?.shared ?? await loadChronicleExport(chronicle, signal)
   const text = privateSources ? buildNarratorContext(privateSources) : buildChronicleContext(sources)
-  const instructions = privateSources ? NARRATOR_EXPORT_INSTRUCTIONS : EXPORT_INSTRUCTIONS
+  const mode = typeof instructionSelection === 'string' ? instructionSelection : null
+  const includeInstructions = mode !== null || instructionSelection === true
+  const instructions = privateSources ? NARRATOR_EXPORT_INSTRUCTIONS : mode ? CONTEXT_EXPORT_INSTRUCTION_MODES[mode].instructions : EXPORT_INSTRUCTIONS
+  const appendToContext = includeInstructions && (privateSources !== null || mode === 'analysis' || (mode === null && instructionSelection === true))
+  const pdfInstructions = mode && mode !== 'analysis' ? instructions : mode === null && includeInstructions ? PDF_PACKAGE_INSTRUCTIONS : null
   let received = 0
   async function read(url: string, maximum: number, optional = false): Promise<{ bytes: Uint8Array; mime: string } | null> {
     signal.throwIfAborted()
@@ -95,8 +100,8 @@ export async function prepareVisualPackage(chronicle: ChronicleApiSnapshot, scop
   let outputSize = 0
   function add(name: string, data: Uint8Array) { outputSize += data.byteLength; if (outputSize > PACKAGE_MAX_BYTES - 65536) throw new Error('El paquete supera 50 MiB.'); entries.push({ name, data }) }
   function addText(name: string, value: string) { add(name, encoder.encode(value)) }
-  addText('contexto.md', text + (includeInstructions ? '\n\n' + instructions : ''))
-  if (includeInstructions) addText('instrucciones-para-pdf.md', PDF_PACKAGE_INSTRUCTIONS)
+  addText('contexto.md', text + (appendToContext ? '\n\n' + instructions : ''))
+  if (pdfInstructions) addText('instrucciones-para-pdf.md', pdfInstructions)
   const index = [scope === 'narrator' ? '# PRIVADO — índice del material' : '# Índice del material compartido', '',
     'contexto.md es la fuente narrativa. Las imágenes son ilustraciones autorizadas, no fichas completas ni pruebas de acontecimientos.',
     'Las imágenes se reexportan a JPEG sin conservar metadatos originales. Los mapas se reconstruyen con marcas y zonas permitidas; no son capturas exactas de la interfaz.',

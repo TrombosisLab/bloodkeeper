@@ -1,27 +1,33 @@
 import { useEffect, useRef, useState } from 'react'
 import type { ChronicleApiSnapshot } from '../types/chronicle-api.types.ts'
-import type { PackageScope } from '../domain/context-visual-package.ts'
+import type { ContextExportInstructionMode, PackageScope } from '../domain/context-visual-package.ts'
 import { prepareVisualPackage } from '../infrastructure/context-visual-package.api.ts'
 import type { VisualPackageResult } from '../infrastructure/context-visual-package.api.ts'
 
-export function ChronicleVisualPackage({ chronicle, scope, includeInstructions }: { readonly chronicle: ChronicleApiSnapshot; readonly scope: PackageScope; readonly includeInstructions: boolean }) {
+export function ChronicleVisualPackage({ chronicle, scope, includeInstructions, instructionMode }: { readonly chronicle: ChronicleApiSnapshot; readonly scope: PackageScope; readonly includeInstructions: boolean; readonly instructionMode?: ContextExportInstructionMode | null }) {
   const request = useRef<AbortController | null>(null)
   const [busy, setBusy] = useState(false), [status, setStatus] = useState(''), [error, setError] = useState('')
   const [result, setResult] = useState<VisualPackageResult | null>(null)
-  useEffect(() => { request.current?.abort(); request.current = null; setBusy(false); setResult(null); setStatus(''); setError(''); return () => { request.current?.abort(); request.current = null } }, [chronicle.id, scope, includeInstructions])
+  useEffect(() => { request.current?.abort(); request.current = null; setBusy(false); setResult(null); setStatus(''); setError(''); return () => { request.current?.abort(); request.current = null } }, [chronicle.id, scope, includeInstructions, instructionMode])
   async function prepare() {
     request.current?.abort()
     const controller = new AbortController(); request.current = controller
     setBusy(true); setResult(null); setError('')
     const timeout = window.setTimeout(() => controller.abort(), 120000)
     try {
-      const value = await prepareVisualPackage(chronicle, scope, includeInstructions, controller.signal, message => { if (request.current === controller) setStatus(message) })
+      const instructionSelection = instructionMode === undefined ? includeInstructions : instructionMode
+      const value = await prepareVisualPackage(chronicle, scope, instructionSelection, controller.signal, message => { if (request.current === controller) setStatus(message) })
       if (request.current === controller) { setResult(value); setStatus('Paquete listo. Revisa los avisos antes de descargar.') }
     } catch (cause) {
       if (request.current === controller) { setStatus(''); setError(controller.signal.aborted ? 'Preparación cancelada o límite de 120 segundos alcanzado. No se genera un archivo parcial.' : cause instanceof Error ? cause.message : 'No se pudo preparar el ZIP.') }
     } finally { window.clearTimeout(timeout); if (request.current === controller) { request.current = null; setBusy(false) } }
   }
   function cancel() { request.current?.abort() }
+  const instructionDescription = scope === 'narrator'
+    ? includeInstructions ? 'Incluye instrucciones para organizar un PDF. La IA elegida debe poder abrir ZIP y generar PDF.' : 'La casilla de instrucciones está desmarcada: el ZIP no incluirá prompts para IA.'
+    : instructionMode === 'analysis' ? 'El ZIP incluirá el modo de análisis seleccionado; no solicitará un PDF.'
+      : instructionMode ? 'El ZIP incluirá el modo de PDF seleccionado. La IA debe poder abrir ZIP y generar PDF.'
+        : 'No se ha seleccionado un modo: el ZIP no incluirá instrucciones para IA.'
   function download() {
     if (!result) return
     const url = URL.createObjectURL(result.blob), link = window.document.createElement('a')
@@ -40,6 +46,6 @@ export function ChronicleVisualPackage({ chronicle, scope, includeInstructions }
     {status ? <p role="status">{status}</p> : null}
     {error ? <p role="alert">{error}</p> : null}
     {result ? <><p>{result.images} fotos · {result.maps} mapas con imagen · {(result.blob.size / 1024 / 1024).toFixed(1)} MiB. {result.unavailable ? `${result.unavailable} imágenes no disponibles; consulta el índice del ZIP.` : 'Sin imágenes pendientes entre las seleccionadas.'} Puede haber material excluido por alcance o permisos.</p><button type="button" onClick={download}>Descargar ZIP con fotos y mapas</button></> : null}
-    <p>{includeInstructions ? 'Incluye instrucciones para organizar un PDF. La IA elegida debe poder abrir ZIP y generar PDF.' : 'La casilla de instrucciones está desmarcada: el ZIP no incluirá prompts para IA.'}</p>
+    <p>{instructionDescription}</p>
   </section>
 }
