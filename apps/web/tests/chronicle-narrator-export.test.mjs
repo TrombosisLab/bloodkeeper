@@ -385,6 +385,7 @@ test('authorized load queries only the narrator own private map and never other 
   const paths = []
   globalThis.fetch = async url => {
     paths.push(url)
+    if (url === '/api/history') return Response.json({ canManage: true, availableChronicles: [], items: [] })
     if (url.endsWith('/notebook')) return Response.json({ canManage: true, viewerUserId: 'n', items: input().notes })
     if (url.endsWith('/relationships/me')) return Response.json({ ownerId:'n', privateMap:{ pages:[], cards:[], connections:[] }, sharedMap:{ pages:[], cards:[], connections:[] } })
     if (url.endsWith('/backdrop')) return Response.json({ state:{ version:1, notes:[], groups:[], links:[] }, revision:0 })
@@ -506,6 +507,7 @@ test('a related NPC referenced only by a story is exported under narratorNpcs, n
   const story = input().stories[0]
   story.narratorGuide.cards[0].resourceIds = ['related-npc-id']
   globalThis.fetch = async url => {
+    if (url === '/api/history') return Response.json({ canManage: true, availableChronicles: [], items: [] })
     if (url.endsWith('/notebook')) return Response.json({ canManage: true, viewerUserId: 'n', items: [] })
     if (url.endsWith('/relationships/me')) return Response.json({ ownerId: 'n', revision: 0, privateMap: { pages: [], cards: [], connections: [] }, sharedMap: { pages: [], cards: [], connections: [] } })
     if (url.endsWith('/backdrop')) return Response.json({ revision: 0, state: { version: 1, notes: [], groups: [], links: [] } })

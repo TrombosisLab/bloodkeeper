@@ -65,7 +65,7 @@ export function ChronicleContextExport({ chronicle, active = true }: { readonly 
       <div className="chronicle-context-export__content">
         <label className="chronicle-context-export__option">Qué quieres exportar <select aria-label="Qué quieres exportar" value={kind} onChange={event => { const next = event.target.value as 'context' | 'relationships'; clear(); setKind(next); if (next === 'context') void generate() }}><option value="context">Contexto de la crónica</option><option value="relationships">Relaciones compartidas</option></select></label>
         {kind === 'relationships' ? <ChronicleRelationshipExport chronicle={chronicle} /> : <>
-        <p>Sesiones realizadas, hitos de historias compartidas, notas publicadas, Sala de investigación y mapas compartidos. Los datos sin fecha se separan de la cronología.</p>
+        <p>Historia global publicada, sesiones realizadas, hitos de historias compartidas, notas publicadas, Sala de investigación y mapas compartidos. Historia global y datos sin fecha se separan de la cronología de sesiones.</p>
         <p className="chronicle-context-export__notice">No incluye guiones, notas o mapas privados ni fichas completas. El Markdown es solo texto; el ZIP opcional añade fotos y mapas autorizados. Revisa el contenido antes de compartirlo: lo descargado deja de estar protegido por los permisos de la web. No se envía a ninguna IA.</p>
         {busy ? <p role="status">Consultando fuentes autorizadas…</p> : null}
         {error ? <div role="alert"><p>{error}</p><button type="button" onClick={() => void generate()}>Reintentar</button></div> : null}

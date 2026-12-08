@@ -1,6 +1,7 @@
 import type { ChronicleApiSnapshot, ChronicleSessionApiSnapshot } from '../types/chronicle-api.types.ts'
 import type { ChronicleSharedStoryApiSnapshot } from '../types/chronicle-story-api.types.ts'
 import type { NotebookContext, NotebookNote, NotebookPage } from '../../notebook/types/notebook.types.ts'
+import type { GlobalHistoryList } from '../../history/types/global-history.types.ts'
 import type { ChronicleSessionParticipantNotesSnapshot } from './chronicle-session-participant-notes.api.ts'
 import type { ChronicleSpaceBoardSnapshot } from '../../chronicle-space/infrastructure/chronicle-space-board.api.ts'
 import type { RelationMap } from '../../chronicle-space/domain/relationship-map.ts'
@@ -12,7 +13,8 @@ export async function loadChronicleExport(chronicle: Pick<ChronicleApiSnapshot, 
   const base = '/api/chronicles/' + encodeURIComponent(chronicle.id)
   async function get<T>(path: string): Promise<T> {
     signal.throwIfAborted()
-    const response = await fetch(base + path, { credentials: 'include', signal, cache: 'no-store', headers: { Accept: 'application/json' } })
+    const endpoint = path.startsWith('/api/') ? path : base + path
+    const response = await fetch(endpoint, { credentials: 'include', signal, cache: 'no-store', headers: { Accept: 'application/json' } })
     if (!response.ok || !response.body) throw new Error('No se pudo consultar una fuente. No se generará un documento incompleto; revisa permisos y vuelve a intentarlo.')
     const reader = response.body.getReader()
     const chunks: Uint8Array[] = []
@@ -49,6 +51,10 @@ export async function loadChronicleExport(chronicle: Pick<ChronicleApiSnapshot, 
   // private-map/dossier queries. Session sharedNotes is the authoritative source.
   const sessions = await pages<ChronicleSessionApiSnapshot>('/sessions')
   const stories = await pages<ChronicleSharedStoryApiSnapshot>('/stories/shared')
+  // The narrator endpoint can also return drafts and own private entries; only shared published records belong here.
+  const globalHistoryResponse = await get<GlobalHistoryList>('/api/history')
+  if (!Array.isArray(globalHistoryResponse.items)) throw new Error('Respuesta de Historia global inválida; no se exportarán datos parciales.')
+  const globalHistory = globalHistoryResponse.items.filter(entry => entry.status === 'published' && entry.visibility === 'all_users')
   const notebook = await get<NotebookPage>('/notebook')
   const sessionNotes: NotebookNote[] = []
   const coveredSessions = new Set<string>()
@@ -75,5 +81,5 @@ export async function loadChronicleExport(chronicle: Pick<ChronicleApiSnapshot, 
     const shared = await get<{ map: RelationMap }>('/relationships/shared/' + encodeURIComponent(owner.ownerId))
     maps.push({ owner: owner.name, map: shared.map })
   }
-  return { chronicle, sessions, stories, notes, context, board, maps }
+  return { chronicle, sessions, stories, notes, context, board, globalHistory, maps }
 }
