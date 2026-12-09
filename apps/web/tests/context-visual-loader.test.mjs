@@ -23,6 +23,7 @@ async function run(options = {}) {
     else if (url === '/api/history') value = { canManage: options.narrator === true, availableChronicles: [], items: [] }
     else if (path.startsWith('/sessions?') || path.startsWith('/stories/shared?') || path.startsWith('/resources?')) value = { items: [], nextOffset: null }
     else if (path === '/notebook') value = { items: [], canManage: options.narrator === true, viewerUserId: options.narrator ? 'owner' : 'player' }
+    else if (path === '/temporary-resource-slots') value = { items: [] }
     else if (path.startsWith('/stories?')) value = { items: [], nextOffset: null }
     else if (path === '/notebook/context') value = options.context ?? baseContext()
     else if (path === '/space-board') value = { connections: [] }

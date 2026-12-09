@@ -113,7 +113,7 @@ export class ChronicleResourceController {
     const limit = Math.min(Math.max(Number(query.limit) || 25, 1), 100)
     const offset = Math.max(Number(query.offset) || 0, 0)
     const requestedStatus = query.status === 'archived' ? 'archived' : 'attached'
-    const where: any = { ownerId, status: 'active', bindings: { some: { chronicleId, status: requestedStatus } } }
+    const where: any = { ownerId, status: 'active', bindings: { some: { chronicleId, status: requestedStatus } }, OR: [{ temporaryInstance: { is: null } }, { temporaryInstance: { is: { state: 'PROMOTED' } } }] }
     if (query.kind !== undefined) where.kind = kind(query.kind)
     const rows = await this.db.libraryResource.findMany({
       where,
@@ -147,6 +147,8 @@ export class ChronicleResourceController {
     const resourceId = id(rawResourceId)
     const current = await this.linked(ownerId, chronicleId, resourceId)
     if (!current) throw new NotFoundException({ code: 'CHRONICLE_RESOURCE_NOT_FOUND' })
+    const immutable = await this.db.temporaryResourceInstance.findFirst({ where: { resourceId, state: 'RELEASED' }, select: { id: true } })
+    if (immutable) throw new ConflictException({ code: 'TEMPORARY_RESOURCE_HISTORY_IMMUTABLE' })
     let expectedUpdatedAt: Date | undefined
     let patchBody = body
     if (typeof body === 'object' && body !== null && !Array.isArray(body) && Object.hasOwn(body, 'expectedUpdatedAt')) {
@@ -213,6 +215,8 @@ export class ChronicleResourceController {
   async detach(@Req() req: any, @Param('chronicleId') rawChronicleId: unknown, @Param('resourceId') rawResourceId: unknown) {
     const { chronicleId, ownerId } = await this.access(req, rawChronicleId)
     const resourceId = id(rawResourceId)
+    const immutable = await this.db.temporaryResourceInstance.findFirst({ where: { resourceId, state: 'RELEASED' }, select: { id: true } })
+    if (immutable) throw new ConflictException({ code: 'TEMPORARY_RESOURCE_HISTORY_IMMUTABLE' })
     const result = await this.db.chronicleResourceBinding.deleteMany({ where: { chronicleId, resourceId, resource: { ownerId } } })
     if (!result.count) throw new NotFoundException({ code: 'CHRONICLE_RESOURCE_NOT_FOUND' })
     return { detached: true }

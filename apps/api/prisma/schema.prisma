@@ -242,6 +242,7 @@ model User {
   chronicleSessionNotes             ChronicleSessionParticipantNote[]        @relation("ChronicleSessionParticipantNoteAuthor")
   dashboardContext                  UserDashboardContext?
   libraryResources                  LibraryResource[]                        @relation("LibraryResourceOwner")
+  temporaryResourceSlots             TemporaryResourceSlot[]                  @relation("TemporaryResourceSlotOwner")
   chronicleResourceAudiences        ChronicleResourceAudience[]               @relation("ChronicleResourceAudienceUser")
   chronicleSpaceBoardPersonalStates ChronicleSpaceBoardPersonalState[]       @relation("ChronicleSpaceBoardPersonalStateUser")
   relationshipMaps                 ChronicleRelationshipMap[]
@@ -305,6 +306,7 @@ model Chronicle {
   spaceBoard               ChronicleSpaceBoard?               @relation("ChronicleSpaceBoardChronicle")
   resources                ChronicleResource[]
   libraryResourceBindings  ChronicleResourceBinding[]
+  temporaryResourceSlots   TemporaryResourceSlot[]             @relation("TemporaryResourceSlotChronicle")
   spaceBoardPersonalStates ChronicleSpaceBoardPersonalState[] @relation("ChronicleSpaceBoardPersonalStateChronicle")
   relationshipMaps         ChronicleRelationshipMap[]
   chronicleMaps            ChronicleMap[]                     @relation("ChronicleMapChronicle")
@@ -1694,6 +1696,7 @@ model LibraryResource {
   mapLinks      ChronicleMap[]             @relation("ChronicleMapResource")
   mapRequests   ChronicleMapRequest[]      @relation("ChronicleMapRequestResource")
   storyLinks    ChronicleStoryResource[]    @relation("ChronicleStoryResourceResource")
+  temporaryInstance TemporaryResourceInstance?
 
   @@unique([legacyType, legacyId])
   @@index([ownerId, kind, status])
@@ -1746,6 +1749,41 @@ model ChronicleResourceAudience {
   @@map("chronicle_resource_audiences")
 }
 
+// Reusable container; each use has a separate immutable LibraryResource identity.
+model TemporaryResourceSlot {
+  id          String   @id @default(uuid()) @db.Uuid
+  ownerId     String   @db.Uuid
+  chronicleId String   @db.Uuid
+  kind        String
+  label       String
+  status      String   @default("active")
+  createdAt   DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt   DateTime @updatedAt @db.Timestamptz(3)
+
+  owner     User      @relation("TemporaryResourceSlotOwner", fields: [ownerId], references: [id], onDelete: Restrict)
+  chronicle Chronicle @relation("TemporaryResourceSlotChronicle", fields: [chronicleId], references: [id], onDelete: Cascade)
+  instances TemporaryResourceInstance[]
+
+  @@index([ownerId, chronicleId, status])
+  @@map("temporary_resource_slots")
+}
+
+// Every reuse creates a new canonical resource row, preserving completed sessions.
+model TemporaryResourceInstance {
+  id         String    @id @default(uuid()) @db.Uuid
+  slotId     String    @db.Uuid
+  resourceId String    @unique @db.Uuid
+  state      String    @default("IN_USE")
+  startedAt  DateTime  @default(now()) @db.Timestamptz(3)
+  releasedAt DateTime? @db.Timestamptz(3)
+  promotedAt DateTime? @db.Timestamptz(3)
+
+  slot     TemporaryResourceSlot @relation(fields: [slotId], references: [id], onDelete: Restrict)
+  resource LibraryResource       @relation(fields: [resourceId], references: [id], onDelete: Restrict)
+
+  @@index([slotId, state])
+  @@map("temporary_resource_instances")
+}
 model ChronicleSpaceBoard {
   chronicleId String   @id @db.Uuid
   state       Json

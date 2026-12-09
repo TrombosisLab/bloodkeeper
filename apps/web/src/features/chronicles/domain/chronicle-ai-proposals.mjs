@@ -1,7 +1,7 @@
 const PROPOSAL_SCHEMA = 'bloodkeeper.ai-proposals'
 const PROPOSAL_VERSIONS = new Set(['1.0.0', '1.1.0', '1.2.0', '1.3.0'])
 const EXPORT_SCHEMA = 'bloodkeeper.ai-narrative-context'
-const EXPORT_VERSIONS = new Set(['1.0.0', '1.1.0', '1.2.0', '1.3.0', '1.4.0', '1.5.0', '1.6.0'])
+const EXPORT_VERSIONS = new Set(['1.0.0', '1.1.0', '1.2.0', '1.3.0', '1.4.0', '1.5.0', '1.6.0', '1.7.0'])
 export const MAX_PROPOSAL_BYTES = 1_048_576
 export const MAX_PROPOSALS = 50
 

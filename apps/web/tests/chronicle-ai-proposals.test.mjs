@@ -62,10 +62,10 @@ test('accepts a same-chronicle scene proposal as reviewable and supported', () =
   assert.equal(result.proposals[0].supported, true)
   assert.equal(result.proposals[0].changes[1].value, 'La cámara')
 })
-test('accepts proposals based on narrator export schema 1.5.0 and keeps 1.4 compatibility', () => {
-  const latest = { ...base, sourceExport: { ...base.sourceExport, schemaVersion: '1.5.0' }, proposals: [scene] }
+test('accepts proposals based on narrator export schema 1.7.0 and keeps 1.6 compatibility', () => {
+  const latest = { ...base, sourceExport: { ...base.sourceExport, schemaVersion: '1.7.0' }, proposals: [scene] }
   assert.equal(parseProposalDocument(JSON.stringify(latest), chronicleId).proposals[0].supported, true)
-  const previous = { ...base, sourceExport: { ...base.sourceExport, schemaVersion: '1.4.0' }, proposals: [scene] }
+  const previous = { ...base, sourceExport: { ...base.sourceExport, schemaVersion: '1.6.0' }, proposals: [scene] }
   assert.equal(parseProposalDocument(JSON.stringify(previous), chronicleId).proposals[0].supported, true)
 })
 test('accepts proposals based on the additive narrator export schema 1.1.0', () => {

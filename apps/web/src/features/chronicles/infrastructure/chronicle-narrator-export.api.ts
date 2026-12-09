@@ -205,6 +205,8 @@ export async function loadNarratorExport(chronicle: ChronicleApiSnapshot, signal
   }
   const notebook = await get<NotebookPage>('/notebook')
   if (!notebook.canManage || notebook.viewerUserId !== chronicle.narratorId) throw new Error('Solo el narrador de esta crónica puede exportar secretos.')
+  const temporaryResourceSlots = await get<{ items: NonNullable<NarratorExportSources['temporaryResources']> }>('/temporary-resource-slots')
+  if (!Array.isArray(temporaryResourceSlots.items)) throw new Error('La lista de espacios temporales no es válida; no se genera una exportación parcial.')
   const privateRelationships = await get<RelationSnapshot>('/relationships/me')
   if (privateRelationships.ownerId !== notebook.viewerUserId) throw new Error('El mapa privado de relaciones no pertenece al narrador; exportación cancelada.')
   const stories: ChronicleStoryApiSnapshot[] = []
@@ -271,5 +273,5 @@ export async function loadNarratorExport(chronicle: ChronicleApiSnapshot, signal
   const resourceBytes = resources.reduce((total, resource) => total + new TextEncoder().encode(JSON.stringify(resource)).length, 0)
   if (resourceBytes > 8 * 1024 * 1024) throw new Error('Las fichas vinculadas superan 8 MiB.')
   signal.throwIfAborted()
-  return { shared, stories, resources, resourceCatalog, narratorNpcs: [...narratorNpcById.values()], backdrop: backdrop.state, backdropRevision: backdrop.revision, sessionWorkspaces, privateRelationships, notes: notebook.items.filter(note => note.author.id === notebook.viewerUserId && note.visibility === 'PRIVATE'), narratorId: chronicle.narratorId, viewerUserId: notebook.viewerUserId }
+  return { shared, stories, resources, resourceCatalog, temporaryResources: temporaryResourceSlots.items, narratorNpcs: [...narratorNpcById.values()], backdrop: backdrop.state, backdropRevision: backdrop.revision, sessionWorkspaces, privateRelationships, notes: notebook.items.filter(note => note.author.id === notebook.viewerUserId && note.visibility === 'PRIVATE'), narratorId: chronicle.narratorId, viewerUserId: notebook.viewerUserId }
 }

@@ -769,7 +769,7 @@ export function ChronicleAiProposalImport({ chronicle }: { readonly chronicle: C
       const batch = await auditApi.detail(chronicle.id, batchId)
       const proposals = buildRecoveryProposals(batch.items)
       if (!proposals.length) throw new Error('No hay actualizaciones aplicadas con valores previos y una revisión posterior disponible para crear una propuesta de recuperación segura. Las creaciones y las operaciones aditivas requieren corrección manual.')
-      const recovery = { schema: 'bloodkeeper.ai-proposals', schemaVersion: document?.schemaVersion ?? '1.0.0', chronicleId: chronicle.id, sourceExport: { schema: 'bloodkeeper.ai-narrative-context', schemaVersion: '1.6.0', generatedAt: new Date().toISOString() }, proposals }
+      const recovery = { schema: 'bloodkeeper.ai-proposals', schemaVersion: document?.schemaVersion ?? '1.0.0', chronicleId: chronicle.id, sourceExport: { schema: 'bloodkeeper.ai-narrative-context', schemaVersion: '1.7.0', generatedAt: new Date().toISOString() }, proposals }
       const url = URL.createObjectURL(new Blob([JSON.stringify(recovery, null, 2)], { type: 'application/json' }))
       const anchor = globalThis.document.createElement('a')
       anchor.href = url; anchor.download = `bloodkeeper-revision-${batchId}.json`; anchor.click(); URL.revokeObjectURL(url)
