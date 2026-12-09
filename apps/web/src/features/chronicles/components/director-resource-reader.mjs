@@ -1,21 +1,13 @@
 // Read only the current narrator's linked resources, including paginated catalogs.
-export async function readSceneResource(chronicleId, resource, signal, request = fetch) {
-  let offset = 0
-  for (;;) {
-    const query = new URLSearchParams({kind: resource.kind, limit: '100', offset: String(offset)})
-    const res = await request('/api/chronicles/' + encodeURIComponent(chronicleId) + '/resources?' + query, {
-      credentials: 'include', cache: 'no-store', signal,
-    })
-    if (!res.ok) throw new Error(res.status === 403 || res.status === 401
-      ? 'No tienes acceso a esta ficha como narrador.' : 'No se pudo consultar la ficha.')
-    const page = await res.json()
-    if (!Array.isArray(page?.items)) throw new Error('No se pudo leer el catálogo.')
-    const found = page.items.find(r => r?.id === resource.id && r.kind === resource.kind)
-    if (found) return found
-    if (page.nextOffset == null) throw new Error('Este recurso ya no está disponible en la crónica.')
-    if (!Number.isSafeInteger(page.nextOffset) || page.nextOffset <= offset) throw new Error('No se pudo recorrer el catálogo.')
-    offset = page.nextOffset
-  }
+export async function readSceneResource(chronicleId, sceneId, resource, signal, request = fetch) {
+  const url = '/api/chronicles/' + encodeURIComponent(chronicleId) + '/resources/scene/' + encodeURIComponent(sceneId) + '/' + encodeURIComponent(resource.id)
+  const res = await request(url, { credentials: 'include', cache: 'no-store', signal })
+  if (!res.ok) throw new Error(res.status === 403 || res.status === 401
+    ? 'No tienes acceso a esta ficha como narrador.'
+    : res.status === 404 ? 'Este recurso ya no está disponible en esta escena.' : 'No se pudo consultar la ficha.')
+  const data = await res.json()
+  if (data?.id !== resource.id || data?.kind !== resource.kind) throw new Error('La ficha no coincide con el vínculo de esta escena.')
+  return data
 }
 
 const labels = { npcDossier:'Dossier del PNJ', alias:'Alias', role:'Papel', clan:'Clan', generation:'Generación', sire:'Sire',

@@ -133,7 +133,7 @@ export class TemporaryResourceController {
   }
   @Post(':slotId/instances/:instanceId/promote') async promote(@Req() req: any, @Param('chronicleId') raw: unknown, @Param('slotId') slotRaw: unknown, @Param('instanceId') instanceRaw: unknown) {
     const { chronicleId, userId } = await this.access(req, raw), slot = await this.slot(chronicleId, userId, slotRaw), instance = slot.instances.find(x => x.id === id(instanceRaw))
-    if (!instance || instance.state === 'PROMOTED') throw new ConflictException({ code: 'TEMPORARY_RESOURCE_INSTANCE_NOT_PROMOTABLE' })
+    if (!instance || instance.state !== 'IN_USE') throw new ConflictException({ code: 'TEMPORARY_RESOURCE_INSTANCE_NOT_PROMOTABLE' })
     return this.db.temporaryResourceInstance.update({ where: { id: instance.id }, data: { state: 'PROMOTED', promotedAt: new Date() } })
   }
 }

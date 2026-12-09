@@ -12,9 +12,9 @@ const sessionId = '66666666-6666-4666-8666-666666666666'
 const sceneId = '77777777-7777-4777-8777-777777777777'
 const request = { user: { id: ownerId } }
 
-function fixture({ role = 'narrator', openSession = null } = {}) {
+function fixture({ role = 'narrator', openSession = null, instanceState = 'IN_USE' } = {}) {
   const calls = []
-  const instance = { id: instanceId, slotId, resourceId, state: 'IN_USE' }
+  const instance = { id: instanceId, slotId, resourceId, state: instanceState }
   const slot = { id: slotId, ownerId, chronicleId, status: 'active', instances: [instance] }
   const db = {
     temporaryResourceSlot: {
@@ -24,6 +24,7 @@ function fixture({ role = 'narrator', openSession = null } = {}) {
     temporaryResourceInstance: {
       updateMany: async ({ where, data }) => { calls.push(['update', where, data]); return { count: 1 } },
       findUnique: async () => ({ id: instanceId, state: 'RELEASED' }),
+      update: async ({ where, data }) => { calls.push(['promote', where, data]); return { id: instanceId, ...data } },
     },
     chronicleSessionResource: {
       findFirst: async () => openSession,
@@ -57,6 +58,17 @@ test('liberar conserva el uso histórico y registra estado RELEASED', async () =
   assert.equal(result.state, 'RELEASED')
   assert.equal(calls.some(([kind]) => kind === 'transaction'), true)
   assert.equal(calls.some(([kind, , data]) => kind === 'update' && data.state === 'RELEASED'), true)
+})
+
+test('solo una identidad en uso puede promocionarse; una identidad liberada conserva su estado histórico', async () => {
+  const active = fixture()
+  const promoted = await active.controller.promote(request, chronicleId, slotId, instanceId)
+  assert.equal(promoted.state, 'PROMOTED')
+  assert.equal(active.calls.some(([kind]) => kind === 'promote'), true)
+
+  const released = fixture({ instanceState: 'RELEASED' })
+  await assert.rejects(released.controller.promote(request, chronicleId, slotId, instanceId), ConflictException)
+  assert.equal(released.calls.some(([kind]) => kind === 'promote'), false)
 })
 
 test('añade una instancia existente a sesiones y escenas abiertas sin reemplazar vínculos', async () => {

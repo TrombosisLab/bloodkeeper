@@ -1,0 +1,10 @@
+FROM mcr.microsoft.com/playwright:v1.65.2-noble
+
+WORKDIR /app
+COPY apps/web/package*.json ./apps/web/
+COPY packages/character-rules ./packages/character-rules
+WORKDIR /app/apps/web
+RUN npm ci
+COPY apps/web .
+
+CMD ["node", "--test", "e2e/temporary-resources.e2e.mjs"]

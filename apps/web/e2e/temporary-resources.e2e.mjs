@@ -225,6 +225,25 @@ test('recorre en navegador recursos temporales, privacidad, exportación y reuti
     assert.equal(released.state, 'RELEASED')
     assert.equal(released.resource.narratorNotes, `Nota privada de QA npc ${suffix}.`)
     const panelAgain = panelForRelease
+    const releasedBinding = await pool.query('SELECT "id" FROM "chronicle_resource_bindings" WHERE "chronicleId"=$1 AND "resourceId"=$2', [chronicleId, npc.resource.id])
+    assert.equal(releasedBinding.rowCount, 1)
+    const historicalWrites = [
+      ['DELETE FROM "chronicle_resource_audiences" WHERE "bindingId"=$1', [releasedBinding.rows[0].id], 'audiencia histórica'],
+      ['DELETE FROM "director_scene_resources" WHERE "bindingId"=$1', [releasedBinding.rows[0].id], 'escena histórica'],
+      ['DELETE FROM "chronicle_session_resource_links" WHERE "resourceId"=$1', [npc.resource.id], 'sesión histórica'],
+      ['INSERT INTO "chronicle_session_resource_links" ("sessionId","resourceId") VALUES ($1,$2)', [sessions[1].session.id, npc.resource.id], 'nuevo enlace a identidad liberada'],
+    ]
+    for (const [sql, params, label] of historicalWrites) {
+      const client = await pool.connect()
+      try {
+        await client.query('BEGIN')
+        await assert.rejects(client.query(sql, params), error => error.code === '23514' && error.message.includes('TEMPORARY_RESOURCE_HISTORY_LINK_IMMUTABLE'), label)
+      } finally {
+        await client.query('ROLLBACK').catch(() => {})
+        client.release()
+      }
+    }
+    report.checks.push('PostgreSQL bloquea cambios de audiencia y vínculos históricos de escena/sesión tras liberar')
     await panelAgain.getByLabel('Nombre de la identidad').fill(`Identidad PNJ nueva ${suffix}`)
     await panelAgain.getByLabel('Descripción').fill('Segunda identidad ficticia para el mismo espacio.')
     await panelAgain.getByLabel('Notas privadas del Narrador').fill(`Nota privada de QA segunda identidad ${suffix}.`)

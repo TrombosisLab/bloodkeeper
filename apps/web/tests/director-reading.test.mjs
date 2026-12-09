@@ -4,27 +4,25 @@ import { readFile } from 'node:fs/promises'
 import { readSceneResource, detailRows } from '../src/features/chronicles/components/director-resource-reader.mjs'
 const source = file => readFile(new URL('../src/features/chronicles/components/' + file, import.meta.url), 'utf8')
 const signal = new AbortController().signal
-const response = page => ({ ok:true, json: async () => page })
+const response = value => ({ ok:true, json: async () => value })
 for (const kind of ['npc', 'location', 'artifact', 'document', 'organization']) {
-  test('lee la ficha completa, también fuera de la primera página: '+kind, async () => {
+  test('lee la ficha completa vinculada a la escena: '+kind, async () => {
     const selected = {id:'r', kind, name:'Entrada', summary:'Primer párrafo.\n\nSegundo.', narratorNotes:'Secreto', metadata:{role:'Vigía'}}
-    let calls = 0
-    const actual = await readSceneResource('c', selected, signal, async (url, options) => {
+    const actual = await readSceneResource('c', 's', selected, signal, async (url, options) => {
       const {pathname,searchParams:q} = new URL(url, 'http://localhost')
-      assert.equal(pathname, '/api/chronicles/c/resources')
-      assert.equal(q.get('kind'),kind); assert.equal(options.signal, signal)
+      assert.equal(pathname, '/api/chronicles/c/resources/scene/s/r')
+      assert.equal(q.size, 0); assert.equal(options.signal, signal)
       assert.equal(options.credentials, 'include'); assert.equal(options.method ?? 'GET','GET')
-      return calls++ === 0 ? response({items:[{id:'otro',kind}],nextOffset:100}) :
-        (assert.equal(q.get('offset'),'100'),response({items:[selected],nextOffset:null}))
+      return response(selected)
     })
-    assert.equal(actual,selected); assert.equal(calls,2)
+    assert.equal(actual,selected)
   })
 }
-test('denegación, vínculo ausente y paginación inválida no devuelven fichas ajenas', async () => {
+test('denegación, vínculo ausente y recurso discordante no devuelven fichas ajenas', async () => {
   const r={id:'r',kind:'npc'}
-  await assert.rejects(readSceneResource('c',r,signal, async()=>({ok:false,status:403})), /acceso/)
-  await assert.rejects(readSceneResource('c',r,signal, async()=>response({items:[],nextOffset:null})), /disponible/)
-  await assert.rejects(readSceneResource('c',r,signal, async()=>response({items:[],nextOffset:0})), /catálogo/)
+  await assert.rejects(readSceneResource('c','s',r,signal, async()=>({ok:false,status:403})), /acceso/)
+  await assert.rejects(readSceneResource('c','s',r,signal, async()=>({ok:false,status:404})), /escena/)
+  await assert.rejects(readSceneResource('c','s',r,signal, async()=>response({id:'otro',kind:'npc'})), /no coincide/)
 })
 test('mantiene saltos y datos anidados sin identificadores internos', () => {
   assert.deepEqual(detailRows({npcDossier:{history:'A\n\nB',allies:['X','Y'],locationId:'oculto'}}),

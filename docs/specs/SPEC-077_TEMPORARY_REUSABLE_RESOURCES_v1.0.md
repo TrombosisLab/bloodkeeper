@@ -15,7 +15,7 @@ Permitir que el Narrador reutilice un espacio conceptual —por ejemplo, un PNJ 
 
 `IN_USE` puede editarse, adjuntarse a sesiones/escenas abiertas, liberarse o promoverse. La liberación se rechaza mientras exista una sesión en preparación vinculada. La transición usa una transacción serializable y comparación de estado para evitar liberaciones concurrentes.
 
-`RELEASED` es histórico e inmutable: el servidor rechaza cambios o eliminación del recurso, dossier, vínculo e imagen; además, las restricciones de base de datos bloquean esas escrituras aunque se omita el controlador. El contenido histórico no se elimina al liberar.
+`RELEASED` es histórico e inmutable: el servidor y la base de datos rechazan cambios o eliminación del recurso, dossier, vínculo e imagen. También se bloquean cambios en audiencias y asociaciones con sesiones, escenas, guiones y mapas (incluidos marcadores y solicitudes) para conservar la proyección histórica. No se pueden crear nuevos enlaces a una aparición liberada ni promocionarla después; la promoción solo está permitida desde `IN_USE`. El contenido histórico no se elimina al liberar.
 
 `PROMOTED` conserva el mismo UUID y pasa a ser un recurso permanente de biblioteca. Crear otro uso del mismo slot siempre produce otro UUID y no copia datos automáticamente. La acción explícita «Duplicar» crea otro slot/identidad y copia los campos compatibles; la copia no comparte UUID ni binario.
 
@@ -33,11 +33,14 @@ La IA no puede crear slots ni cambiar lifecycle. Puede proponer, mediante operac
 
 ## Persistencia y migraciones
 
-Las migraciones `20261209110000_add_temporary_resource_slots` y `20261209120000_freeze_released_temporary_resources` añaden las tablas/índices/relaciones del ciclo y las protecciones de inmutabilidad. No convierten ni modifican recursos existentes; la adopción es explícita creando un slot y una nueva aparición. Se requiere respaldo y `prisma migrate deploy` antes de iniciar una versión que use el nuevo modelo.
+Las migraciones `20261209110000_add_temporary_resource_slots`, `20261209120000_freeze_released_temporary_resources` y `20261209130000_preserve_released_temporary_links` añaden tablas/índices y protecciones de inmutabilidad para recursos y sus asociaciones. No convierten ni modifican recursos existentes; la adopción es explícita creando un slot y una nueva aparición. Se requiere respaldo y `prisma migrate deploy` antes de iniciar una versión que use el nuevo modelo.
+Los enlaces y audiencias que existían al liberar se conservan como evidencia histórica. Si el recurso se archiva por otra vía, la asociación histórica no se reescribe: la lectura debe respetar el estado/visibilidad ya almacenado. Las nuevas etiquetas se normalizan al guardar; las precondiciones de actualización comparan literalmente el valor recibido con la etiqueta vigente, de modo que espacios o diferencias de texto producen conflicto en vez de actualizar un slot distinto.
 
 ## Verificación
+Director Desk resuelve la ficha por la pareja crónica/escena y el vínculo histórico exacto. No depende del catálogo global de recursos, que excluye apariciones temporales liberadas; la lectura conserva el control de acceso del Narrador y presenta dossier y notas privadas solo en esa superficie.
 
-La cobertura incluye permisos/validaciones de API, transacciones y restricciones ante cambios, parser/exportación de IA, contrato de UI y E2E Playwright en `.84` con datos sintéticos. El E2E verifica tipos, campos, archivo de imagen, visibilidad, vinculaciones, exportación, bloqueo de liberación, preservación histórica, reutilización y rechazo de acceso de jugador; elimina sus cuentas y crónica QA al finalizar.
+
+La cobertura incluye permisos/validaciones de API, transacciones y restricciones ante cambios, parser/exportación de IA, contrato de UI y E2E Playwright en `.84` con datos sintéticos. El E2E verifica tipos, campos, archivo de imagen, visibilidad, vinculaciones, exportación, bloqueo de liberación, preservación histórica (incluidos enlaces y audiencias), reutilización y rechazo de acceso de jugador. La ejecución desechable limpia sus cuentas y crónica QA; la crónica QA permanente de revisión se conserva aparte.
 
 ## Límites
 
