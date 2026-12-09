@@ -163,17 +163,68 @@ test('recorre en navegador recursos temporales, privacidad, exportación y reuti
       assert.equal(await saveStatus.innerText(), 'Identidad temporal guardada.', `guardar ${kind} en la UI`)
       created.push({ kind, label: slotLabel, resourceName, visibility, sessionId: target.session.id, sceneId: target.scene.id })
     }
+
+    // Duplicate the NPC through the UI. The new identity must copy its dossier
+    // and image, but never inherit the original's audience or session/scene links.
+    await panel.getByRole('button', { name: new RegExp(`QA PNJ ${suffix}`) }).click()
+    await panel.getByRole('button', { name: 'Duplicar a otro espacio' }).click()
+    const duplicateStatus = panel.getByRole('status')
+    await duplicateStatus.waitFor({ state: 'visible', timeout: 20_000 })
+    assert.equal(await duplicateStatus.innerText(), 'Duplicado en un espacio nuevo; no comparte identidad con el original.')
+    const afterDuplicate = await expectStatus(await api.get(new URL(`/api/chronicles/${chronicleId}/temporary-resource-slots`, baseUrl).toString()), 200, 'verificar duplicado')
+    const duplicateSlot = afterDuplicate.items.find(slot => slot.label === `QA PNJ ${suffix} — copia`)
+    const originalNpcSlot = afterDuplicate.items.find(slot => slot.label === `QA PNJ ${suffix}`)
+    assert.ok(duplicateSlot && originalNpcSlot, 'duplicación crea un espacio nuevo sin sustituir el original')
+    const duplicateInstance = duplicateSlot.instances.find(item => item.state === 'IN_USE')
+    const originalNpc = originalNpcSlot.instances.find(item => item.state === 'IN_USE')
+    assert.ok(duplicateInstance && originalNpc)
+    assert.notEqual(duplicateInstance.resource.id, originalNpc.resource.id, 'la copia tiene identidad/UUID independiente')
+    assert.equal(duplicateInstance.resource.summary, originalNpc.resource.summary)
+    assert.equal(duplicateInstance.resource.narratorNotes, originalNpc.resource.narratorNotes)
+    assert.deepEqual(duplicateInstance.resource.metadata, originalNpc.resource.metadata)
+    assert.equal(duplicateInstance.resource.bindings?.[0]?.visibility, 'narrator_only', 'no hereda visibilidad seleccionada')
+    assert.deepEqual(duplicateInstance.resource.bindings?.[0]?.audiences, [], 'no hereda audiencia')
+    const duplicateLinks = await pool.query('SELECT (SELECT COUNT(*)::int FROM "chronicle_session_resource_links" WHERE "resourceId"=$1) AS sessions, (SELECT COUNT(*)::int FROM "director_scene_resources" d JOIN "chronicle_resource_bindings" b ON b."id"=d."bindingId" WHERE b."resourceId"=$1) AS scenes', [duplicateInstance.resource.id])
+    assert.deepEqual(duplicateLinks.rows[0], { sessions: 0, scenes: 0 }, 'el duplicado no hereda enlaces operativos')
+    const [originalImage, duplicateImage] = await Promise.all([
+      api.get(new URL(`/api/library/resources/${originalNpc.resource.id}/image`, baseUrl).toString()),
+      api.get(new URL(`/api/library/resources/${duplicateInstance.resource.id}/image`, baseUrl).toString()),
+    ])
+    assert.equal(originalImage.status(), 200, 'la imagen sintética original está disponible')
+    assert.equal(duplicateImage.status(), 200, 'la imagen se copia al nuevo recurso')
+    assert.deepEqual(await duplicateImage.body(), await originalImage.body(), 'el duplicado conserva los bytes de imagen, sin compartir UUID')
+    report.checks.push('duplicación UI: UUID independiente, dossier/notas e imagen copiados; privacidad, audiencia y vínculos no heredados')
+
+    // Promotion retains the same canonical resource and its existing links,
+    // while making it visible in the narrator's permanent library catalog.
+    await panel.getByRole('button', { name: new RegExp(`QA Documento ${suffix}`) }).click()
+    await panel.getByRole('button', { name: 'Promover a permanente' }).click()
+    const promoteStatus = panel.getByRole('status')
+    await promoteStatus.waitFor({ state: 'visible', timeout: 20_000 })
+    assert.equal(await promoteStatus.innerText(), 'Recurso promovido a la biblioteca permanente.')
+    const promotedSnapshot = await expectStatus(await api.get(new URL(`/api/chronicles/${chronicleId}/temporary-resource-slots`, baseUrl).toString()), 200, 'verificar promoción')
+    const promotedSlot = promotedSnapshot.items.find(slot => slot.label === `QA Documento ${suffix}`)
+    const promoted = promotedSlot?.instances.find(item => item.state === 'PROMOTED')
+    assert.ok(promoted, 'la instancia queda en historial como PROMOTED')
+    assert.equal(promoted.resource.name, `Identidad Documento ${suffix}`)
+    const permanentCatalog = await expectStatus(await api.get(new URL(`/api/library/resources?kind=document`, baseUrl).toString()), 200, 'consultar catálogo permanente')
+    assert.ok(permanentCatalog.items.some(item => item.id === promoted.resource.id), 'el mismo UUID aparece en la biblioteca permanente')
+    const promotedLinks = await pool.query('SELECT i."state", (SELECT COUNT(*)::int FROM "chronicle_session_resource_links" WHERE "resourceId"=i."resourceId") AS sessions, (SELECT COUNT(*)::int FROM "director_scene_resources" d JOIN "chronicle_resource_bindings" b ON b."id"=d."bindingId" WHERE b."resourceId"=i."resourceId") AS scenes FROM "temporary_resource_instances" i WHERE i."id"=$1', [promoted.id])
+    assert.deepEqual(promotedLinks.rows[0], { state: 'PROMOTED', sessions: 1, scenes: 1 }, 'promover conserva identidad y vínculos históricos')
+    report.checks.push('promoción UI: mismo UUID accesible en biblioteca permanente y enlaces de sesión/escena conservados')
+
     await page.screenshot({ path: path.join(artifactsDir, 'temporary-resources-panel.png'), fullPage: true })
 
     const slotsResponse = await expectStatus(await api.get(new URL(`/api/chronicles/${chronicleId}/temporary-resource-slots`, baseUrl).toString()), 200, 'leer espacios temporales con sesión narrador')
-    assert.equal(slotsResponse.items.length, 5)
+    assert.equal(slotsResponse.items.length, 6)
     const instances = slotsResponse.items.flatMap(slot => slot.instances.map(instance => ({ slot, ...instance })))
-    assert.equal(instances.length, 5)
-    assert.equal(new Set(instances.map(item => item.resource.id)).size, 5, 'cada tipo crea UUID canónico distinto')
+    assert.equal(instances.length, 6)
+    assert.equal(new Set(instances.map(item => item.resource.id)).size, 6, 'cada identidad creada tiene UUID canónico distinto')
     for (const item of instances) {
-      assert.equal(item.state, 'IN_USE')
+      if (item.slot.id === duplicateSlot.id) continue
       assert.ok(item.resource.narratorNotes?.includes(suffix))
       const expected = created.find(row => row.kind === item.slot.kind)
+      assert.ok(expected)
       assert.equal(item.resource.name, expected.resourceName)
       assert.equal(item.resource.bindings?.[0]?.visibility, expected.visibility)
       if (expected.visibility === 'selected_players') assert.deepEqual(item.resource.bindings[0].audiences.map(row => row.userId), [playerId])
@@ -197,11 +248,12 @@ test('recorre en navegador recursos temporales, privacidad, exportación y reuti
       await download.saveAs(exportPath)
       const exportDoc = JSON.parse(await readFile(exportPath, 'utf8'))
       assert.equal(exportDoc.schemaVersion, '1.7.0')
-      assert.equal(exportDoc.temporaryResources?.length, 5)
+      assert.equal(exportDoc.temporaryResources?.length, 6)
       for (const item of instances) assert.ok(JSON.stringify(exportDoc.temporaryResources).includes(item.resource.id))
       assert.equal(JSON.stringify(exportDoc.temporaryResources).includes('data:image/'), false, 'export no incorpora binarios de imagen')
+      assert.ok(exportDoc.temporaryResources.flatMap(slot => slot.instances).some(instance => instance.id === promoted.id && instance.state === 'PROMOTED'))
       await page.getByRole('button', { name: 'Cerrar exportación privada' }).click()
-      report.checks.push('exportación privada 1.7.0 incluye los cinco espacios, estados e identidades y excluye binarios')
+      report.checks.push('exportación privada 1.7.0 incluye seis espacios/identidades y el estado PROMOTED, excluyendo binarios')
     } else {
       throw new Error('No apareció la acción de exportación privada en la pantalla de la crónica QA')
     }
@@ -213,7 +265,7 @@ test('recorre en navegador recursos temporales, privacidad, exportación y reuti
     await tabs.getByRole('tab', { name: 'Recursos' }).click()
     await page.getByRole('button', { name: 'Temporales' }).click()
     const panelForRelease = page.getByRole('region', { name: 'Recursos temporales reutilizables' })
-    await panelForRelease.getByRole('button', { name: new RegExp(`QA PNJ ${suffix}`) }).click()
+    await panelForRelease.getByRole('button', { name: new RegExp(`^QA PNJ ${suffix}PNJ`) }).click()
     await panelForRelease.getByRole('button', { name: 'Liberar espacio' }).click()
     const releaseStatus = panelForRelease.getByRole('status')
     await releaseStatus.waitFor({ state: 'visible', timeout: 20_000 })
