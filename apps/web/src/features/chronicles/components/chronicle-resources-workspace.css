@@ -686,3 +686,40 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* Keep temporary-resource forms legible and prevent global form styles from placing controls inline. */
+.temporary-resources__new-slot {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: end;
+  gap: .75rem;
+}
+.temporary-resources__detail form {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: .8rem;
+}
+.temporary-resources__new-slot label,
+.temporary-resources__detail form > label {
+  display: grid;
+  gap: .35rem;
+  min-width: 0;
+}
+.temporary-resources__new-slot input,
+.temporary-resources__new-slot select,
+.temporary-resources__detail input,
+.temporary-resources__detail textarea,
+.temporary-resources__detail select {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+}
+.temporary-resources__detail select[multiple] { min-height: 7rem; }
+.temporary-resources__detail .temporary-resources__metadata { min-height: 11rem; font-family: ui-monospace, monospace; }
+.temporary-resources__detail form > button { grid-column: 1 / -1; justify-self: start; }
+.temporary-resources__actions { display: flex; flex-wrap: wrap; gap: .5rem; }
+@media (max-width: 760px) {
+  .temporary-resources__new-slot,
+  .temporary-resources__detail form { grid-template-columns: minmax(0, 1fr); }
+  .temporary-resources__detail form > button { grid-column: 1; }
+}
