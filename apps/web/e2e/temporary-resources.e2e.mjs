@@ -25,6 +25,30 @@ async function expectStatus(response, expected, label) {
   return response.json().catch(() => null)
 }
 
+async function applyAiProposal(page, tabs, chronicleId, proposal, suffix, screenshot = false) {
+  await tabs.getByRole('tab', { name: 'Resumen' }).click()
+  await page.getByRole('button', { name: 'Revisar propuestas IA' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Revisar propuesta de IA' })
+  await dialog.waitFor({ state: 'visible' })
+  const document = {
+    schema: 'bloodkeeper.ai-proposals', schemaVersion: '1.4.0', chronicleId,
+    sourceExport: { schema: 'bloodkeeper.ai-narrative-context', schemaVersion: '1.7.0', generatedAt: new Date().toISOString() },
+    proposals: [proposal],
+  }
+  const proposalPath = path.join(artifactsDir, `ai-proposal-${proposal.clientId}.json`)
+  await writeFile(proposalPath, `${JSON.stringify(document, null, 2)}\n`)
+  await dialog.locator('input[type="file"]').setInputFiles(proposalPath)
+  const approval = dialog.getByRole('checkbox', { name: `Aprobar ${proposal.clientId}` })
+  await approval.waitFor({ state: 'visible', timeout: 20_000 })
+  assert.equal(await approval.isChecked(), false, 'la propuesta nunca se aprueba automáticamente')
+  if (screenshot) await page.screenshot({ path: path.join(artifactsDir, 'temporary-resource-ai-import-review.png'), fullPage: true })
+  await approval.check()
+  await dialog.getByRole('button', { name: /^Aplicar 1 propuesta$/ }).click()
+  await dialog.getByText('Aplicada correctamente.', { exact: false }).waitFor({ state: 'visible', timeout: 20_000 })
+  await dialog.getByRole('button', { name: 'Cerrar' }).click()
+  await dialog.waitFor({ state: 'hidden' })
+}
+
 async function removeSynthetic(pool, chronicleId, usernames) {
   const client = await pool.connect()
   try {
@@ -164,6 +188,39 @@ test('recorre en navegador recursos temporales, privacidad, exportación y reuti
       created.push({ kind, label: slotLabel, resourceName, visibility, sessionId: target.session.id, sceneId: target.scene.id })
     }
 
+    const aiSession = await expectStatus(await api.post(new URL(`/api/chronicles/${chronicleId}/sessions`, baseUrl).toString(), { data: { title: `Sesión IA sintética ${suffix}`, objective: 'Probar propuestas temporales.', plannedSummary: 'Contenido ficticio.' } }), 201, 'crear sesión para propuestas IA')
+    const aiScene = await expectStatus(await api.post(new URL(`/api/chronicles/${chronicleId}/sessions/${aiSession.id}/workspace/scenes`, baseUrl).toString(), { data: { title: `Escena IA sintética ${suffix}`, purpose: 'Verificar vínculos importados.', completed: false } }), 201, 'crear escena para propuestas IA')
+    const aiSlotLabel = `QA IA ${suffix}`
+    const aiClientId = operation => `ai-${operation}-${suffix}`
+    const aiProposal = (clientId, operation, target, expected, changes) => ({ clientId, operation, target, expected, changes })
+    await applyAiProposal(page, tabs, chronicleId, aiProposal(aiClientId('slot'), 'create_temporary_resource_slot', null, null, [{ field: 'kind', value: 'location' }, { field: 'label', value: aiSlotLabel }]), suffix, true)
+    let aiSnapshot = await expectStatus(await api.get(new URL(`/api/chronicles/${chronicleId}/temporary-resource-slots`, baseUrl).toString()), 200, 'leer espacio creado por IA')
+    const aiSlot = aiSnapshot.items.find(slot => slot.label === aiSlotLabel)
+    assert.ok(aiSlot, 'la propuesta aprobada crea un espacio temporal')
+    await applyAiProposal(page, tabs, chronicleId, aiProposal(aiClientId('rename'), 'update_temporary_resource_slot', { kind: 'temporary_resource_slot', id: aiSlot.id }, { fields: [{ field: 'slot.label', value: aiSlotLabel }] }, [{ field: 'label', value: `${aiSlotLabel} renombrado` }]), suffix)
+    await applyAiProposal(page, tabs, chronicleId, aiProposal(aiClientId('instantiate'), 'instantiate_temporary_resource', { kind: 'temporary_resource_slot', id: aiSlot.id }, { fields: [{ field: 'slot.kind', value: 'location' }, { field: 'slot.activeInstanceId', value: null }] }, [{ field: 'name', value: `Identidad IA ${suffix}` }, { field: 'summary', value: 'Ubicación ficticia importada.' }, { field: 'narratorNotes', value: `Nota privada IA ${suffix}` }, { field: 'visibility', value: 'narrator_only' }]), suffix)
+    aiSnapshot = await expectStatus(await api.get(new URL(`/api/chronicles/${chronicleId}/temporary-resource-slots`, baseUrl).toString()), 200, 'leer identidad creada por IA')
+    const aiInstance = aiSnapshot.items.find(slot => slot.id === aiSlot.id)?.instances.find(instance => instance.state === 'IN_USE')
+    assert.ok(aiInstance, 'la propuesta crea la identidad en el espacio')
+    await applyAiProposal(page, tabs, chronicleId, aiProposal(aiClientId('attach'), 'attach_temporary_resource', { kind: 'temporary_resource_instance', id: aiInstance.id }, { fields: [{ field: 'instance.state', value: 'IN_USE' }] }, [{ field: 'sessionIds', value: [aiSession.id] }, { field: 'sceneIds', value: [aiScene.id] }]), suffix)
+    const aiLinks = await pool.query('SELECT (SELECT COUNT(*)::int FROM "chronicle_session_resource_links" WHERE "sessionId"=$1 AND "resourceId"=$2) AS sessions, (SELECT COUNT(*)::int FROM "director_scene_resources" d JOIN "chronicle_resource_bindings" b ON b."id"=d."bindingId" WHERE d."sceneId"=$3 AND b."resourceId"=$2) AS scenes', [aiSession.id, aiInstance.resource.id, aiScene.id])
+    assert.deepEqual(aiLinks.rows[0], { sessions: 1, scenes: 1 }, 'la propuesta de vinculación conserva los dos vínculos solicitados')
+    await expectStatus(await api.patch(new URL(`/api/chronicles/${chronicleId}/sessions/${aiSession.id}/complete`, baseUrl).toString(), { data: {} }), 200, 'cerrar sesión IA para liberar identidad')
+    await applyAiProposal(page, tabs, chronicleId, aiProposal(aiClientId('release'), 'release_temporary_resource', { kind: 'temporary_resource_instance', id: aiInstance.id }, { fields: [{ field: 'instance.state', value: 'IN_USE' }] }, [{ field: 'state', value: 'RELEASED' }]), suffix)
+    await applyAiProposal(page, tabs, chronicleId, aiProposal(aiClientId('reinstantiate'), 'instantiate_temporary_resource', { kind: 'temporary_resource_slot', id: aiSlot.id }, { fields: [{ field: 'slot.kind', value: 'location' }, { field: 'slot.activeInstanceId', value: null }] }, [{ field: 'name', value: `Identidad IA permanente ${suffix}` }, { field: 'summary', value: 'Segunda identidad ficticia.' }]), suffix)
+    aiSnapshot = await expectStatus(await api.get(new URL(`/api/chronicles/${chronicleId}/temporary-resource-slots`, baseUrl).toString()), 200, 'leer segunda identidad IA')
+    const aiPromotedCandidate = aiSnapshot.items.find(slot => slot.id === aiSlot.id)?.instances.find(instance => instance.state === 'IN_USE')
+    assert.ok(aiPromotedCandidate && aiPromotedCandidate.id !== aiInstance.id, 'reutilizar crea una identidad nueva tras release')
+    await applyAiProposal(page, tabs, chronicleId, aiProposal(aiClientId('promote'), 'promote_temporary_resource', { kind: 'temporary_resource_instance', id: aiPromotedCandidate.id }, { fields: [{ field: 'instance.state', value: 'IN_USE' }] }, [{ field: 'state', value: 'PROMOTED' }]), suffix)
+    aiSnapshot = await expectStatus(await api.get(new URL(`/api/chronicles/${chronicleId}/temporary-resource-slots`, baseUrl).toString()), 200, 'verificar estados de ciclo IA')
+    const aiHistory = aiSnapshot.items.find(slot => slot.id === aiSlot.id)?.instances ?? []
+    assert.deepEqual(aiHistory.map(instance => instance.state).sort(), ['PROMOTED', 'RELEASED'])
+    assert.equal(aiHistory.find(instance => instance.id === aiInstance.id)?.resource.narratorNotes, `Nota privada IA ${suffix}`)
+    report.checks.push('importación IA aprobada en la interfaz: crear/renombrar espacio, crear/vincular/liberar identidad, reutilizar y promover nueva identidad; estado y notas históricas verificados')
+    await tabs.getByRole('tab', { name: 'Recursos' }).click()
+    await page.getByRole('button', { name: 'Temporales' }).click()
+    await panel.waitFor({ state: 'visible' })
+
     // Duplicate the NPC through the UI. The new identity must copy its dossier
     // and image, but never inherit the original's audience or session/scene links.
     await panel.getByRole('button', { name: new RegExp(`QA PNJ ${suffix}`) }).click()
@@ -216,12 +273,12 @@ test('recorre en navegador recursos temporales, privacidad, exportación y reuti
     await page.screenshot({ path: path.join(artifactsDir, 'temporary-resources-panel.png'), fullPage: true })
 
     const slotsResponse = await expectStatus(await api.get(new URL(`/api/chronicles/${chronicleId}/temporary-resource-slots`, baseUrl).toString()), 200, 'leer espacios temporales con sesión narrador')
-    assert.equal(slotsResponse.items.length, 6)
+    assert.equal(slotsResponse.items.length, 7)
     const instances = slotsResponse.items.flatMap(slot => slot.instances.map(instance => ({ slot, ...instance })))
-    assert.equal(instances.length, 6)
-    assert.equal(new Set(instances.map(item => item.resource.id)).size, 6, 'cada identidad creada tiene UUID canónico distinto')
+    assert.equal(instances.length, 8)
+    assert.equal(new Set(instances.map(item => item.resource.id)).size, instances.length, 'cada identidad creada tiene UUID canónico distinto')
     for (const item of instances) {
-      if (item.slot.id === duplicateSlot.id) continue
+      if (item.slot.id === duplicateSlot.id || item.slot.id === aiSlot.id) continue
       assert.ok(item.resource.narratorNotes?.includes(suffix))
       const expected = created.find(row => row.kind === item.slot.kind)
       assert.ok(expected)
@@ -248,7 +305,7 @@ test('recorre en navegador recursos temporales, privacidad, exportación y reuti
       await download.saveAs(exportPath)
       const exportDoc = JSON.parse(await readFile(exportPath, 'utf8'))
       assert.equal(exportDoc.schemaVersion, '1.7.0')
-      assert.equal(exportDoc.temporaryResources?.length, 6)
+      assert.equal(exportDoc.temporaryResources?.length, 7)
       for (const item of instances) assert.ok(JSON.stringify(exportDoc.temporaryResources).includes(item.resource.id))
       assert.equal(JSON.stringify(exportDoc.temporaryResources).includes('data:image/'), false, 'export no incorpora binarios de imagen')
       assert.ok(exportDoc.temporaryResources.flatMap(slot => slot.instances).some(instance => instance.id === promoted.id && instance.state === 'PROMOTED'))

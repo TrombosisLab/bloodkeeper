@@ -15,16 +15,17 @@ const request = { user: { id: ownerId } }
 function fixture({ role = 'narrator', openSession = null, instanceState = 'IN_USE' } = {}) {
   const calls = []
   const instance = { id: instanceId, slotId, resourceId, state: instanceState }
-  const slot = { id: slotId, ownerId, chronicleId, status: 'active', instances: [instance] }
+  const slot = { id: slotId, ownerId, chronicleId, status: 'active', label: 'TEMP', instances: [instance] }
   const db = {
     temporaryResourceSlot: {
       findFirst: async () => slot,
       findMany: async () => [],
+      updateMany: async ({ where, data }) => { calls.push(['rename', where, data]); if (where.label !== undefined && where.label !== slot.label) return { count: 0 }; slot.label = data.label; return { count: 1 } },
+      update: async ({ data }) => { slot.label = data.label; return slot },
     },
     temporaryResourceInstance: {
-      updateMany: async ({ where, data }) => { calls.push(['update', where, data]); return { count: 1 } },
-      findUnique: async () => ({ id: instanceId, state: 'RELEASED' }),
-      update: async ({ where, data }) => { calls.push(['promote', where, data]); return { id: instanceId, ...data } },
+      updateMany: async ({ where, data }) => { calls.push(['update', where, data]); if (where.state && where.state !== instance.state) return { count: 0 }; Object.assign(instance, data); return { count: 1 } },
+      findUnique: async () => ({ ...instance }),
     },
     chronicleSessionResource: {
       findFirst: async () => openSession,
@@ -64,11 +65,27 @@ test('solo una identidad en uso puede promocionarse; una identidad liberada cons
   const active = fixture()
   const promoted = await active.controller.promote(request, chronicleId, slotId, instanceId)
   assert.equal(promoted.state, 'PROMOTED')
-  assert.equal(active.calls.some(([kind]) => kind === 'promote'), true)
+  assert.equal(active.calls.some(([kind, where]) => kind === 'update' && where.state === 'IN_USE'), true)
 
   const released = fixture({ instanceState: 'RELEASED' })
   await assert.rejects(released.controller.promote(request, chronicleId, slotId, instanceId), ConflictException)
-  assert.equal(released.calls.some(([kind]) => kind === 'promote'), false)
+  assert.equal(released.calls.some(([kind]) => kind === 'update'), false)
+})
+
+test('renombrar un espacio compara la etiqueta anterior atómicamente cuando el importador la proporciona', async () => {
+  const { controller, calls } = fixture()
+  const slot = await controller.rename(request, chronicleId, slotId, { label: 'TEMP — nuevo', expectedLabel: 'TEMP' })
+  assert.equal(slot.label, 'TEMP — nuevo')
+  assert.equal(calls.some(([kind, where]) => kind === 'rename' && where.label === 'TEMP'), true)
+})
+
+test('una promoción concurrente solo gana una vez', async () => {
+  const { controller, db, calls } = fixture()
+  db.temporaryResourceInstance.updateMany = async ({ where, data }) => {
+    calls.push(['update', where, data])
+    return { count: 0 }
+  }
+  await assert.rejects(controller.promote(request, chronicleId, slotId, instanceId), ConflictException)
 })
 
 test('añade una instancia existente a sesiones y escenas abiertas sin reemplazar vínculos', async () => {

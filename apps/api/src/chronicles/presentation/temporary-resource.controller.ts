@@ -62,6 +62,12 @@ export class TemporaryResourceController {
   @Patch(':slotId') async rename(@Req() req: any, @Param('chronicleId') raw: unknown, @Param('slotId') slotRaw: unknown, @Body() b: any) {
     const { chronicleId, userId } = await this.access(req, raw); await this.slot(chronicleId, userId, slotRaw)
     if (typeof b?.label !== 'string' || !b.label.trim() || b.label.trim().length > 120) throw new BadRequestException({ code: 'INVALID_LABEL' })
+    if (b.expectedLabel !== undefined) {
+      if (typeof b.expectedLabel !== 'string') throw new BadRequestException({ code: 'INVALID_EXPECTED_LABEL' })
+      const changed = await this.db.temporaryResourceSlot.updateMany({ where: { id: id(slotRaw), chronicleId, ownerId: userId, status: 'active', label: b.expectedLabel }, data: { label: b.label.trim() } })
+      if (changed.count !== 1) throw new ConflictException({ code: 'TEMPORARY_RESOURCE_SLOT_CHANGED' })
+      return this.slot(chronicleId, userId, slotRaw)
+    }
     return this.db.temporaryResourceSlot.update({ where: { id: id(slotRaw) }, data: { label: b.label.trim() } })
   }
   @Post(':slotId/instances') async instantiate(@Req() req: any, @Param('chronicleId') raw: unknown, @Param('slotId') slotRaw: unknown, @Body() b: any) {
@@ -134,6 +140,8 @@ export class TemporaryResourceController {
   @Post(':slotId/instances/:instanceId/promote') async promote(@Req() req: any, @Param('chronicleId') raw: unknown, @Param('slotId') slotRaw: unknown, @Param('instanceId') instanceRaw: unknown) {
     const { chronicleId, userId } = await this.access(req, raw), slot = await this.slot(chronicleId, userId, slotRaw), instance = slot.instances.find(x => x.id === id(instanceRaw))
     if (!instance || instance.state !== 'IN_USE') throw new ConflictException({ code: 'TEMPORARY_RESOURCE_INSTANCE_NOT_PROMOTABLE' })
-    return this.db.temporaryResourceInstance.update({ where: { id: instance.id }, data: { state: 'PROMOTED', promotedAt: new Date() } })
+    const changed = await this.db.temporaryResourceInstance.updateMany({ where: { id: instance.id, slotId: slot.id, state: 'IN_USE' }, data: { state: 'PROMOTED', promotedAt: new Date() } })
+    if (changed.count !== 1) throw new ConflictException({ code: 'TEMPORARY_RESOURCE_INSTANCE_NOT_PROMOTABLE' })
+    return this.db.temporaryResourceInstance.findUnique({ where: { id: instance.id } })
   }
 }

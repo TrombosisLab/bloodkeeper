@@ -1,5 +1,5 @@
 const PROPOSAL_SCHEMA = 'bloodkeeper.ai-proposals'
-const PROPOSAL_VERSIONS = new Set(['1.0.0', '1.1.0', '1.2.0', '1.3.0'])
+const PROPOSAL_VERSIONS = new Set(['1.0.0', '1.1.0', '1.2.0', '1.3.0', '1.4.0'])
 const EXPORT_SCHEMA = 'bloodkeeper.ai-narrative-context'
 const EXPORT_VERSIONS = new Set(['1.0.0', '1.1.0', '1.2.0', '1.3.0', '1.4.0', '1.5.0', '1.6.0', '1.7.0'])
 export const MAX_PROPOSAL_BYTES = 1_048_576
@@ -14,6 +14,8 @@ const OPERATIONS = new Set([
   'update_story_participant', 'link_story_session', 'update_story_session_progress', 'update_story_status',
   'update_knowledge_card',
   'create_world_move', 'create_relationship', 'create_knowledge_card', 'link_story_participant', 'update_story_guide',
+  'create_temporary_resource_slot', 'update_temporary_resource_slot', 'instantiate_temporary_resource',
+  'attach_temporary_resource', 'release_temporary_resource', 'promote_temporary_resource',
 ])
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
 const MILESTONES = new Set(['hook', 'first_turn', 'revelation', 'climax', 'resolution'])
@@ -227,6 +229,76 @@ function validateResourceLink(proposal) {
   if ([...fields.keys()].some(field => !['sessionId', 'resourceId', 'resourceKind'].includes(field))) throw new Error('El vínculo contiene cambios no permitidos.')
   if (typeof fields.get('sessionId') !== 'string' || !UUID.test(fields.get('sessionId')) || typeof fields.get('resourceId') !== 'string' || !UUID.test(fields.get('resourceId'))) throw new Error('El vínculo debe identificar la sesión y el recurso.')
   if (!['npc', 'location', 'organization', 'artifact', 'document'].includes(fields.get('resourceKind'))) throw new Error('El tipo del recurso no está permitido.')
+}
+
+const TEMPORARY_RESOURCE_KINDS = new Set(['npc', 'location', 'organization', 'artifact', 'document'])
+function validateTempExpected(proposal, kind, expectedFields) {
+  if (!proposal.target || proposal.target.kind !== kind || !proposal.expected || !Array.isArray(proposal.expected.fields)) throw new Error(`La operación necesita un destino ${kind} y valores actuales esperados.`)
+  const expected = new Map(proposal.expected.fields.map(item => [item.field, item.value]))
+  if (expected.size !== expectedFields.length || expectedFields.some(field => !expected.has(field))) throw new Error('Los valores esperados deben coincidir exactamente con el estado exportado.')
+  return expected
+}
+function validateUuidList(value, label, max = 100) {
+  if (!Array.isArray(value) || value.length > max || value.some(item => typeof item !== 'string' || !UUID.test(item)) || new Set(value).size !== value.length) throw new Error(`${label} debe contener UUID únicos (máximo ${max}).`)
+}
+function validateCreateTemporaryResourceSlot(proposal) {
+  if (proposal.target !== null || proposal.expected !== null) throw new Error('Crear un espacio temporal no admite target ni expected.')
+  const fields = changeMap(proposal)
+  if ([...fields.keys()].some(field => !['kind', 'label'].includes(field)) || fields.size !== 2) throw new Error('El espacio temporal necesita únicamente kind y label.')
+  if (!TEMPORARY_RESOURCE_KINDS.has(fields.get('kind'))) throw new Error('El tipo del espacio temporal no es válido.')
+  text(fields.get('label'), 'label', 120)
+}
+function validateUpdateTemporaryResourceSlot(proposal) {
+  const expected = validateTempExpected(proposal, 'temporary_resource_slot', ['slot.label'])
+  const fields = changeMap(proposal)
+  if (fields.size !== 1 || !fields.has('label')) throw new Error('Renombrar el espacio solo admite el campo label.')
+  text(fields.get('label'), 'label', 120)
+  text(expected.get('slot.label'), 'expected.slot.label', 120)
+}
+function validateInstantiateTemporaryResource(proposal) {
+  const expected = validateTempExpected(proposal, 'temporary_resource_slot', ['slot.kind', 'slot.activeInstanceId'])
+  const kind = expected.get('slot.kind')
+  if (!TEMPORARY_RESOURCE_KINDS.has(kind)) throw new Error('El espacio no contiene un tipo de recurso permitido.')
+  const activeId = expected.get('slot.activeInstanceId')
+  if (activeId !== null && (typeof activeId !== 'string' || !UUID.test(activeId))) throw new Error('slot.activeInstanceId esperado no es válido.')
+  if (activeId !== null) throw new Error('Solo se puede crear una identidad en un espacio actualmente libre.')
+  const fields = changeMap(proposal)
+  const allowed = new Set(['name', 'summary', 'narratorNotes', 'metadata', 'sessionIds', 'sceneIds', 'visibility', 'audienceUserIds'])
+  if ([...fields.keys()].some(field => !allowed.has(field)) || !fields.has('name')) throw new Error('La identidad temporal contiene campos no permitidos o carece de nombre.')
+  text(fields.get('name'), 'name', 160)
+  if (fields.has('summary')) text(fields.get('summary'), 'summary', 5000, true)
+  if (fields.has('narratorNotes')) text(fields.get('narratorNotes'), 'narratorNotes', 12000, true)
+  if (fields.has('sessionIds')) validateUuidList(fields.get('sessionIds'), 'sessionIds')
+  if (fields.has('sceneIds')) validateUuidList(fields.get('sceneIds'), 'sceneIds')
+  if ((fields.get('sceneIds')?.length ?? 0) > 0 && (fields.get('sessionIds')?.length ?? 0) === 0) throw new Error('sceneIds necesita al menos una sesión vinculada.')
+  if (fields.has('audienceUserIds')) validateUuidList(fields.get('audienceUserIds'), 'audienceUserIds')
+  const visibility = fields.get('visibility') ?? 'narrator_only'
+  if (!['narrator_only', 'chronicle_participants', 'selected_players'].includes(visibility)) throw new Error('La visibilidad del recurso temporal no es válida.')
+  const audience = fields.get('audienceUserIds') ?? []
+  if (visibility === 'selected_players' && audience.length === 0) throw new Error('selected_players requiere al menos un jugador autorizado.')
+  if (visibility !== 'selected_players' && audience.length) throw new Error('audienceUserIds solo se admite con selected_players.')
+  if (fields.has('metadata')) {
+    const metadata = record(fields.get('metadata'), 'metadata')
+    if (kind === 'npc') {
+      onlyKeys(metadata, new Set(['npcDossier']), 'metadata de PNJ')
+      if (metadata.npcDossier !== undefined) validateNpcDossier(metadata.npcDossier)
+    } else validateResourceMetadata(kind, metadata)
+  }
+}
+function validateAttachTemporaryResource(proposal) {
+  const expected = validateTempExpected(proposal, 'temporary_resource_instance', ['instance.state'])
+  if (expected.get('instance.state') !== 'IN_USE') throw new Error('Solo se puede vincular una identidad temporal que siga en uso.')
+  const fields = changeMap(proposal)
+  if ([...fields.keys()].some(field => !['sessionIds', 'sceneIds'].includes(field)) || !fields.size) throw new Error('La vinculación temporal requiere sessionIds o sceneIds.')
+  for (const field of ['sessionIds', 'sceneIds']) if (fields.has(field)) validateUuidList(fields.get(field), field)
+  if (!(fields.get('sessionIds')?.length || fields.get('sceneIds')?.length)) throw new Error('La vinculación debe incluir al menos una sesión o escena.')
+  if ((fields.get('sceneIds')?.length ?? 0) > 0 && (fields.get('sessionIds')?.length ?? 0) === 0) throw new Error('sceneIds necesita al menos una sesión vinculada.')
+}
+function validateTemporaryResourceTransition(proposal, nextState) {
+  const expected = validateTempExpected(proposal, 'temporary_resource_instance', ['instance.state'])
+  if (expected.get('instance.state') !== 'IN_USE') throw new Error('La identidad temporal ya no está en uso.')
+  const fields = changeMap(proposal)
+  if (fields.size !== 1 || fields.get('state') !== nextState) throw new Error(`La transición solo puede establecer state=${nextState}.`)
 }
 
 function validateNpcDossier(value) {
@@ -569,7 +641,7 @@ function validateGuideAction(raw, index, version) {
     onlyKeys(action, new Set(['type', 'cardId', 'resourceId']), label)
     for (const field of ['cardId', 'resourceId']) if (typeof action[field] !== 'string' || !UUID.test(action[field])) throw new Error(`${label}.${field} debe ser UUID.`)
   } else if (action.type === 'unlink_resource') {
-    if (version !== '1.3.0') throw new Error(`${label}: unlink_resource requiere el formato de propuestas 1.3.0.`)
+    if (version !== '1.3.0') throw new Error(`La versión de propuestas no compatible: unlink_resource requiere el formato de propuestas 1.3.0 (${label}).`)
     onlyKeys(action, new Set(['type', 'cardId', 'resourceId', 'expected']), label)
     for (const field of ['cardId', 'resourceId']) if (typeof action[field] !== 'string' || !UUID.test(action[field])) throw new Error(`${label}.${field} debe ser UUID.`)
     const expected = record(action.expected, `${label}.expected`)
@@ -808,7 +880,10 @@ export function parseProposalDocument(source, chronicleId) {
     if (clientIds.has(item.clientId)) throw new Error(`clientId repetido: ${item.clientId}`)
     clientIds.add(item.clientId)
     if (typeof item.operation !== 'string' || !OPERATIONS.has(item.operation)) throw new Error(`Operación desconocida en ${item.clientId}.`)
-    if (item.operation === 'update_story_guide' && !['1.1.0', '1.2.0', '1.3.0'].includes(root.schemaVersion)) throw new Error('update_story_guide requiere el formato de propuestas 1.1.0 o posterior.')
+    if (item.operation === 'update_story_guide' && !['1.1.0', '1.2.0', '1.3.0', '1.4.0'].includes(root.schemaVersion)) throw new Error('Formato o versión de propuestas no compatible: update_story_guide requiere el formato de propuestas 1.1.0 o posterior.')
+    if (['create_temporary_resource_slot', 'update_temporary_resource_slot', 'instantiate_temporary_resource', 'attach_temporary_resource', 'release_temporary_resource', 'promote_temporary_resource'].includes(item.operation)) {
+      if (root.schemaVersion !== '1.4.0') throw new Error('Las operaciones de ciclo de vida temporal requieren el formato de propuestas 1.4.0.')
+    }
     if (item.target !== null) {
       const target = record(item.target, `target de ${item.clientId}`)
       onlyKeys(target, new Set(['kind', 'id']), `target de ${item.clientId}`)
@@ -877,7 +952,13 @@ export function parseProposalDocument(source, chronicleId) {
     if (item.operation === 'create_relationship') validateCreateRelationship(item)
     if (item.operation === 'create_knowledge_card') validateCreateKnowledgeCard(item)
     if (item.operation === 'link_story_participant') validateLinkStoryParticipant(item)
-    return { ...item, supported: ['create_scene', 'update_story_milestone', 'link_resources', 'create_npc', 'create_resource', 'update_resource', 'update_npc', 'update_npc_motivation', 'create_story', 'update_story', 'create_event', 'record_consequence', 'resolve_clue', 'update_relationship', 'update_story_context', 'update_scene', 'update_npc_mechanics', 'create_session', 'update_session', 'create_global_history_entry', 'update_global_history_entry', 'update_world_move', 'update_story_participant', 'link_story_session', 'update_story_session_progress', 'update_story_status', 'update_knowledge_card', 'create_world_move', 'create_relationship', 'create_knowledge_card', 'link_story_participant', 'update_story_guide'].includes(item.operation) }
+    if (item.operation === 'create_temporary_resource_slot') validateCreateTemporaryResourceSlot(item)
+    if (item.operation === 'update_temporary_resource_slot') validateUpdateTemporaryResourceSlot(item)
+    if (item.operation === 'instantiate_temporary_resource') validateInstantiateTemporaryResource(item)
+    if (item.operation === 'attach_temporary_resource') validateAttachTemporaryResource(item)
+    if (item.operation === 'release_temporary_resource') validateTemporaryResourceTransition(item, 'RELEASED')
+    if (item.operation === 'promote_temporary_resource') validateTemporaryResourceTransition(item, 'PROMOTED')
+    return { ...item, supported: ['create_scene', 'update_story_milestone', 'link_resources', 'create_npc', 'create_resource', 'update_resource', 'update_npc', 'update_npc_motivation', 'create_story', 'update_story', 'create_event', 'record_consequence', 'resolve_clue', 'update_relationship', 'update_story_context', 'update_scene', 'update_npc_mechanics', 'create_session', 'update_session', 'create_global_history_entry', 'update_global_history_entry', 'update_world_move', 'update_story_participant', 'link_story_session', 'update_story_session_progress', 'update_story_status', 'update_knowledge_card', 'create_world_move', 'create_relationship', 'create_knowledge_card', 'link_story_participant', 'update_story_guide', 'create_temporary_resource_slot', 'update_temporary_resource_slot', 'instantiate_temporary_resource', 'attach_temporary_resource', 'release_temporary_resource', 'promote_temporary_resource'].includes(item.operation) }
   })
   return { schema: root.schema, schemaVersion: root.schemaVersion, chronicleId: root.chronicleId, sourceExport, proposals }
 }
