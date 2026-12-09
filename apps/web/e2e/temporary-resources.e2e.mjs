@@ -178,14 +178,15 @@ test('recorre en navegador recursos temporales, privacidad, exportación y reuti
       await panel.getByLabel('Visibilidad').selectOption(visibility)
       if (visibility === 'selected_players') await panel.getByLabel('Jugadores autorizados').selectOption(playerId)
       const target = index === 0 ? sessions[0] : sessions[1]
-      await panel.getByLabel('Sesiones abiertas').selectOption(target.session.id)
-      await panel.getByLabel('Escenas').selectOption(target.scene.id)
+      const targetSessions = index === 1 ? sessions : [target]
+      await panel.getByLabel('Sesiones abiertas').selectOption(targetSessions.map(item => item.session.id))
+      await panel.getByLabel('Escenas').selectOption(targetSessions.map(item => item.scene.id))
       if (index === 0) await panel.locator('input[type="file"]').setInputFiles({ name: 'qa-synthetic.png', mimeType: 'image/png', buffer: png })
       await panel.getByRole('button', { name: 'Crear identidad temporal' }).click()
       const saveStatus = panel.getByRole('status')
       await saveStatus.waitFor({ state: 'visible', timeout: 20_000 })
       assert.equal(await saveStatus.innerText(), 'Identidad temporal guardada.', `guardar ${kind} en la UI`)
-      created.push({ kind, label: slotLabel, resourceName, visibility, sessionId: target.session.id, sceneId: target.scene.id })
+      created.push({ kind, label: slotLabel, resourceName, visibility, sessionIds: targetSessions.map(item => item.session.id), sceneIds: targetSessions.map(item => item.scene.id) })
     }
 
     const aiSession = await expectStatus(await api.post(new URL(`/api/chronicles/${chronicleId}/sessions`, baseUrl).toString(), { data: { title: `Sesión IA sintética ${suffix}`, objective: 'Probar propuestas temporales.', plannedSummary: 'Contenido ficticio.' } }), 201, 'crear sesión para propuestas IA')
@@ -270,6 +271,24 @@ test('recorre en navegador recursos temporales, privacidad, exportación y reuti
     assert.deepEqual(promotedLinks.rows[0], { state: 'PROMOTED', sessions: 1, scenes: 1 }, 'promover conserva identidad y vínculos históricos')
     report.checks.push('promoción UI: mismo UUID accesible en biblioteca permanente y enlaces de sesión/escena conservados')
 
+    // Promote a Location linked to two still-open sessions. Its permanent
+    // catalog entry must keep the original UUID and both operational links.
+    const locationSlotLabel = created.find(item => item.kind === 'location').label
+    await panel.getByRole('button', { name: new RegExp(locationSlotLabel) }).click()
+    await panel.getByRole('button', { name: 'Promover a permanente' }).click()
+    const locationPromoteStatus = panel.getByRole('status')
+    await locationPromoteStatus.waitFor({ state: 'visible', timeout: 20_000 })
+    assert.equal(await locationPromoteStatus.innerText(), 'Recurso promovido a la biblioteca permanente.')
+    const afterLocationPromotion = await expectStatus(await api.get(new URL(`/api/chronicles/${chronicleId}/temporary-resource-slots`, baseUrl).toString()), 200, 'verificar promoción de localización')
+    const locationSlot = afterLocationPromotion.items.find(slot => slot.label === locationSlotLabel)
+    const promotedLocation = locationSlot?.instances.find(item => item.state === 'PROMOTED')
+    assert.ok(promotedLocation, 'la instancia Location queda en historial como PROMOTED')
+    const locationCatalog = await expectStatus(await api.get(new URL('/api/library/resources?kind=location', baseUrl).toString()), 200, 'consultar catálogo permanente de localizaciones')
+    assert.ok(locationCatalog.items.some(item => item.id === promotedLocation.resource.id), 'el mismo UUID aparece en el catálogo permanente de localizaciones')
+    const locationLinks = await pool.query('SELECT i."state", (SELECT COUNT(*)::int FROM "chronicle_session_resource_links" WHERE "resourceId"=i."resourceId") AS sessions, (SELECT COUNT(*)::int FROM "director_scene_resources" d JOIN "chronicle_resource_bindings" b ON b."id"=d."bindingId" WHERE b."resourceId"=i."resourceId") AS scenes FROM "temporary_resource_instances" i WHERE i."id"=$1', [promotedLocation.id])
+    assert.deepEqual(locationLinks.rows[0], { state: 'PROMOTED', sessions: 2, scenes: 2 }, 'promover la localización conserva sus dos sesiones y escenas')
+    report.checks.push('promoción UI de localización: UUID permanente y vínculos a dos sesiones abiertas conservados')
+
     await page.screenshot({ path: path.join(artifactsDir, 'temporary-resources-panel.png'), fullPage: true })
 
     const slotsResponse = await expectStatus(await api.get(new URL(`/api/chronicles/${chronicleId}/temporary-resource-slots`, baseUrl).toString()), 200, 'leer espacios temporales con sesión narrador')
@@ -287,8 +306,8 @@ test('recorre en navegador recursos temporales, privacidad, exportación y reuti
       if (expected.visibility === 'selected_players') assert.deepEqual(item.resource.bindings[0].audiences.map(row => row.userId), [playerId])
     }
     const relationships = await pool.query('SELECT (SELECT COUNT(*)::int FROM "chronicle_session_resource_links" WHERE "sessionId"=ANY($1::uuid[])) AS sessions, (SELECT COUNT(*)::int FROM "director_scene_resources" d JOIN "chronicle_resource_bindings" b ON b."id"=d."bindingId" WHERE d."sceneId"=ANY($2::uuid[])) AS scenes', [sessions.map(x => x.session.id), sessions.map(x => x.scene.id)])
-    assert.equal(relationships.rows[0].sessions, 5, 'cinco instancias vinculadas a sesiones de preparación')
-    assert.equal(relationships.rows[0].scenes, 5, 'cinco instancias vinculadas a escenas')
+    assert.equal(relationships.rows[0].sessions, 6, 'cinco tipos enlazados a seis sesiones por la reutilización multi-sesión de la localización')
+    assert.equal(relationships.rows[0].scenes, 6, 'cinco tipos enlazados a seis escenas por la reutilización multi-sesión de la localización')
     report.checks.push('cinco tipos creados desde la UI con UUID, notas, metadatos, visibilidad y vínculos propios')
     report.checks.push('audiencia elegida y vistas de participantes persistidas; todas las instancias enlazadas a sesión y escena')
 
@@ -357,6 +376,8 @@ test('recorre en navegador recursos temporales, privacidad, exportación y reuti
     await panelAgain.getByLabel('Descripción').fill('Segunda identidad ficticia para el mismo espacio.')
     await panelAgain.getByLabel('Notas privadas del Narrador').fill(`Nota privada de QA segunda identidad ${suffix}.`)
     await panelAgain.getByLabel('Dosier, atributos y mecánicas (JSON)').fill(JSON.stringify({ npcDossier: { alias: 'Sombra renovada QA', attributes: { Fuerza: 3 }, playerVisible: [] } }))
+    await panelAgain.getByLabel('Sesiones abiertas').selectOption(sessions[1].session.id)
+    await panelAgain.getByLabel('Escenas').selectOption(sessions[1].scene.id)
     await panelAgain.getByRole('button', { name: 'Crear identidad temporal' }).click()
     const reuseStatus = panelAgain.getByRole('status')
     await reuseStatus.waitFor({ state: 'visible', timeout: 20_000 })
@@ -372,6 +393,23 @@ test('recorre en navegador recursos temporales, privacidad, exportación y reuti
     assert.equal(oldIdentity.resource.narratorNotes, npc.resource.narratorNotes)
     assert.equal(newIdentity.resource.name, `Identidad PNJ nueva ${suffix}`)
     report.checks.push('liberación bloqueada con sesión abierta; tras completarla, reutilizar el espacio crea identidad/UUID nuevos sin alterar el dossier ni las notas históricas')
+
+    // Promote an NPC from its reused slot, verify links and permanent catalog,
+    // then instantiate that slot once more to prove it is reusable after promotion.
+    await panelAgain.getByRole('button', { name: `${npc.slot.label}PNJ ·`, exact: false }).click()
+    await panelAgain.getByRole('button', { name: 'Promover a permanente' }).click()
+    const npcPromoteStatus = panelAgain.getByRole('status')
+    await npcPromoteStatus.waitFor({ state: 'visible', timeout: 20_000 })
+    assert.equal(await npcPromoteStatus.innerText(), 'Recurso promovido a la biblioteca permanente.')
+    const afterNpcPromotion = await expectStatus(await api.get(new URL(`/api/chronicles/${chronicleId}/temporary-resource-slots`, baseUrl).toString()), 200, 'verificar promoción de PNJ')
+    const promotedNpc = afterNpcPromotion.items.find(slot => slot.id === npc.slot.id)?.instances.find(item => item.id === newIdentity.id)
+    assert.equal(promotedNpc?.state, 'PROMOTED')
+    assert.equal(promotedNpc.resource.name, `Identidad PNJ nueva ${suffix}`)
+    const npcCatalog = await expectStatus(await api.get(new URL('/api/library/resources?kind=npc', baseUrl).toString()), 200, 'consultar catálogo permanente de PNJ')
+    assert.ok(npcCatalog.items.some(item => item.id === promotedNpc.resource.id), 'el mismo UUID aparece en el catálogo permanente de PNJ')
+    const npcPromotionLinks = await pool.query('SELECT i."state", (SELECT COUNT(*)::int FROM "chronicle_session_resource_links" WHERE "resourceId"=i."resourceId") AS sessions, (SELECT COUNT(*)::int FROM "director_scene_resources" d JOIN "chronicle_resource_bindings" b ON b."id"=d."bindingId" WHERE b."resourceId"=i."resourceId") AS scenes FROM "temporary_resource_instances" i WHERE i."id"=$1', [newIdentity.id])
+    assert.deepEqual(npcPromotionLinks.rows[0], { state: 'PROMOTED', sessions: 1, scenes: 1 }, 'promover el PNJ conserva sus vínculos históricos')
+    report.checks.push('promoción UI de PNJ: UUID y vínculos históricos conservados en el catálogo permanente')
 
     const playerContext = await browser.newContext()
     const playerPage = await playerContext.newPage()
