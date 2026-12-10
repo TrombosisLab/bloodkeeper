@@ -104,7 +104,10 @@ jobs:
         run: docker build --target build --file apps/web/Dockerfile.release --tag bloodkeeper-web-verify .
 
       - name: Test Web
-        run: docker run --rm bloodkeeper-web-verify npm test
+        run: >-
+          docker run --rm
+          --volume "$GITHUB_WORKSPACE/apps/api:/app/apps/api:ro"
+          bloodkeeper-web-verify npm test
 
       - name: Audit Web dependencies
         run: docker run --rm bloodkeeper-web-verify npm audit --audit-level=high
