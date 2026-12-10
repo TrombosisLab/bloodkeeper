@@ -3,6 +3,7 @@ import { detailRows, readSceneResource, type ResourceRecord } from './director-r
 
 type Props = {
   chronicleId: string
+  sceneId: string
   resource: { id: string; name: string; kind: string }
   kindLabel: string
   onDismiss: () => void
@@ -25,7 +26,7 @@ function narrativeRows(kind: string, metadata: unknown): ReturnType<typeof detai
   return detailRows(onlyNarrative)
 }
 
-export function DirectorResourceSheet({ chronicleId, resource, kindLabel, onDismiss }: Props) {
+export function DirectorResourceSheet({ chronicleId, sceneId, resource, kindLabel, onDismiss }: Props) {
   const dialog = useRef<HTMLDialogElement>(null)
   const heading = useId()
   const [data, setData] = useState<ResourceRecord | null>(null)
@@ -46,11 +47,11 @@ export function DirectorResourceSheet({ chronicleId, resource, kindLabel, onDism
   useEffect(() => {
     const c = new AbortController()
     setData(null); setError(''); setNoImage(false)
-    readSceneResource(chronicleId, resource, c.signal)
+    readSceneResource(chronicleId, sceneId, resource, c.signal)
       .then(r => { if (!c.signal.aborted) setData(r) })
       .catch(e => { if (!c.signal.aborted) setError(e instanceof Error ? e.message : 'No se pudo consultar el recurso.') })
     return () => c.abort()
-  }, [chronicleId, resource, attempt])
+  }, [chronicleId, sceneId, resource, attempt])
 
   const rows = detailRows(data?.metadata)
   const interpretation = narrativeRows(resource.kind, data?.metadata)

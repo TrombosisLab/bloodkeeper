@@ -303,6 +303,20 @@ Experiencia automáticamente.
 
 Puede incluir preparación y notas privadas del Narrador.
 
+#### Recursos temporales reutilizables
+
+El espacio Recursos temporales permite reutilizar un concepto narrativo sin reutilizar la identidad de una aparición anterior. Está disponible para PNJ, localizaciones, organizaciones, artefactos y documentos:
+
+- Crea un espacio con un tipo y una etiqueta reconocible. Cada uso crea una ficha canónica nueva con UUID propio.
+- Edita el dossier, las notas privadas y la imagen de la aparición en uso; después vincúlala a sesiones de preparación y, cuando corresponda, a escenas. Configura su visibilidad/audiencia con los controles habituales.
+- Libera la aparición cuando ya no haya sesiones de preparación vinculadas. Una aparición liberada queda como registro histórico: no se edita, borra, promociona ni vuelve a vincular; sus notas, audiencia y relaciones históricas se conservan.
+- Reutiliza el espacio para crear otra aparición con identidad nueva. La anterior no se modifica ni se convierte en la nueva. La promoción a recurso permanente solo está disponible para una aparición todavía en uso.
+- Duplicar crea otro espacio/identidad independiente; revisa sus vínculos y visibilidad por separado. No comparte la identidad ni el archivo binario original.
+
+En Director Desk, «Ver ficha» abre la aparición vinculada a esa escena, incluso si ya fue liberada. La consulta usa el vínculo histórico exacto; no busca la identidad en el catálogo global, que puede ocultar apariciones liberadas.
+
+Los jugadores no pueden administrar estos espacios ni consultar las notas privadas. Solo verán un recurso cuando su visibilidad y audiencia lo permitan. La exportación privada puede incluir los metadatos y UUID necesarios para el Narrador, pero no contiene los bytes de las imágenes.
+
 ## Dados V5
 
 La interfaz incorpora paneles de **Dados V5** en los contextos donde el

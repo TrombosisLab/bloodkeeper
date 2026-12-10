@@ -51,6 +51,34 @@ const guideUpdate = { clientId:'guide-update-1', operation:'update_story_guide',
 
 function parse(proposals = [scene]) { return parseProposalDocument(JSON.stringify({ ...base, proposals }), chronicleId) }
 
+const temporarySlotId = '00000000-0000-4000-8000-000000000007'
+const temporaryInstanceId = '00000000-0000-4000-8000-000000000008'
+const temporarySlotCreate = { clientId: 'temp-slot-create', operation: 'create_temporary_resource_slot', target: null, expected: null,
+  changes: [{ field: 'kind', value: 'npc' }, { field: 'label', value: 'TEMP — PNJ' }] }
+const temporarySlotRename = { clientId: 'temp-slot-rename', operation: 'update_temporary_resource_slot', target: { kind: 'temporary_resource_slot', id: temporarySlotId }, expected: { fields: [{ field: 'slot.label', value: 'TEMP — PNJ' }] },
+  changes: [{ field: 'label', value: 'TEMP — Testigo' }] }
+const temporaryInstantiate = { clientId: 'temp-instance', operation: 'instantiate_temporary_resource', target: { kind: 'temporary_resource_slot', id: temporarySlotId }, expected: { fields: [{ field: 'slot.kind', value: 'npc' }, { field: 'slot.activeInstanceId', value: null }] },
+  changes: [{ field: 'name', value: 'Irene QA' }, { field: 'metadata', value: { npcDossier: { attributes: { Astucia: 2 }, narrative: { currentDesire: 'Proteger el archivo' } } } }, { field: 'sessionIds', value: [sessionId] }, { field: 'sceneIds', value: [sceneId] }, { field: 'visibility', value: 'narrator_only' }] }
+const temporaryAttach = { clientId: 'temp-attach', operation: 'attach_temporary_resource', target: { kind: 'temporary_resource_instance', id: temporaryInstanceId }, expected: { fields: [{ field: 'instance.state', value: 'IN_USE' }] },
+  changes: [{ field: 'sessionIds', value: [sessionId] }, { field: 'sceneIds', value: [sceneId] }] }
+const temporaryRelease = { clientId: 'temp-release', operation: 'release_temporary_resource', target: { kind: 'temporary_resource_instance', id: temporaryInstanceId }, expected: { fields: [{ field: 'instance.state', value: 'IN_USE' }] }, changes: [{ field: 'state', value: 'RELEASED' }] }
+const temporaryPromote = { clientId: 'temp-promote', operation: 'promote_temporary_resource', target: { kind: 'temporary_resource_instance', id: temporaryInstanceId }, expected: { fields: [{ field: 'instance.state', value: 'IN_USE' }] }, changes: [{ field: 'state', value: 'PROMOTED' }] }
+function parseTemporary(proposals, schemaVersion = '1.4.0') {
+  return parseProposalDocument(JSON.stringify({ ...base, schemaVersion, proposals }), chronicleId)
+}
+
+test('temporary-resource lifecycle proposals require v1.4 and validate slot, identity, links, release and promotion', () => {
+  for (const proposal of [temporarySlotCreate, temporarySlotRename, temporaryInstantiate, temporaryAttach, temporaryRelease, temporaryPromote]) {
+    assert.equal(parseTemporary([proposal]).proposals[0].supported, true, proposal.operation)
+  }
+  assert.throws(() => parseTemporary([temporaryInstantiate], '1.3.0'), /1\.4\.0/)
+  assert.throws(() => parseTemporary([{ ...temporaryInstantiate, expected: { fields: [{ field: 'slot.kind', value: 'npc' }, { field: 'slot.activeInstanceId', value: temporaryInstanceId }] } }]), /actualmente libre/)
+  assert.throws(() => parseTemporary([{ ...temporaryInstantiate, changes: [...temporaryInstantiate.changes.filter(change => change.field !== 'visibility'), { field: 'audienceUserIds', value: [] }, { field: 'visibility', value: 'selected_players' }] }]), /selected_players/)
+  assert.throws(() => parseTemporary([{ ...temporaryAttach, changes: [{ field: 'sceneIds', value: [sceneId, sceneId] }] }]), /UUID únicos/)
+  assert.throws(() => parseTemporary([{ ...temporaryRelease, expected: { fields: [{ field: 'instance.state', value: 'RELEASED' }] } }]), /sigue|uso/)
+  assert.equal(parse([scene]).proposals[0].supported, true, 'legacy 1.0 envelope remains supported')
+})
+
 test('acepta las operaciones añadidas de historia y rechaza transiciones no canónicas', () => {
   for (const proposal of [sessionLink, sessionProgress, storyStatus]) assert.equal(parse([proposal]).proposals[0].supported, true)
   assert.throws(() => parse([{ ...storyStatus, changes:[{field:'status',value:'planned'}] }]), /transición/)
@@ -62,10 +90,10 @@ test('accepts a same-chronicle scene proposal as reviewable and supported', () =
   assert.equal(result.proposals[0].supported, true)
   assert.equal(result.proposals[0].changes[1].value, 'La cámara')
 })
-test('accepts proposals based on narrator export schema 1.5.0 and keeps 1.4 compatibility', () => {
-  const latest = { ...base, sourceExport: { ...base.sourceExport, schemaVersion: '1.5.0' }, proposals: [scene] }
+test('accepts proposals based on narrator export schema 1.7.0 and keeps 1.6 compatibility', () => {
+  const latest = { ...base, sourceExport: { ...base.sourceExport, schemaVersion: '1.7.0' }, proposals: [scene] }
   assert.equal(parseProposalDocument(JSON.stringify(latest), chronicleId).proposals[0].supported, true)
-  const previous = { ...base, sourceExport: { ...base.sourceExport, schemaVersion: '1.4.0' }, proposals: [scene] }
+  const previous = { ...base, sourceExport: { ...base.sourceExport, schemaVersion: '1.6.0' }, proposals: [scene] }
   assert.equal(parseProposalDocument(JSON.stringify(previous), chronicleId).proposals[0].supported, true)
 })
 test('accepts proposals based on the additive narrator export schema 1.1.0', () => {
@@ -91,6 +119,7 @@ test('accepts a revision-bound story milestone proposal', () => {
 test('proposal format 1.1 enables atomic, revision-bound guide actions without deletion actions', () => {
   const document = { ...base, schemaVersion:'1.1.0', proposals:[guideUpdate] }
   assert.equal(parseProposalDocument(JSON.stringify(document), chronicleId).proposals[0].supported, true)
+  assert.equal(parseProposalDocument(JSON.stringify({ ...document, schemaVersion: '1.4.0' }), chronicleId).proposals[0].supported, true, 'la actualización de guion sigue siendo compatible con la versión aditiva 1.4.0')
   assert.throws(() => parse([guideUpdate]), /requiere el formato.*1\.1\.0/)
   assert.throws(() => parseProposalDocument(JSON.stringify({ ...document, proposals:[{ ...guideUpdate, changes:[{field:'guide.actions',value:[{type:'delete_card',cardId:sceneId}]}] }] }), chronicleId), /no se permiten borrados/)
   assert.throws(() => parseProposalDocument(JSON.stringify({ ...document, proposals:[{ ...guideUpdate, changes:[{field:'guide.actions',value:[{type:'move_card',cardId:sceneId,expected:{x:1},x:2,y:3}]}] }] }), chronicleId), /exactamente cada campo/)

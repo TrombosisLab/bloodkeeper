@@ -4,18 +4,18 @@
 
 Este documento define el formato de intercambio para propuestas narrativas. La aplicación valida, previsualiza y permite aprobar por separado las operaciones habilitadas; no se conecta a proveedores de IA. La IA propone datos; BloodKeeper conserva la autoridad canónica y el narrador decide qué se escribe.
 
-La entrada de referencia es la exportación privada `bloodkeeper.ai-narrative-context` 1.6.0 descrita en [BLOODKEEPER_AI_SCHEMA.md](../BLOODKEEPER_AI_SCHEMA.md); se mantiene lectura compatible de todas las versiones 1.0.0–1.6.0. `resourceCatalog[]` lista, de forma completa y paginada, los recursos activos y archivados propiedad del narrador autenticado, estén o no vinculados a la crónica. El catálogo incluye solo identificadores, tipo, nombre, resumen, estado y fechas; omite dossiers, notas privadas, visibilidad e imágenes. Es informativo: si un recurso no está vinculado a la crónica, el importador bloquea propuestas para modificarlo y los cambios deben hacerse manualmente en la biblioteca. El inventario completo no se recorta por la selección de historias/sesiones. `resources[]` conserva el detalle de las fichas activas vinculadas a la crónica; cada una conserva su UUID. `narratorNpcs[]` también incluye los PNJ relacionados, con el mismo UUID, `updatedAt`, valores editables permitidos y dossier narrativo/mecánico allowlisted. `sessions[]` incluye UUID, revisión y recursos vinculados a las escenas; cada `stories[]` incluye `sessions[]` con el UUID vinculado y `progressNotes` exacto, además de conservar `sessionIds[]`; `worldMoveBoardRevision` y `privateRelationships.revision` incluyen revisiones incluso si valen cero. La versión 1.6 añade el contexto de escena completo, incluido `readAloud` (máx. 6.000 caracteres). Si se activan capacidades mecánicas de PJ, `playerCharacters[]` contiene la proyección privada descrita en el contrato 1.2; el importador no permite modificar fichas de PJ.
+La entrada de referencia es la exportación privada `bloodkeeper.ai-narrative-context` 1.7.0 descrita en [BLOODKEEPER_AI_SCHEMA.md](../BLOODKEEPER_AI_SCHEMA.md); se mantiene lectura compatible de todas las versiones 1.0.0–1.7.0. `resourceCatalog[]` lista, de forma completa y paginada, los recursos activos y archivados propiedad del narrador autenticado, estén o no vinculados a la crónica. El catálogo conserva solo identificadores, tipo, nombre, resumen, estado y fechas; omite dossiers, notas privadas, visibilidad e imágenes. Es informativo para recursos no vinculados: el importador bloquea propuestas para modificarlos y deben editarse manualmente en la biblioteca. El inventario no se recorta por la selección de historias/sesiones. `resources[]` conserva fichas vinculadas y `narratorNpcs[]` los PNJ relacionados, con UUID, revisión temporal, campos editables y dossier allowlisted. `sessions[]` incluye UUID, revisión y recursos vinculados a escenas; cada `stories[]` incluye sesiones con UUID y `progressNotes` exacto. Las revisiones de pizarra y relaciones se exportan incluso si valen cero. La versión 1.6 añadió contexto de escena, incluido `readAloud` (máx. 6.000 caracteres). La versión 1.7 añade `temporaryResources[]`: espacios reutilizables de esta crónica, cada uso con UUID de instancia y recurso, estado, marcas de tiempo, descripción, notas privadas, metadatos/dossier/mecánicas, visibilidad y audiencia. Reutilizar un espacio crea una identidad canónica nueva; los usos `RELEASED` permanecen históricos e inmutables. El ciclo de vida (crear, asignar, adjuntar, liberar, reutilizar o promover) requiere acción manual del Narrador y no se propone por IA. El importador puede actualizar recursos temporales vinculados y vigentes con operaciones ya existentes, pero rechaza cambios a usos liberados. El JSON no incrusta imágenes ni adjuntos binarios. Si se activan capacidades mecánicas de PJ, `playerCharacters[]` contiene la proyección privada descrita en el contrato 1.2; el importador no permite modificar fichas de PJ.
 
 En `worldMoves[]`, `status` conserva el estado de la tarjeta de la pizarra por compatibilidad y `worldMove.status` es el estado propio del movimiento; las expectativas `worldMove.*` se comparan con esta proyección anidada.
 
 ## Sobre de propuesta
 
-El archivo de propuestas usa `schema: "bloodkeeper.ai-proposals"` y admite `schemaVersion: "1.0.0"`, `"1.1.0"`, `"1.2.0"` y `"1.3.0"`. `update_story_guide` requiere 1.1.0 o posterior. Las acciones `remove_connection` y el cambio de estado de tarjeta a `resolved` requieren 1.2.0 o posterior. `unlink_resource` requiere 1.3.0. Las etiquetas de conexión pueden ser `""`; las precondiciones siguen comparándose literalmente, sin normalización. Los formatos anteriores y sus acciones siguen siendo válidos. Sobre:
+El archivo de propuestas usa `schema: "bloodkeeper.ai-proposals"` y admite `schemaVersion: "1.0.0"`–`"1.4.0"`. `update_story_guide` requiere 1.1.0 o posterior. Las acciones `remove_connection` y el cambio de estado de tarjeta a `resolved` requieren 1.2.0 o posterior. `unlink_resource` requiere 1.3.0. El ciclo de vida de recursos temporales descrito aquí requiere 1.4.0. Las etiquetas de conexión pueden ser `""`; las precondiciones siguen comparándose literalmente, sin normalización. Los formatos anteriores y sus acciones siguen siendo válidos. El campo `sourceExport.schemaVersion` acepta exportaciones 1.0.0–1.7.0. Sobre:
 
 | Campo | Tipo | Propósito |
 | --- | --- | --- |
 | `schema` | literal | Debe ser `bloodkeeper.ai-proposals`. |
-| `schemaVersion` | literal | `1.0.0`, `1.1.0`, `1.2.0` o `1.3.0`; `update_story_guide` requiere `1.1.0` o posterior. |
+| `schemaVersion` | literal | `1.0.0`–`1.4.0`; `update_story_guide` requiere `1.1.0` o posterior; las operaciones temporales requieren `1.4.0`. |
 | `chronicleId` | UUID | Crónica de destino; debe coincidir con la sesión autenticada del narrador. |
 | `sourceExport` | objeto | `schema`, `schemaVersion` y `generatedAt` de la exportación utilizada. Son procedencia, no autorización. |
 | `proposals` | lista de 1 a 50 elementos | Operaciones independientes, con el límite vigente del importador. |
@@ -76,7 +76,7 @@ Una exportación privada puede contener información secreta. El archivo de prop
 
 ## Compatibilidad y límites de esta fase
 
-- El importador acepta sobres `bloodkeeper.ai-proposals` 1.0.0, 1.1.0, 1.2.0 y 1.3.0; `update_story_guide` exige 1.1.0 o posterior, `remove_connection`/marcar una tarjeta como `resolved` exige 1.2.0 o posterior y `unlink_resource` exige 1.3.0. Las etiquetas de conexión admiten cadena vacía y sus precondiciones mantienen comparación exacta. `unlink_resource` retira un vínculo concreto de una tarjeta; no elimina ni modifica el recurso ni sus demás vínculos. La exportación privada sigue en 1.6.0: añade `readAloud` al contexto de escenas y conserva el detalle 1.5 de sesiones vinculadas por historia (`stories[].sessions[]`, con UUID, estado y `progressNotes`) y el inventario privado de biblioteca. Se mantiene compatibilidad con exportaciones 1.0.0–1.6.0. El catálogo no autoriza editar recursos no vinculados: siguen siendo informativos y cualquier modificación debe hacerse manualmente en la biblioteca.
+- El importador acepta sobres `bloodkeeper.ai-proposals` 1.0.0–1.4.0; `update_story_guide` exige 1.1.0 o posterior, `remove_connection`/marcar una tarjeta como `resolved` exige 1.2.0 o posterior y `unlink_resource` exige 1.3.0. El ciclo de vida de recursos temporales requiere 1.4.0. Las etiquetas de conexión admiten cadena vacía y sus precondiciones mantienen comparación exacta. `unlink_resource` retira un vínculo concreto de una tarjeta; no elimina ni modifica el recurso ni sus demás vínculos. La exportación privada es 1.7.0: conserva los contratos 1.5–1.6, añade `readAloud` y `temporaryResources[]`, con la historia de identidades reutilizables, estado, marcas de tiempo, dossiers, notas y visibilidad. El importador acepta versiones de exportación 1.0.0–1.7.0. Las propuestas temporales crean/configuran espacios, crean identidades nuevas solo en espacios libres, agregan vínculos a sesiones/escenas en preparación y liberan o promueven identidades activas. Toda acción requiere aprobación explícita; la API vuelve a comprobar estado, permisos y referencias. Las identidades liberadas no se actualizan ni se vuelven a vincular; la promoción conserva UUID y vínculos. El catálogo no autoriza editar recursos no vinculados: siguen siendo informativos y cualquier modificación debe hacerse manualmente en la biblioteca.
 - `whoKnows` de pistas es texto libre en v1; no se puede inferir de ahí un ID de personaje ni una revelación confirmada.
 - Los movimientos del mundo propuestos o planificados y las escenas pendientes no se convierten automáticamente en sucesos realizados.
 - `sourceExport.generatedAt` solo activa un aviso visual a partir de 14 días; no prueba que el contenido siga vigente. Las propuestas nuevas de mapa, pizarra, escenas e historias requieren las revisiones exportadas y vuelven a verificarlas antes de escribir.
@@ -108,6 +108,12 @@ La interfaz está disponible únicamente para el narrador desde el Resumen de la
 | `create_npc` | `null` | `name`, `summary`, `narratorNotes`, `npcDossier` completo | Crea el recurso canónico y el vínculo privado en una transacción; solo narrador; detecta nombre duplicado; sin modelo PNJ antiguo; `playerVisible` vacío por defecto. |
 | `create_resource` | `null` | `kind`, `name`, `summary`, `narratorNotes`, `metadata` | Crea `location`, `organization`, `artifact` o `document` y lo vincula privado al narrador; valida campos por tipo, evita duplicados activos del propietario y comprueba la localización superior. Los PNJ se crean con `create_npc`. |
 | `update_resource` | `{ kind: "location" | "organization" | "artifact" | "document", id }` | `name`, `summary`, `narratorNotes` y campos tipados bajo `metadata.<dossier>.publicProfile`, `metadata.<dossier>.narrative`, `metadata.<dossier>.sharedFields`; las localizaciones también admiten `metadata.parentLocationId` | El UUID debe resolver a un recurso activo vinculado a esta crónica. Cada campo cambiado requiere su valor anterior en `expected.fields`. La interfaz vuelve a leerlo y muestra antes/después; el servidor compara `expectedUpdatedAt` de forma atómica y devuelve conflicto si hubo una edición concurrente. No cambia visibilidad, audiencia, propietario ni tipo. Para PNJ se usan las operaciones específicas. |
+| `create_temporary_resource_slot` | `null` | `kind`, `label` | Requiere formato 1.4.0. Crea espacio reutilizable privado para uno de los tipos canónicos. No crea una identidad. Revisa duplicados por tipo/nombre. |
+| `update_temporary_resource_slot` | `{ kind: "temporary_resource_slot", id }` | `label` | Requiere `expected.fields: [{field:"slot.label",value:<etiqueta actual>}]`; la API compara la etiqueta anterior atómicamente. No altera instancias ni recursos. |
+| `instantiate_temporary_resource` | `{ kind: "temporary_resource_slot", id }` | `name`, `summary`, `narratorNotes`, `metadata`, `sessionIds`, `sceneIds`, `visibility`, `audienceUserIds` | Requiere valores esperados exactos `slot.kind` y `slot.activeInstanceId:null`. Solo crea en un espacio libre, con UUID canónico nuevo; valida sesiones/escenas en preparación y audiencia activa. La API vuelve a comprobar exclusión mutua y permisos. El JSON no crea/sube imágenes. Si se propone una escena, deben indicarse también sus sesiones. |
+| `attach_temporary_resource` | `{ kind: "temporary_resource_instance", id }` | `sessionIds`, `sceneIds` | Requiere `expected.fields` con `instance.state:"IN_USE"`. Solo añade vínculos; no sustituye los ya existentes. La API valida pertenencia a crónica, estado de sesión y pertenencia de escenas. Para referenciar IDs nuevos, reexportar e importar en otro lote. |
+| `release_temporary_resource` | `{ kind: "temporary_resource_instance", id }` | `state:"RELEASED"` | Requiere estado esperado `IN_USE`. La API impide liberar mientras haya sesiones en preparación. La instancia y su recurso quedan como historial inmutable; reutilizar el espacio crea otro UUID. |
+| `promote_temporary_resource` | `{ kind: "temporary_resource_instance", id }` | `state:"PROMOTED"` | Requiere estado esperado `IN_USE`. Mantiene UUID, contenido y vínculos; pasa a recurso permanente. La API aplica transición condicional para que una acción concurrente no sobrescriba el estado. |
 | `update_npc` | `{ kind: "npc", id }` | nombre, resumen, notas privadas, campos `narrative.<campo>` y campos individuales permitidos `npcDossier.<campo>` (salvo `playerVisible` y dossier completo) | Requiere `expected.updatedAt` más valor anterior exacto por cambio; la exportación 1.3.0 proporciona los valores de ficha editables, pero excluye `playerVisible` y metadatos desconocidos. PNJ activo y vinculado; escritura atómica por endpoint de crónica y validación canónica. Mantiene inalterada la lista `playerVisible`; la vista previa advierte si un campo mecánico modificado ya se comparte. |
 | `update_npc_motivation` | `{ kind: "npc", id }` | solo `narrative.<campo>` | Exige igualmente `expected.updatedAt` y valores anteriores; limita el cambio a narrativa privada del PNJ. |
 | `update_npc_mechanics` | `{ kind: "npc", id }` | `npcDossier.attributes`, `skills`, `disciplines`, `disciplineDetails`, `influence`, `resources` | Exige `expected.updatedAt` y valor previo exacto de cada campo. La API vuelve a validar el recurso activo y la edición atómica; no cambia `playerVisible`, pero la revisión avisa si un campo actualizado está marcado para compartir con jugadores. |
@@ -122,6 +128,50 @@ La interfaz está disponible únicamente para el narrador desde el Resumen de la
 | `create_global_history_entry` | `null` | título, período, fechas estructuradas, categoría, resumen, contenido, procedencia y etiquetas | Crea borrador `narrators_only`, sin vínculos a crónicas, referencias, imagen ni adjuntos. Fechas y contenido comparten validadores y límites con la historia global. No crea un suceso de crónica. |
 | `update_global_history_entry` | `{ kind: "global_history_entry", id }` | mismos campos narrativos/fechas que creación | Requiere `expected.updatedAt` y valor anterior exacto de cada campo. Guardado atómico; conflicto devuelve 409. No admite `status`, `visibility`, `chronicleIds`, `references`, medios ni adjuntos. No edita sucesos de crónica. |
 | `update_story_guide` | `{ kind: "story", id }` | `guide.actions` (1–30 acciones tipadas) | Requiere revisión actual de historia. Acciones 1.1: `add_page`, `update_page`, `add_card`, `update_card`, `move_card`, `add_connection`, `update_connection`, `add_appearance`, `move_appearance`, `link_resource`, `link_story`. Acciones 1.2: además `remove_connection` y `update_card.changes.state="resolved"`. Acciones 1.3: además `unlink_resource`. Conserva datos no mencionados; las expectativas comparan valores exactos. Las etiquetas de conexión pueden ser `""`; sus precondiciones conservan el valor literal exportado. Solo se puede retirar una conexión ya exportada si coinciden UUID, extremos, etiqueta y color; las tarjetas permanecen. `unlink_resource` retira solo la asociación indicada de una tarjeta existente que ya contiene ese UUID; el recurso canónico, sus notas/visibilidad y sus demás asociaciones permanecen intactos. Una rama superada se conserva marcando su tarjeta `resolved` y explicando el reemplazo en `narratorNote`; no se puede descubrir una tarjeta ni reabrir una resuelta mediante esta operación. Las tarjetas nuevas empiezan `hidden` y no aceptan dossier `knowledge`. No admite borrar páginas/tarjetas, desvincular historias ni reemplazar la guía completa. Cada referencia debe apuntar a entidades existentes en la exportación inicial; una página/tarjeta creada en la lista no puede ser referenciada por otra acción del mismo lote. Reexportar para continuar. Una propuesta de guion por historia/lote. |
+
+### Ejemplos de ciclo temporal (propuestas 1.4.0)
+
+Los UUID de ejemplo son ficticios: para un espacio o instancia existente deben copiarse de `temporaryResources[]` de la exportación privada 1.7.0. No se admiten nombres como sustituto de identificadores. Estas operaciones son independientes y requieren exportar/revisar/aprobar cada paso; no se pueden enlazar entidades creadas dentro del mismo lote.
+
+Crear un espacio vacío:
+
+```json
+{
+  "schema": "bloodkeeper.ai-proposals",
+  "schemaVersion": "1.4.0",
+  "chronicleId": "11111111-1111-4111-8111-111111111111",
+  "sourceExport": { "schema": "bloodkeeper.ai-narrative-context", "schemaVersion": "1.7.0", "generatedAt": "2026-12-09T12:00:00.000Z" },
+  "proposals": [{
+    "clientId": "slot-1", "operation": "create_temporary_resource_slot", "target": null, "expected": null,
+    "changes": [{ "field": "kind", "value": "npc" }, { "field": "label", "value": "TEMP — PNJ testigo" }]
+  }]
+}
+```
+
+Instanciar requiere el UUID del espacio y la precondición exacta de que está libre. Las sesiones y escenas deben existir en la crónica y seguir en preparación:
+
+```json
+{
+  "schema": "bloodkeeper.ai-proposals", "schemaVersion": "1.4.0",
+  "chronicleId": "11111111-1111-4111-8111-111111111111",
+  "sourceExport": { "schema": "bloodkeeper.ai-narrative-context", "schemaVersion": "1.7.0", "generatedAt": "2026-12-09T12:00:00.000Z" },
+  "proposals": [{
+    "clientId": "identity-1", "operation": "instantiate_temporary_resource",
+    "target": { "kind": "temporary_resource_slot", "id": "22222222-2222-4222-8222-222222222222" },
+    "expected": { "fields": [{ "field": "slot.kind", "value": "npc" }, { "field": "slot.activeInstanceId", "value": null }] },
+    "changes": [
+      { "field": "name", "value": "Irene, testigo ficticia" },
+      { "field": "summary", "value": "Identidad sintética para una escena de prueba." },
+      { "field": "metadata", "value": { "npcDossier": { "playerVisible": [], "narrative": { "currentDesire": "Proteger un secreto inventado." } } } },
+      { "field": "sessionIds", "value": ["33333333-3333-4333-8333-333333333333"] },
+      { "field": "sceneIds", "value": ["44444444-4444-4444-8444-444444444444"] },
+      { "field": "visibility", "value": "narrator_only" }
+    ]
+  }]
+}
+```
+
+`attach_temporary_resource` apunta a `{kind:"temporary_resource_instance",id:<UUID de instancia>}`, espera `instance.state:"IN_USE"` y añade `sessionIds`/`sceneIds` existentes. Para terminar el uso, `release_temporary_resource` propone `{field:"state",value:"RELEASED"}`; la API lo bloquea si quedan sesiones abiertas. `promote_temporary_resource` cambia ese mismo campo a `PROMOTED` y conserva la identidad y los vínculos. Una etiqueta se cambia mediante `update_temporary_resource_slot`, con `expected.fields` igual a `[{"field":"slot.label","value":"etiqueta exportada"}]`; el endpoint compara el valor anterior atómicamente.
 
 ### Acciones de `update_story_guide`
 

@@ -107,13 +107,27 @@ export class ChronicleResourceController {
     if (visibilityValue === 'selected_players') await transaction.chronicleResourceAudience.createMany({ data: ids.map((userId) => ({ bindingId, userId })) })
   }
 
+  @Get('scene/:sceneId/:resourceId')
+  async readSceneLinked(@Req() req: any, @Param('chronicleId') rawChronicleId: unknown, @Param('sceneId') rawSceneId: unknown, @Param('resourceId') rawResourceId: unknown) {
+    const { chronicleId, ownerId } = await this.access(req, rawChronicleId)
+    const sceneId = id(rawSceneId)
+    const resourceId = id(rawResourceId)
+    const scene = await this.db.chronicleSessionScene.findFirst({ where: { id: sceneId, chronicleId }, select: { id: true } })
+    if (!scene) throw new NotFoundException({ code: 'CHRONICLE_RESOURCE_NOT_FOUND' })
+    const binding = await this.db.chronicleResourceBinding.findUnique({ where: { chronicleId_resourceId: { chronicleId, resourceId } }, include: { audiences: { select: { userId: true } }, directorLinks: { where: { sceneId }, select: { sceneId: true } } } })
+    if (!binding || !['attached', 'archived'].includes(binding.status) || !binding.directorLinks.length) throw new NotFoundException({ code: 'CHRONICLE_RESOURCE_NOT_FOUND' })
+    const resource = await this.db.libraryResource.findFirst({ where: { id: resourceId, ownerId, status: 'active' } })
+    if (!resource) throw new NotFoundException({ code: 'CHRONICLE_RESOURCE_NOT_FOUND' })
+    return response(resource, binding)
+  }
   @Get()
+
   async list(@Req() req: any, @Param('chronicleId') rawChronicleId: unknown, @Query() query: Record<string, unknown>) {
     const { chronicleId, ownerId } = await this.access(req, rawChronicleId)
     const limit = Math.min(Math.max(Number(query.limit) || 25, 1), 100)
     const offset = Math.max(Number(query.offset) || 0, 0)
     const requestedStatus = query.status === 'archived' ? 'archived' : 'attached'
-    const where: any = { ownerId, status: 'active', bindings: { some: { chronicleId, status: requestedStatus } } }
+    const where: any = { ownerId, status: 'active', bindings: { some: { chronicleId, status: requestedStatus } }, OR: [{ temporaryInstance: { is: null } }, { temporaryInstance: { is: { state: 'PROMOTED' } } }] }
     if (query.kind !== undefined) where.kind = kind(query.kind)
     const rows = await this.db.libraryResource.findMany({
       where,
@@ -147,6 +161,8 @@ export class ChronicleResourceController {
     const resourceId = id(rawResourceId)
     const current = await this.linked(ownerId, chronicleId, resourceId)
     if (!current) throw new NotFoundException({ code: 'CHRONICLE_RESOURCE_NOT_FOUND' })
+    const immutable = await this.db.temporaryResourceInstance.findFirst({ where: { resourceId, state: 'RELEASED' }, select: { id: true } })
+    if (immutable) throw new ConflictException({ code: 'TEMPORARY_RESOURCE_HISTORY_IMMUTABLE' })
     let expectedUpdatedAt: Date | undefined
     let patchBody = body
     if (typeof body === 'object' && body !== null && !Array.isArray(body) && Object.hasOwn(body, 'expectedUpdatedAt')) {
@@ -213,6 +229,8 @@ export class ChronicleResourceController {
   async detach(@Req() req: any, @Param('chronicleId') rawChronicleId: unknown, @Param('resourceId') rawResourceId: unknown) {
     const { chronicleId, ownerId } = await this.access(req, rawChronicleId)
     const resourceId = id(rawResourceId)
+    const immutable = await this.db.temporaryResourceInstance.findFirst({ where: { resourceId, state: 'RELEASED' }, select: { id: true } })
+    if (immutable) throw new ConflictException({ code: 'TEMPORARY_RESOURCE_HISTORY_IMMUTABLE' })
     const result = await this.db.chronicleResourceBinding.deleteMany({ where: { chronicleId, resourceId, resource: { ownerId } } })
     if (!result.count) throw new NotFoundException({ code: 'CHRONICLE_RESOURCE_NOT_FOUND' })
     return { detached: true }

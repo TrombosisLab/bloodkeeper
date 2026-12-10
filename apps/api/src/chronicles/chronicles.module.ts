@@ -2,6 +2,7 @@ import {
   Module,
 } from '@nestjs/common'
 import { ChronicleResourceController } from './presentation/chronicle-resource.controller'
+import { TemporaryResourceController } from './presentation/temporary-resource.controller'
 import { StoryGuideResourceController } from './presentation/story-guide-resource.controller'
 import { ChronicleBackdropController } from './presentation/chronicle-backdrop.controller'
 import { ChronicleAssetImageController } from './presentation/chronicle-asset-image.controller'
@@ -318,6 +319,7 @@ import { ChronicleAiProposalAuditController } from './presentation/chronicle-ai-
   ],
   controllers: [
     ChronicleResourceController,
+    TemporaryResourceController,
     StoryGuideResourceController,
     ChronicleBackdropController,
     LibraryResourceController,

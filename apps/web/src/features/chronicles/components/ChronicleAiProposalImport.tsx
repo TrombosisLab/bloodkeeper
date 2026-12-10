@@ -30,6 +30,7 @@ const operationLabels: Record<string, string> = {
   resolve_clue: 'Resolver pista', update_relationship: 'Actualizar relación', update_story_context: 'Actualizar trasfondo de historia', update_story_participant: 'Actualizar perspectiva de participante', update_scene: 'Actualizar escena', update_npc_mechanics: 'Actualizar capacidades de PNJ',
   create_global_history_entry: 'Crear entrada en la historia global', update_global_history_entry: 'Actualizar entrada en la historia global',
   create_world_move: 'Crear movimiento del mundo', create_relationship: 'Crear relación privada', create_knowledge_card: 'Crear tarjeta de conocimiento', link_story_participant: 'Vincular participante a historia', update_story_guide: 'Actualizar mesa de dirección',
+  create_temporary_resource_slot: 'Crear espacio temporal', update_temporary_resource_slot: 'Configurar espacio temporal', instantiate_temporary_resource: 'Crear identidad temporal', attach_temporary_resource: 'Vincular identidad temporal', release_temporary_resource: 'Liberar espacio temporal', promote_temporary_resource: 'Promover identidad temporal',
 }
 const milestoneLabels: Record<ChronicleStoryMilestoneApiKey, string> = {
   hook: 'Gancho', first_turn: 'Primer giro', revelation: 'Revelación', climax: 'Clímax', resolution: 'Resolución',
@@ -52,6 +53,8 @@ const fieldLabels: Record<string, string> = {
   'participant.role': 'Papel', 'participant.objective': 'Objetivo', 'participant.motivation': 'Motivación', 'participant.hiddenInterest': 'Interés oculto', 'participant.knownInformation': 'Información conocida', 'participant.hiddenInformation': 'Información oculta', 'participant.willingness': 'Disposición', 'participant.participationStatus': 'Estado de participación',
   'participant.id': 'Actor', 'participant.kind': 'Tipo de actor', 'participant.linked': 'Vinculado a la historia',
   fromCardId: 'Entidad de origen', toCardId: 'Entidad relacionada', 'card.kind': 'Tipo de tarjeta', 'card.title': 'Título de tarjeta', 'card.summary': 'Resumen', 'card.narratorNote': 'Nota privada', 'card.resourceIds': 'Recursos vinculados',
+  slot: 'Espacio temporal', 'slot.label': 'Nombre del espacio', 'slot.kind': 'Tipo del espacio', 'slot.activeInstanceId': 'Identidad activa', 'instance.state': 'Estado de identidad',
+  sessionIds: 'Sesiones', sceneIds: 'Escenas', visibility: 'Visibilidad', audienceUserIds: 'Jugadores autorizados',
 }
 type WorkspaceBySession = Record<string, Awaited<ReturnType<typeof sessionWorkspaceApi.load>>>
 type LinkedResourcesByScene = Record<string, readonly { readonly id: string; readonly name: string }[] | null>
@@ -61,6 +64,20 @@ type EditableResource = { readonly id: string; readonly kind: string; readonly n
 type ReviewResult = { readonly level: 'ready' | 'blocked' | 'unsupported'; readonly message: string; readonly before?: string; readonly after?: string }
 type AppliedState = Record<string, 'done' | 'failed'>
 type GlobalHistoryState = { readonly canManage: boolean; readonly items: readonly GlobalHistoryEntry[] }
+type TemporaryResourceSlot = { readonly id: string; readonly kind: string; readonly label: string; readonly instances: readonly { readonly id: string; readonly state: 'IN_USE' | 'RELEASED' | 'PROMOTED'; readonly resource: { readonly id: string; readonly name: string; readonly kind?: string; readonly status?: string } }[] }
+async function loadTemporaryResourceSlots(chronicleId: string): Promise<TemporaryResourceSlot[]> {
+  const response = await fetch(`/api/chronicles/${chronicleId}/temporary-resource-slots`, { credentials: 'include', cache: 'no-store', headers: { Accept: 'application/json' } })
+  if (!response.ok) throw new Error('No se pudieron consultar los espacios temporales privados.')
+  const value = await response.json().catch(() => null)
+  if (!Array.isArray(value?.items)) throw new Error('La lista de espacios temporales no es válida.')
+  return value.items.filter((slot: unknown): slot is TemporaryResourceSlot => Boolean(slot) && typeof slot === 'object' && typeof (slot as TemporaryResourceSlot).id === 'string' && Array.isArray((slot as TemporaryResourceSlot).instances))
+}
+async function temporaryResourceRequest<T>(url: string, method: 'POST' | 'PATCH', body: unknown): Promise<T> {
+  const response = await fetch(url, { method, credentials: 'include', headers: { Accept: 'application/json', 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+  const value = await response.json().catch(() => null)
+  if (!response.ok) throw new Error(value?.message || value?.code || `El servidor rechazó la operación temporal (HTTP ${response.status}).`)
+  return value as T
+}
 function createProposalUuid(): string {
   const cryptoApi = globalThis.crypto
   if (typeof cryptoApi.randomUUID === 'function') return cryptoApi.randomUUID()
@@ -195,6 +212,7 @@ function inspectProposal(
   relationSnapshot: RelationSnapshot | null,
   backdropSnapshot: BackdropSnapshot | null,
   globalHistory: GlobalHistoryState | null,
+  temporarySlots: readonly TemporaryResourceSlot[],
 ): ReviewResult {
   if (!proposal.supported) return { level: 'unsupported', message: 'Esta operación está reconocida por el formato, pero todavía no está habilitada para aplicar.' }
   const changes = changesOf(proposal)
@@ -285,6 +303,7 @@ function inspectProposal(
     const resourceId = String(changes.resourceId)
     const resource = resources.get(resourceId)
     if (!resource) return { level: 'blocked', message: 'No se pudo confirmar que el recurso esté activo y vinculado a esta crónica.' }
+    if (temporarySlots.some(slot => slot.instances.some(instance => instance.resource.id === resourceId && instance.state === 'RELEASED'))) return { level: 'blocked', message: 'Una identidad temporal liberada es histórica y no puede volver a vincularse.' }
     if ((linkedResources[scene.id] ?? []).some(item => item.id === resourceId)) return { level: 'blocked', message: 'Ese recurso ya está vinculado a la escena.' }
     if (resource.kind !== changes.resourceKind) return { level: 'blocked', message: 'El tipo del recurso no coincide con la propuesta.' }
     return { level: 'ready', message: `Se vinculará «${resource.name}» con la escena «${scene.title}».`, before: 'Sin vínculo en esta escena', after: resource.name }
@@ -309,6 +328,7 @@ function inspectProposal(
   if (proposal.operation === 'update_resource' && proposal.target) {
     const resource = editableResources.get(proposal.target.id)
     if (!resource || resource.status !== 'active' || resource.kind !== proposal.target.kind) return { level: 'blocked', message: 'El recurso no está activo, vinculado y disponible en esta crónica.' }
+    if (temporarySlots.some(slot => slot.instances.some(instance => instance.resource.id === resource.id && instance.state === 'RELEASED'))) return { level: 'blocked', message: 'La identidad temporal liberada es un registro histórico inmutable.' }
     const parentChange = proposal.changes.find(change => change.field === 'metadata.parentLocationId')
     if (parentChange?.value === resource.id) return { level: 'blocked', message: 'Una localización no puede ser su propia localización superior.' }
     if (typeof parentChange?.value === 'string' && editableResources.get(parentChange.value)?.kind !== 'location') return { level: 'blocked', message: 'La localización superior no está activa y vinculada a esta crónica.' }
@@ -325,6 +345,7 @@ function inspectProposal(
   if ((proposal.operation === 'update_npc' || proposal.operation === 'update_npc_motivation') && proposal.target) {
     const npc = npcResources.get(proposal.target.id)
     if (!npc || npc.status !== 'active') return { level: 'blocked', message: 'El PNJ no existe como recurso canónico activo vinculado a esta crónica.' }
+    if (temporarySlots.some(slot => slot.instances.some(instance => instance.resource.id === npc.id && instance.state === 'RELEASED'))) return { level: 'blocked', message: 'La identidad temporal liberada es un registro histórico inmutable.' }
     if (proposal.expected?.updatedAt !== npc.updatedAt) return { level: 'blocked', message: 'La ficha del PNJ cambió desde la exportación. Vuelve a exportar y revisar.' }
     const narrative = readNpcNarrative(npc.metadata)
     const dossier = readNpcMechanicsDossier(npc.metadata)
@@ -343,6 +364,7 @@ function inspectProposal(
   if (proposal.operation === 'update_npc_mechanics' && proposal.target) {
     const npc = npcResources.get(proposal.target.id)
     if (!npc || npc.status !== 'active' || !npc.updatedAt) return { level: 'blocked', message: 'El PNJ no está activo, vinculado o no se pudo comprobar su revisión.' }
+    if (temporarySlots.some(slot => slot.instances.some(instance => instance.resource.id === npc.id && instance.state === 'RELEASED'))) return { level: 'blocked', message: 'La identidad temporal liberada es un registro histórico inmutable.' }
     if (proposal.expected?.updatedAt !== npc.updatedAt) return { level: 'blocked', message: 'La ficha mecánica cambió desde la exportación. Vuelve a exportar y revisar.' }
     const dossier = readNpcMechanicsDossier(npc.metadata)
     for (const expected of proposal.expected?.fields ?? []) {
@@ -612,6 +634,53 @@ function inspectProposal(
     }
     return { level: 'ready', message: 'Se actualizará únicamente tu mapa privado; no se publicará a jugadores.', before: proposal.changes.map(item => `${item.field}: ${valueLabel(proposal.expected?.fields?.find(value => value.field === item.field)?.value)}`).join('\n'), after: proposal.changes.map(item => `${item.field}: ${valueLabel(item.value)}`).join('\n') }
   }
+  if (proposal.operation === 'create_temporary_resource_slot') {
+    const kind = String(changes.kind)
+    const label = String(changes.label).trim()
+    if (temporarySlots.some(slot => slot.kind === kind && slot.label.trim().toLocaleLowerCase() === label.toLocaleLowerCase())) return { level: 'blocked', message: 'Ya existe un espacio temporal con ese tipo y nombre.' }
+    return { level: 'ready', message: 'Se creará un espacio privado y reutilizable del tipo indicado. No se crea todavía una identidad ni se vincula a jugadores.', before: 'No existe', after: `${kind} · ${label}` }
+  }
+  if (proposal.operation === 'update_temporary_resource_slot' && proposal.target) {
+    const slot = temporarySlots.find(item => item.id === proposal.target?.id)
+    const expectedLabel = proposal.expected?.fields?.find(item => item.field === 'slot.label')?.value
+    if (!slot || slot.label !== expectedLabel) return { level: 'blocked', message: 'El espacio ya no existe o su nombre cambió desde la exportación.' }
+    const label = String(changes.label).trim()
+    if (temporarySlots.some(item => item.id !== slot.id && item.kind === slot.kind && item.label.trim().toLocaleLowerCase() === label.toLocaleLowerCase())) return { level: 'blocked', message: 'Ya existe otro espacio de ese tipo con el nombre propuesto.' }
+    return { level: 'ready', message: 'Se cambiará únicamente la etiqueta del espacio; las identidades históricas no se modifican.', before: slot.label, after: label }
+  }
+  if (proposal.operation === 'instantiate_temporary_resource' && proposal.target) {
+    const slot = temporarySlots.find(item => item.id === proposal.target?.id)
+    const expected = new Map((proposal.expected?.fields ?? []).map(item => [item.field, item.value]))
+    const active = slot?.instances.find(item => item.state === 'IN_USE') ?? null
+    if (!slot) return { level: 'blocked', message: 'El espacio temporal no existe o no pertenece a esta crónica.' }
+    if (slot.kind !== expected.get('slot.kind') || (active?.id ?? null) !== expected.get('slot.activeInstanceId')) return { level: 'blocked', message: 'El tipo o la disponibilidad del espacio cambió desde la exportación.' }
+    if (active) return { level: 'blocked', message: 'El espacio ya tiene una identidad activa; no se sobrescribirá.' }
+    const name = String(changes.name).trim()
+    if ([...resources.values()].some(item => item.kind === slot.kind && item.name.trim().toLocaleLowerCase() === name.toLocaleLowerCase())) return { level: 'blocked', message: `Ya existe un recurso ${slot.kind} con ese nombre. Revisa la identidad antes de crearla.` }
+    const sessionIds = Array.isArray(changes.sessionIds) ? changes.sessionIds as string[] : []
+    const sceneIds = Array.isArray(changes.sceneIds) ? changes.sceneIds as string[] : []
+    if (sessionIds.some(id => !sessions.some(session => session.id === id && session.status === 'preparation'))) return { level: 'blocked', message: 'Una de las sesiones vinculadas ya no está en preparación.' }
+    for (const id of sceneIds) if (!sessionIds.some(sessionId => workspaces[sessionId]?.scenes.some(scene => scene.id === id))) return { level: 'blocked', message: 'Cada escena debe pertenecer a una sesión indicada y accesible.' }
+    return { level: 'ready', message: `Se creará una nueva identidad ${slot.kind} en «${slot.label}». Las instancias liberadas permanecerán intactas; se guardarán visibilidad y vínculos solicitados.`, before: 'Espacio disponible', after: name }
+  }
+  if (proposal.operation === 'attach_temporary_resource' && proposal.target) {
+    const slot = temporarySlots.find(item => item.instances.some(instance => instance.id === proposal.target?.id))
+    const instance = slot?.instances.find(item => item.id === proposal.target?.id)
+    if (!instance || instance.state !== 'IN_USE' || proposal.expected?.fields?.find(item => item.field === 'instance.state')?.value !== 'IN_USE') return { level: 'blocked', message: 'La identidad dejó de estar en uso; no se añadirán vínculos a una instancia histórica.' }
+    const sessionIds = Array.isArray(changes.sessionIds) ? changes.sessionIds as string[] : []
+    const sceneIds = Array.isArray(changes.sceneIds) ? changes.sceneIds as string[] : []
+    if (sessionIds.some(id => !sessions.some(session => session.id === id && session.status === 'preparation'))) return { level: 'blocked', message: 'Una sesión propuesta ya no está en preparación.' }
+    for (const id of sceneIds) if (!sessionIds.some(sessionId => workspaces[sessionId]?.scenes.some(scene => scene.id === id))) return { level: 'blocked', message: 'Una escena no pertenece a las sesiones indicadas o no se pudo cargar.' }
+    return { level: 'ready', message: `Se añadirán vínculos a la identidad activa «${instance.resource.name}». Las escenas deben pertenecer a las sesiones enumeradas.`, before: 'Vínculos existentes conservados', after: `Sesiones: ${sessionIds.length} · escenas: ${sceneIds.length}` }
+  }
+  if (proposal.operation === 'release_temporary_resource' || proposal.operation === 'promote_temporary_resource') {
+    const instanceId = proposal.target?.id
+    const slot = temporarySlots.find(item => item.instances.some(instance => instance.id === instanceId))
+    const instance = slot?.instances.find(item => item.id === instanceId)
+    if (!instance || instance.state !== 'IN_USE' || proposal.expected?.fields?.find(item => item.field === 'instance.state')?.value !== 'IN_USE') return { level: 'blocked', message: 'La identidad ya no está activa; no se cambiará su estado.' }
+    const promote = proposal.operation === 'promote_temporary_resource'
+    return { level: 'ready', message: promote ? 'La identidad conservará su UUID y vínculos al pasar a la biblioteca permanente.' : 'La API impedirá liberar el espacio mientras haya sesiones abiertas; la identidad liberada quedará como historial inmutable.', before: 'IN_USE', after: promote ? 'PROMOTED' : 'RELEASED' }
+  }
   return { level: 'unsupported', message: 'Operación aún no habilitada.' }
 }
 
@@ -624,13 +693,20 @@ function reviewProposals(
   relationSnapshot: RelationSnapshot | null,
   backdropSnapshot: BackdropSnapshot | null,
   globalHistory: GlobalHistoryState | null,
+  temporarySlots: readonly TemporaryResourceSlot[],
 ): Map<string, ReviewResult> {
   const result = new Map<string, ReviewResult>()
   const seen = new Set<string>()
   for (const proposal of proposals) {
-    let review = inspectProposal(proposal, sessions, stories, workspaces, linkedResources, resources, editableResources, npcResources, events, relationSnapshot, backdropSnapshot, globalHistory)
+    let review = inspectProposal(proposal, sessions, stories, workspaces, linkedResources, resources, editableResources, npcResources, events, relationSnapshot, backdropSnapshot, globalHistory, temporarySlots)
     const fields = changesOf(proposal)
-    const duplicateKey = proposal.operation === 'create_scene'
+    const duplicateKey = proposal.operation === 'create_temporary_resource_slot'
+      ? `temporary-slot-label:${String(fields.kind)}:${String(fields.label).trim().toLocaleLowerCase()}`
+      : ['update_temporary_resource_slot', 'instantiate_temporary_resource'].includes(proposal.operation)
+        ? `temporary-slot:${proposal.target?.id}`
+        : ['attach_temporary_resource', 'release_temporary_resource', 'promote_temporary_resource'].includes(proposal.operation)
+          ? `temporary-instance:${proposal.target?.id}`
+      : proposal.operation === 'create_scene'
       ? `scene:${String(fields.sessionId)}:${String(fields.title).trim().toLocaleLowerCase()}`
       : proposal.operation === 'update_scene' ? `scene-update:${proposal.target?.id}`
       : proposal.operation === 'update_session' ? `session:${proposal.target?.id}`
@@ -672,6 +748,7 @@ export function ChronicleAiProposalImport({ chronicle }: { readonly chronicle: C
   const [relationSnapshot, setRelationSnapshot] = useState<RelationSnapshot | null>(null)
   const [backdropSnapshot, setBackdropSnapshot] = useState<BackdropSnapshot | null>(null)
   const [globalHistory, setGlobalHistory] = useState<GlobalHistoryState | null>(null)
+  const [temporarySlots, setTemporarySlots] = useState<readonly TemporaryResourceSlot[]>([])
   const [selected, setSelected] = useState<ReadonlySet<string>>(() => new Set())
   const [applied, setApplied] = useState<AppliedState>({})
   const [busy, setBusy] = useState(false)
@@ -680,12 +757,12 @@ export function ChronicleAiProposalImport({ chronicle }: { readonly chronicle: C
   const [auditHistory, setAuditHistory] = useState<Awaited<ReturnType<typeof auditApi.list>>['items'] | null>(null)
   const [auditLoading, setAuditLoading] = useState(false)
 
-  const reviews = useMemo(() => reviewProposals(document?.proposals ?? [], sessions, stories, workspaces, linkedResources, resources, editableResources, npcResources, events, relationSnapshot, backdropSnapshot, globalHistory), [document, sessions, stories, workspaces, linkedResources, resources, editableResources, npcResources, events, relationSnapshot, backdropSnapshot, globalHistory])
+  const reviews = useMemo(() => reviewProposals(document?.proposals ?? [], sessions, stories, workspaces, linkedResources, resources, editableResources, npcResources, events, relationSnapshot, backdropSnapshot, globalHistory, temporarySlots), [document, sessions, stories, workspaces, linkedResources, resources, editableResources, npcResources, events, relationSnapshot, backdropSnapshot, globalHistory, temporarySlots])
   const selectable = document?.proposals.filter(item => reviews.get(item.clientId)?.level === 'ready' && !applied[item.clientId]) ?? []
   const exportAgeDays = document ? Math.floor((Date.now() - Date.parse(document.sourceExport.generatedAt)) / 86_400_000) : 0
 
   function open() {
-    setDocument(null); setSessions([]); setStories([]); setEvents([]); setWorkspaces({}); setLinkedResources({}); setResources(new Map()); setEditableResources(new Map()); setNpcResources(new Map()); setRelationSnapshot(null); setBackdropSnapshot(null); setGlobalHistory(null); setSelected(new Set()); setApplied({}); setAuditHistory(null); setError('')
+    setDocument(null); setSessions([]); setStories([]); setEvents([]); setWorkspaces({}); setLinkedResources({}); setResources(new Map()); setEditableResources(new Map()); setNpcResources(new Map()); setRelationSnapshot(null); setBackdropSnapshot(null); setGlobalHistory(null); setTemporarySlots([]); setSelected(new Set()); setApplied({}); setAuditHistory(null); setError('')
     dialog.current?.showModal()
   }
   async function loadFile(file: File | undefined) {
@@ -696,7 +773,8 @@ export function ChronicleAiProposalImport({ chronicle }: { readonly chronicle: C
       const parsed = parseProposalDocument(await file.text(), chronicle.id)
       const needsStories = parsed.proposals.some(item => ['update_story_guide', 'update_story', 'update_story_milestone', 'create_story', 'record_consequence', 'resolve_clue', 'update_story_context', 'update_story_participant', 'update_knowledge_card', 'create_knowledge_card', 'link_story_participant', 'link_story_session', 'update_story_session_progress', 'update_story_status'].includes(item.operation))
       const needsEvents = parsed.proposals.some(item => item.operation === 'create_event')
-      const needsNpcs = parsed.proposals.some(item => ['create_npc', 'update_npc', 'update_npc_motivation', 'update_npc_mechanics', 'link_story_participant'].includes(item.operation))
+      const needsTemporaryResources = parsed.proposals.some(item => ['create_temporary_resource_slot', 'update_temporary_resource_slot', 'instantiate_temporary_resource', 'attach_temporary_resource', 'release_temporary_resource', 'promote_temporary_resource', 'update_resource', 'update_npc', 'update_npc_motivation', 'update_npc_mechanics', 'link_resources'].includes(item.operation))
+      const needsNpcs = parsed.proposals.some(item => ['create_npc', 'update_npc', 'update_npc_motivation', 'update_npc_mechanics', 'link_story_participant', 'instantiate_temporary_resource'].includes(item.operation))
       const needsStoryCharacters = parsed.proposals.some(item => item.operation === 'link_story_participant' && changesOf(item)['participant.kind'] === 'character')
       const needsResourceUpdates = parsed.proposals.some(item => item.operation === 'update_resource')
       const needsRelations = parsed.proposals.some(item => ['update_relationship', 'create_relationship'].includes(item.operation))
@@ -716,11 +794,17 @@ export function ChronicleAiProposalImport({ chronicle }: { readonly chronicle: C
         needsGlobalHistory ? globalHistoryGateway.list() : Promise.resolve(null),
         needsStoryCharacters ? chronicleGateway.characters(chronicle.id) : Promise.resolve([]),
       ])
+      const temporarySlotItems = needsTemporaryResources ? await loadTemporaryResourceSlots(chronicle.id) : []
       const knowledgeSceneStoryIds = new Set(parsed.proposals
         .filter(item => ['create_knowledge_card', 'update_knowledge_card'].includes(item.operation) && Array.isArray(changesOf(item)['knowledge.references']) && (changesOf(item)['knowledge.references'] as readonly { kind?: string }[]).some(reference => reference.kind === 'scene'))
         .map(item => item.target?.id).filter((id): id is string => Boolean(id)))
       const storySceneSessionIds = storyPage.items.filter(story => knowledgeSceneStoryIds.has(story.id)).flatMap(story => story.sessions.map(session => session.id))
-      const proposalSceneSessionIds = parsed.proposals.filter(item => item.operation === 'create_scene' || item.operation === 'update_scene' || item.operation === 'link_resources').map(item => String(changesOf(item).sessionId))
+      const proposalSceneSessionIds = parsed.proposals.flatMap(item => {
+        const fields = changesOf(item)
+        if (['create_scene', 'update_scene', 'link_resources'].includes(item.operation)) return [String(fields.sessionId)]
+        if (item.operation === 'instantiate_temporary_resource' || item.operation === 'attach_temporary_resource') return Array.isArray(fields.sessionIds) ? fields.sessionIds.filter((value): value is string => typeof value === 'string') : []
+        return []
+      })
       const sceneSessionIds = [...new Set([...proposalSceneSessionIds, ...storySceneSessionIds])]
       const workspaceEntries = await Promise.all(sceneSessionIds.map(async id => {
         const session = sessionItems.find(item => item.id === id)
@@ -742,7 +826,7 @@ export function ChronicleAiProposalImport({ chronicle }: { readonly chronicle: C
       const linkedByScene = Object.fromEntries(linkedEntries)
       const needsKnowledgeResources = parsed.proposals.some(item => item.operation === 'create_knowledge_card')
       const needsStoryOrganizations = parsed.proposals.some(item => item.operation === 'link_story_participant' && changesOf(item)['participant.kind'] === 'organization')
-      const resourceKinds = [...new Set([...linkItems.map(item => String(changesOf(item).resourceKind)), ...parsed.proposals.filter(item => item.operation === 'create_resource').map(item => String(changesOf(item).kind)), ...parsed.proposals.filter(item => item.operation === 'update_resource').map(item => String(item.target?.kind)), ...(needsNpcs ? ['npc'] : []), ...(needsStoryOrganizations ? ['organization'] : []), ...(needsKnowledgeResources ? ['npc','location','organization','artifact','document'] : []), ...storyGuideResourceKinds(parsed.proposals)])]
+      const resourceKinds = [...new Set([...linkItems.map(item => String(changesOf(item).resourceKind)), ...parsed.proposals.filter(item => item.operation === 'create_resource').map(item => String(changesOf(item).kind)), ...parsed.proposals.filter(item => item.operation === 'update_resource').map(item => String(item.target?.kind)), ...(needsNpcs ? ['npc'] : []), ...temporarySlotItems.map(slot => slot.kind), ...(needsStoryOrganizations ? ['organization'] : []), ...(needsKnowledgeResources ? ['npc','location','organization','artifact','document'] : []), ...storyGuideResourceKinds(parsed.proposals)])]
       const resourcePages = await Promise.all(resourceKinds.map(async kind => {
         const response = await fetch(`/api/library/resources/for-chronicle/${chronicle.id}?kind=${encodeURIComponent(kind)}`, { credentials: 'include', headers: { Accept: 'application/json' } })
         if (!response.ok) return []
@@ -750,7 +834,7 @@ export function ChronicleAiProposalImport({ chronicle }: { readonly chronicle: C
         return Array.isArray(value?.items) ? value.items.filter((item: unknown): item is { id: string; name: string } => Boolean(item) && typeof item === 'object' && typeof (item as { id?: unknown }).id === 'string' && typeof (item as { name?: unknown }).name === 'string').map((item: { id: string; name: string }) => ({ ...item, kind })) : []
       }))
       const editablePages = needsResourceUpdates ? await Promise.all([...new Set(parsed.proposals.filter(item => item.operation === 'update_resource').map(item => String(item.target?.kind)))].map(kind => loadAllEditableResources(chronicle.id, kind))) : []
-      setDocument(parsed); setSessions(sessionItems); setStories(storyPage.items); setEvents(eventItems); setWorkspaces(loadedWorkspaces); setLinkedResources(linkedByScene); setResources(new Map<string, ResourceReference>([...resourcePages.flat().map(item => [item.id, { name: item.name, kind: item.kind }] as const), ...characterItems.filter(item => item.status === 'active').map(item => [item.characterId, { name: item.name, kind: 'character' }] as const)])); setEditableResources(new Map(editablePages.flat().map(item => [item.id, item] as const))); setNpcResources(new Map<string, NpcResource>(npcItems.map(item => [item.id, item] as const))); setRelationSnapshot(relationData); setBackdropSnapshot(backdropData); setGlobalHistory(globalHistoryData ? { canManage: globalHistoryData.canManage, items: globalHistoryData.items } : null)
+      setDocument(parsed); setSessions(sessionItems); setStories(storyPage.items); setEvents(eventItems); setWorkspaces(loadedWorkspaces); setLinkedResources(linkedByScene); setResources(new Map<string, ResourceReference>([...resourcePages.flat().map(item => [item.id, { name: item.name, kind: item.kind }] as const), ...characterItems.filter(item => item.status === 'active').map(item => [item.characterId, { name: item.name, kind: 'character' }] as const)])); setEditableResources(new Map(editablePages.flat().map(item => [item.id, item] as const))); setNpcResources(new Map<string, NpcResource>(npcItems.map(item => [item.id, item] as const))); setRelationSnapshot(relationData); setBackdropSnapshot(backdropData); setGlobalHistory(globalHistoryData ? { canManage: globalHistoryData.canManage, items: globalHistoryData.items } : null); setTemporarySlots(temporarySlotItems)
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'No se pudo leer el archivo de propuestas.')
     } finally { setBusy(false); if (input.current) input.current.value = '' }
@@ -769,7 +853,7 @@ export function ChronicleAiProposalImport({ chronicle }: { readonly chronicle: C
       const batch = await auditApi.detail(chronicle.id, batchId)
       const proposals = buildRecoveryProposals(batch.items)
       if (!proposals.length) throw new Error('No hay actualizaciones aplicadas con valores previos y una revisión posterior disponible para crear una propuesta de recuperación segura. Las creaciones y las operaciones aditivas requieren corrección manual.')
-      const recovery = { schema: 'bloodkeeper.ai-proposals', schemaVersion: document?.schemaVersion ?? '1.0.0', chronicleId: chronicle.id, sourceExport: { schema: 'bloodkeeper.ai-narrative-context', schemaVersion: '1.6.0', generatedAt: new Date().toISOString() }, proposals }
+      const recovery = { schema: 'bloodkeeper.ai-proposals', schemaVersion: document?.schemaVersion ?? '1.0.0', chronicleId: chronicle.id, sourceExport: { schema: 'bloodkeeper.ai-narrative-context', schemaVersion: '1.7.0', generatedAt: new Date().toISOString() }, proposals }
       const url = URL.createObjectURL(new Blob([JSON.stringify(recovery, null, 2)], { type: 'application/json' }))
       const anchor = globalThis.document.createElement('a')
       anchor.href = url; anchor.download = `bloodkeeper-revision-${batchId}.json`; anchor.click(); URL.revokeObjectURL(url)
@@ -798,7 +882,64 @@ export function ChronicleAiProposalImport({ chronicle }: { readonly chronicle: C
       let resultUpdatedAt: string | undefined
       try {
         const fields = changesOf(proposal)
-        if (proposal.operation === 'create_scene') {
+        if (proposal.operation === 'create_temporary_resource_slot') {
+          const currentSlots = await loadTemporaryResourceSlots(chronicle.id)
+          const kind = String(fields.kind), label = String(fields.label).trim()
+          if (currentSlots.some(slot => slot.kind === kind && slot.label.trim().toLocaleLowerCase() === label.toLocaleLowerCase())) throw new Error('Ya existe un espacio temporal con ese tipo y nombre.')
+          await temporaryResourceRequest(`/api/chronicles/${chronicle.id}/temporary-resource-slots`, 'POST', { kind, label })
+          setTemporarySlots(await loadTemporaryResourceSlots(chronicle.id))
+        } else if (proposal.operation === 'update_temporary_resource_slot' && proposal.target) {
+          const base = `/api/chronicles/${chronicle.id}/temporary-resource-slots`
+          const currentSlots = await loadTemporaryResourceSlots(chronicle.id)
+          const slot = currentSlots.find(item => item.id === proposal.target?.id)
+          const expectedLabel = proposal.expected?.fields?.find(item => item.field === 'slot.label')?.value
+          if (!slot || slot.label !== expectedLabel) throw new Error('El nombre del espacio cambió; no se ha modificado.')
+          const label = String(fields.label).trim()
+          if (currentSlots.some(item => item.id !== slot.id && item.kind === slot.kind && item.label.trim().toLocaleLowerCase() === label.toLocaleLowerCase())) throw new Error('Ya existe otro espacio de ese tipo con ese nombre.')
+          await temporaryResourceRequest(`${base}/${slot.id}`, 'PATCH', { label, expectedLabel })
+          setTemporarySlots(await loadTemporaryResourceSlots(chronicle.id))
+        } else if (proposal.operation === 'instantiate_temporary_resource' && proposal.target) {
+          const base = `/api/chronicles/${chronicle.id}/temporary-resource-slots`
+          const currentSlots = await loadTemporaryResourceSlots(chronicle.id)
+          const slot = currentSlots.find(item => item.id === proposal.target?.id)
+          const expected = new Map((proposal.expected?.fields ?? []).map(item => [item.field, item.value]))
+          if (!slot || slot.kind !== expected.get('slot.kind') || (slot.instances.find(item => item.state === 'IN_USE')?.id ?? null) !== expected.get('slot.activeInstanceId')) throw new Error('El espacio temporal cambió desde que revisaste la propuesta.')
+          if (slot.instances.some(item => item.state === 'IN_USE')) throw new Error('El espacio ya tiene una identidad activa; no se sobrescribió.')
+          const sessionIds = Array.isArray(fields.sessionIds) ? fields.sessionIds as string[] : []
+          const sceneIds = Array.isArray(fields.sceneIds) ? fields.sceneIds as string[] : []
+          const currentSessions = await loadAllSessions(chronicle.id)
+          if (sessionIds.some(id => !currentSessions.some(session => session.id === id && session.status === 'preparation'))) throw new Error('Una sesión dejó de estar en preparación.')
+          for (const id of sceneIds) {
+            const parentSession = sessionIds.find(sessionId => workspaces[sessionId]?.scenes.some(scene => scene.id === id))
+            if (!parentSession || !(await sessionWorkspaceApi.load(chronicle.id, parentSession)).scenes.some(scene => scene.id === id)) throw new Error('Una escena ya no pertenece a una sesión válida.')
+          }
+          const currentResources = await loadAllEditableResources(chronicle.id, slot.kind)
+          const name = String(fields.name).trim()
+          if (currentResources.some(item => item.name.trim().toLocaleLowerCase() === name.toLocaleLowerCase())) throw new Error('Ya existe un recurso de ese tipo con ese nombre; no se creó un duplicado.')
+          await temporaryResourceRequest(`${base}/${slot.id}/instances`, 'POST', { kind: slot.kind, name, summary: fields.summary ?? null, narratorNotes: fields.narratorNotes ?? null, metadata: fields.metadata ?? {}, sessionIds, sceneIds, visibility: fields.visibility ?? 'narrator_only', audienceUserIds: fields.audienceUserIds ?? [] })
+          setTemporarySlots(await loadTemporaryResourceSlots(chronicle.id))
+        } else if (proposal.operation === 'attach_temporary_resource' && proposal.target) {
+          const base = `/api/chronicles/${chronicle.id}/temporary-resource-slots`
+          const currentSlots = await loadTemporaryResourceSlots(chronicle.id)
+          const slot = currentSlots.find(item => item.instances.some(instance => instance.id === proposal.target?.id))
+          const instance = slot?.instances.find(item => item.id === proposal.target?.id)
+          if (!slot || !instance || instance.state !== 'IN_USE' || proposal.expected?.fields?.find(item => item.field === 'instance.state')?.value !== 'IN_USE') throw new Error('La identidad dejó de estar activa; no se modificaron sus vínculos.')
+          const sessionIds = Array.isArray(fields.sessionIds) ? fields.sessionIds as string[] : []
+          const sceneIds = Array.isArray(fields.sceneIds) ? fields.sceneIds as string[] : []
+          const currentSessions = await loadAllSessions(chronicle.id)
+          if (sessionIds.some(id => !currentSessions.some(session => session.id === id && session.status === 'preparation'))) throw new Error('Una sesión dejó de estar en preparación.')
+          await temporaryResourceRequest(`${base}/${slot.id}/instances/${instance.id}/attach`, 'POST', { sessionIds, sceneIds })
+          setTemporarySlots(await loadTemporaryResourceSlots(chronicle.id))
+        } else if ((proposal.operation === 'release_temporary_resource' || proposal.operation === 'promote_temporary_resource') && proposal.target) {
+          const base = `/api/chronicles/${chronicle.id}/temporary-resource-slots`
+          const currentSlots = await loadTemporaryResourceSlots(chronicle.id)
+          const slot = currentSlots.find(item => item.instances.some(instance => instance.id === proposal.target?.id))
+          const instance = slot?.instances.find(item => item.id === proposal.target?.id)
+          if (!slot || !instance || instance.state !== 'IN_USE' || proposal.expected?.fields?.find(item => item.field === 'instance.state')?.value !== 'IN_USE') throw new Error('La identidad ya no está activa.')
+          const action = proposal.operation === 'release_temporary_resource' ? 'release' : 'promote'
+          await temporaryResourceRequest(`${base}/${slot.id}/instances/${instance.id}/${action}`, 'POST', {})
+          setTemporarySlots(await loadTemporaryResourceSlots(chronicle.id))
+        } else if (proposal.operation === 'create_scene') {
           const sessionId = String(fields.sessionId)
           const currentSessions = await loadAllSessions(chronicle.id)
           const currentSession = currentSessions.find(item => item.id === sessionId)
@@ -1286,6 +1427,8 @@ export function ChronicleAiProposalImport({ chronicle }: { readonly chronicle: C
           })
         } else if (proposal.operation === 'link_resources' && proposal.target) {
           const sessionId = String(fields.sessionId)
+          const currentSlots = await loadTemporaryResourceSlots(chronicle.id)
+          if (currentSlots.some(slot => slot.instances.some(instance => instance.resource.id === fields.resourceId && instance.state === 'RELEASED'))) throw new Error('Una identidad temporal liberada es un registro histórico y no se puede volver a vincular.')
           const response = await fetch(`/api/chronicles/${chronicle.id}/sessions/${sessionId}/workspace/scenes/${proposal.target.id}/resources`, {
             method: 'POST', credentials: 'include', headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
             body: JSON.stringify({ resourceId: fields.resourceId }),

@@ -18,7 +18,7 @@ test('resource catalog is paginated, owner-scoped, and omits private dossier fie
 
   const result = await controller.catalog(request(ownerId), { status: 'archived', limit: '2', offset: '4' })
   assert.deepEqual(calls, [{
-    where: { ownerId, status: 'archived' },
+    where: { ownerId, status: 'archived', OR: [{ temporaryInstance: { is: null } }, { temporaryInstance: { is: { state: 'PROMOTED' } } }] },
     orderBy: [{ name: 'asc' }, { id: 'asc' }], skip: 4, take: 3,
     select: { id: true, kind: true, name: true, summary: true, status: true, createdAt: true, updatedAt: true },
   }])

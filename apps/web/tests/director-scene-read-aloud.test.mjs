@@ -27,6 +27,6 @@ test('read-aloud text is explicitly authored, exported and copied without surrou
   assert.match(desk, /navigator\.clipboard\.writeText\(text\)/)
   assert.match(desk, /Copiar solo este texto/)
   assert.match(proposal, /'readAloud'/)
-  assert.match(exporter, /schemaVersion: '1\.6\.0'/)
+  assert.match(exporter, /schemaVersion: '1\.7\.0'/)
   assert.match(exporter, /scenes: \(input\.sessionWorkspaces[\s\S]{0,400}\.\.\.scene/)
 })

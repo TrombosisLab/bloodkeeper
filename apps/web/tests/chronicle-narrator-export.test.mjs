@@ -68,7 +68,7 @@ test('JSON 1.6 conserva sesión vinculada, estado y progressNotes por historia',
   const data = input()
   data.stories[0].sessions = [{ id:'session-story-id', sessionNumber:8, title:'El archivo', realDate:null, status:'completed', progressNotes:'La historia descubre el vínculo.' }]
   const json = JSON.parse(buildNarratorJson(data))
-  assert.equal(json.schemaVersion, '1.6.0')
+  assert.equal(json.schemaVersion, '1.7.0')
   assert.deepEqual(json.stories[0].sessions, [{ id:'session-story-id', sessionNumber:8, title:'El archivo', realDate:null, status:'completed', progressNotes:'La historia descubre el vínculo.' }])
   assert.deepEqual(json.stories[0].sessionIds, ['session-story-id'])
 })
@@ -82,7 +82,7 @@ test('la exportación privada incluye capacidades mecánicas de PNJ y excluye cl
   } } }]
   const json = JSON.parse(buildNarratorJson(data))
   const npc = json.narratorNpcs[0]
-  assert.equal(json.schemaVersion, '1.6.0')
+  assert.equal(json.schemaVersion, '1.7.0')
   assert.equal(npc.identity.clan, 'Nosferatu')
   assert.deepEqual(npc.capabilities.attributes, { Fuerza:4, Destreza:3 })
   assert.deepEqual(npc.capabilities.skills, { Pelea:4, Sigilo:5 })
@@ -125,7 +125,7 @@ test('las capacidades mecánicas de PJ son opt-in, allowlist privada y nunca pas
   const json = JSON.parse(buildNarratorJson(data, '2026-12-02T12:00:00.000Z', options))
   const markdown = buildNarratorContext(data, '2026-12-02T12:00:00.000Z', options)
   const character = json.playerCharacters[0]
-  assert.equal(json.schemaVersion, '1.6.0')
+  assert.equal(json.schemaVersion, '1.7.0')
   assert.deepEqual(json.selection, { scope:'complete', includedStoryCount:1, totalStoryCount:1, includedSessionCount:0, totalSessionCount:0, relatedResourcesIncluded:true, npcMechanicsIncluded:true, playerMechanicsIncluded:true, playerCharacterCount:1 })
   assert.deepEqual(Object.keys(character).sort(), ['advantages','attributes','blood','bloodSorceryRituals','damage','disciplines','humanity','id','identity','name','nature','oblivionCeremonies','skillSpecialties','skills','thinBloodAlchemy','thinBloodTraits'].sort())
   assert.deepEqual(character.attributes, { strength:4 })
@@ -293,7 +293,7 @@ test('versioned JSON includes private planning without treating pending scenes a
   data.backdropRevision = 7
   data.privateRelationships = { ownerId:'n', privateMap:{ cards:[], connections:[{ id:'edge-db-id', from:'a', to:'b', direction:'forward', relationType:'alliance', label:'', narrative:{ origin:'favor antiguo', trustLevel:2 } }] } }
   const json = JSON.parse(buildNarratorJson(data, '2026-11-30T00:00:00.000Z'))
-  assert.equal(json.schemaVersion, '1.6.0')
+  assert.equal(json.schemaVersion, '1.7.0')
   assert.equal(json.sessions[0].revision, 4)
   assert.equal(json.sessions[0].narrativeContext.openingHook, 'GANCHO_PRIVADO')
   assert.equal(json.sessions[0].scenes[0].status, 'pending')
@@ -387,6 +387,7 @@ test('authorized load queries only the narrator own private map and never other 
     paths.push(url)
     if (url === '/api/history') return Response.json({ canManage: true, availableChronicles: [], items: [] })
     if (url.endsWith('/notebook')) return Response.json({ canManage: true, viewerUserId: 'n', items: input().notes })
+    if (url.endsWith('/temporary-resource-slots')) return Response.json({ items: [{ id: 'temporary-slot-id', kind: 'npc', label: 'PNJ reutilizable', instances: [{ id: 'temporary-instance-id', state: 'RELEASED', startedAt: '2026-12-01T10:00:00.000Z', releasedAt: '2026-12-01T11:00:00.000Z', resource: { id: 'npc-id', name: 'PNJ QA', summary: 'Testigo', narratorNotes: 'Nota privada de ciclo temporal', metadata: { npcDossier: { narrative: { fears: 'MIEDO' } } }, bindings: [{ visibility: 'narrator_only', audiences: [] }] } }] }] })
     if (url.endsWith('/relationships/me')) return Response.json({ ownerId:'n', privateMap:{ pages:[], cards:[], connections:[] }, sharedMap:{ pages:[], cards:[], connections:[] } })
     if (url.endsWith('/backdrop')) return Response.json({ state:{ version:1, notes:[], groups:[], links:[] }, revision:0 })
     if (url.includes('/stories?')) return Response.json({ items: input().stories, nextOffset: null })
@@ -424,6 +425,8 @@ test('authorized load queries only the narrator own private map and never other 
     assert.equal(loaded.resourceCatalog.find(item => item.id === 'archived-id').status, 'archived')
     assert.equal(exported.resourceCatalog.length, 102)
     assert.equal(exported.resourceCatalog.find(item => item.id === 'unlinked-id').linkedToCurrentChronicle, false)
+    assert.equal(exported.resourceCatalog.find(item => item.id === 'npc-id').temporaryState, 'RELEASED')
+    assert.equal(exported.temporaryResources[0].instances[0].resource.narratorNotes, 'Nota privada de ciclo temporal')
     assert.ok(!JSON.stringify(exported.resourceCatalog).includes('narratorNotes'))
     assert.ok(!JSON.stringify(exported.resourceCatalog).includes('metadata'))
     assert.deepEqual(exported.resources.map(resource => resource.id).sort(), ['artifact-id', 'document-id', 'location-id', 'organization-id'])
@@ -483,7 +486,7 @@ test('AI export v1.4 includes safe NPC updates and the private library catalog',
   data.backdropRevision = 0
   data.privateRelationships = { ownerId: 'n', revision: 0, privateMap: { pages: [], cards: [{ id: 'relation-card-id', title: 'María', kind: 'npc', reference: { type: 'NPC', id: 'npc-id' } }], connections: [] }, sharedMap: { pages: [], cards: [], connections: [] } }
   const json = JSON.parse(buildNarratorJson(data))
-  assert.equal(json.schemaVersion, '1.6.0')
+  assert.equal(json.schemaVersion, '1.7.0')
   assert.deepEqual(json.resourceCatalog, [{ id: 'npc-id', kind: 'npc', name: 'María de los Santos', summary: 'Archivista', status: 'active', createdAt: '2026-12-01T10:00:00.000Z', updatedAt: '2026-12-03T10:00:00.000Z', linkedToCurrentChronicle: true }])
   assert.ok(!JSON.stringify(json.resourceCatalog).includes('NO_CATALOG'))
   assert.equal(json.narratorNpcs[0].updatedAt, data.narratorNpcs[0].updatedAt)
@@ -502,6 +505,17 @@ test('AI export v1.4 includes safe NPC updates and the private library catalog',
   assert.equal(json.privateRelationships.cards[0].id, 'relation-card-id')
 })
 
+test('JSON 1.7 conserva el ciclo de vida temporal y marca sus identidades en el catálogo', () => {
+  const data = input()
+  data.resourceCatalog = [{ id: 'temporary-resource-id', kind: 'npc', name: 'Púa', summary: 'Testigo', status: 'active', createdAt: '2026-12-09T10:00:00.000Z', updatedAt: '2026-12-09T10:05:00.000Z', linkedToCurrentChronicle: true }]
+  data.temporaryResources = [{ id: 'temporary-slot-id', kind: 'npc', label: 'Testigos temporales', instances: [{ id: 'temporary-instance-id', state: 'RELEASED', startedAt: '2026-12-08T10:00:00.000Z', releasedAt: '2026-12-08T12:00:00.000Z', resource: { id: 'temporary-resource-id', name: 'Púa', summary: 'Testigo', narratorNotes: 'No mostrar a jugadores', metadata: { npcDossier: { skills: { stealth: 2 } } }, bindings: [{ visibility: 'narrator_only', audiences: [] }] } }] }]
+  const json = JSON.parse(buildNarratorJson(data))
+  assert.equal(json.schemaVersion, '1.7.0')
+  assert.deepEqual(json.temporaryResources[0].instances[0], { id: 'temporary-instance-id', state: 'RELEASED', startedAt: '2026-12-08T10:00:00.000Z', releasedAt: '2026-12-08T12:00:00.000Z', promotedAt: null, resource: { id: 'temporary-resource-id', name: 'Púa', summary: 'Testigo', narratorNotes: 'No mostrar a jugadores', metadata: { npcDossier: { skills: { stealth: 2 } } }, bindings: [{ visibility: 'narrator_only', audienceUserIds: [] }] } })
+  assert.equal(json.resourceCatalog[0].temporarySlotId, 'temporary-slot-id')
+  assert.equal(json.resourceCatalog[0].temporaryState, 'RELEASED')
+})
+
 test('a related NPC referenced only by a story is exported under narratorNpcs, never as a generic resource', async () => {
   const original = globalThis.fetch
   const story = input().stories[0]
@@ -509,6 +523,7 @@ test('a related NPC referenced only by a story is exported under narratorNpcs, n
   globalThis.fetch = async url => {
     if (url === '/api/history') return Response.json({ canManage: true, availableChronicles: [], items: [] })
     if (url.endsWith('/notebook')) return Response.json({ canManage: true, viewerUserId: 'n', items: [] })
+    if (url.endsWith('/temporary-resource-slots')) return Response.json({ items: [] })
     if (url.endsWith('/relationships/me')) return Response.json({ ownerId: 'n', revision: 0, privateMap: { pages: [], cards: [], connections: [] }, sharedMap: { pages: [], cards: [], connections: [] } })
     if (url.endsWith('/backdrop')) return Response.json({ revision: 0, state: { version: 1, notes: [], groups: [], links: [] } })
     if (url.includes('/sessions?limit=50&offset=0')) return Response.json({ items: [], nextOffset: null })

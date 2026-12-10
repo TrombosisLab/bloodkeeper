@@ -59,6 +59,7 @@ test('chronicle resource update changes global data and binding in one transacti
         return current()
       },
     },
+    temporaryResourceInstance: { async findFirst() { return null } },
     async $transaction(callback) {
       calls.push(['transaction'])
       return callback(transaction)
@@ -93,6 +94,7 @@ test('chronicle resource update rejects a concurrent edit using the expected upd
   const current = { ...resource, bindings: [binding] }
   const database = {
     libraryResource: { async findFirst() { return current } },
+    temporaryResourceInstance: { async findFirst() { return null } },
     async $transaction(callback) {
       return callback({ libraryResource: { async updateMany(input) { calls.push(input); return { count: 0 } } } })
     },
@@ -119,6 +121,7 @@ test('chronicle resource update returns the guarded row without changing its bin
   let lookupCount = 0
   const database = {
     libraryResource: { async findFirst() { lookupCount += 1; return { ...(lookupCount === 1 ? resource : updated), bindings: [binding] } } },
+    temporaryResourceInstance: { async findFirst() { return null } },
     async $transaction(callback) {
       return callback({ libraryResource: {
         async updateMany(input) { calls.push(input); return { count: 1 } },
@@ -138,6 +141,7 @@ test('chronicle resource update rejects a location parent that is not active and
   const location = { ...resource, kind: 'LOCATION', bindings: [binding] }
   const database = {
     libraryResource: { async findFirst(input) { return input.select ? null : location } },
+    temporaryResourceInstance: { async findFirst() { return null } },
     async $transaction() { throw new Error('The update transaction must not run for an invalid parent.') },
   }
   const participants = { async findActiveMembership() { return { role: 'narrator' } } }
