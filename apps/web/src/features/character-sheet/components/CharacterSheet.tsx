@@ -114,6 +114,7 @@ interface CharacterSheetProps {
   ) => Promise<void>
   canEmbrace?: boolean
   readOnly?: boolean
+  canResolveInitialVampireTransition?: boolean
 }
 
 type CharacterSheetSection =
@@ -185,6 +186,7 @@ export function CharacterSheet({
   onIdentitySave,
   canEmbrace = false,
   readOnly = false,
+  canResolveInitialVampireTransition = false,
 }: CharacterSheetProps) {
   const persisted =
     model !== undefined
@@ -724,21 +726,21 @@ export function CharacterSheet({
               />
             ) : null}
 
-            {characterId && !readOnly ? (
-              <>
-                {model?.profilePhase === 'TRANSITIONAL_VAMPIRE' &&
+            {characterId &&
+            (!readOnly || canResolveInitialVampireTransition) &&
+            model?.profilePhase === 'TRANSITIONAL_VAMPIRE' &&
                 model.status !== 'archived' &&
                 transition !== undefined &&
                 transition !== null &&
                 onStateReload !== undefined ? (
-                  <PersistedInitialVampireTransition
-                    transition={transition}
-                    onResolved={onStateReload}
-                  />
-                ) : null}
+              <PersistedInitialVampireTransition
+                transition={transition}
+                onResolved={onStateReload}
+              />
+            ) : null}
 
-                <PersistedCharacterLifecycle characterId={characterId} />
-              </>
+            {characterId && !readOnly ? (
+              <PersistedCharacterLifecycle characterId={characterId} />
             ) : null}
           </section>
         ) : null}
