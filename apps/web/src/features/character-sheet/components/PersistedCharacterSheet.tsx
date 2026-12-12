@@ -68,6 +68,7 @@ interface PersistedCharacterSheetProps {
   profilePhaseGateway?: CharacterProfilePhaseGateway
   canEmbrace?: boolean
   readOnly?: boolean
+  canResolveInitialVampireTransition?: boolean
 }
 
 type LoadState =
@@ -119,6 +120,7 @@ export function PersistedCharacterSheet({
   profilePhaseGateway,
   canEmbrace,
   readOnly = false,
+  canResolveInitialVampireTransition = false,
 }: PersistedCharacterSheetProps) {
   const resolvedGateway =
     useMemo(
@@ -320,6 +322,7 @@ export function PersistedCharacterSheet({
           canEmbrace ??
           (!readOnly && loadState.model.chronicleId === null)
         }
+        canResolveInitialVampireTransition={canResolveInitialVampireTransition}
         onNarrativeSave={
           readOnly ||
           loadState.model.status === 'archived'

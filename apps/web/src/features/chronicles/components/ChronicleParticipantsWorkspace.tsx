@@ -449,6 +449,7 @@ export function ChronicleParticipantsWorkspace({
                   gateway={characterReadGateways.character}
                   canEmbrace={canManage}
                   profilePhaseGateway={characterReadGateways.profilePhase}
+                  canResolveInitialVampireTransition={canManage}
                   readOnly
                 />
               </section>
