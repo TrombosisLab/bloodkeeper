@@ -447,6 +447,7 @@ export function ChronicleParticipantsWorkspace({
                   characterId={openedCharacterId}
                   portraitReadImageUrl={`/api/chronicles/${encodeURIComponent(chronicleId)}/assets/CHARACTER/${encodeURIComponent(openedCharacterId)}/image`}
                   gateway={characterReadGateways.character}
+                  canEmbrace={canManage}
                   profilePhaseGateway={characterReadGateways.profilePhase}
                   readOnly
                 />

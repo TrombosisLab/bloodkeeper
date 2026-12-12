@@ -112,6 +112,7 @@ interface CharacterSheetProps {
   onIdentitySave?: (
     identity: CharacterIdentityEditableFields,
   ) => Promise<void>
+  canEmbrace?: boolean
   readOnly?: boolean
 }
 
@@ -182,6 +183,7 @@ export function CharacterSheet({
   onStateReload,
   onNarrativeSave,
   onIdentitySave,
+  canEmbrace = false,
   readOnly = false,
 }: CharacterSheetProps) {
   const persisted =
@@ -710,18 +712,20 @@ export function CharacterSheet({
               />
             ) : null}
 
+            {characterId &&
+            canEmbrace &&
+            model?.profilePhase === 'HUMAN' &&
+            model.status !== 'archived' &&
+            onStateReload !== undefined ? (
+              <PersistedCharacterEmbrace
+                characterId={characterId}
+                revision={model.revision}
+                onEmbraced={onStateReload}
+              />
+            ) : null}
+
             {characterId && !readOnly ? (
               <>
-                {model?.profilePhase === 'HUMAN' &&
-                model.status !== 'archived' &&
-                onStateReload !== undefined ? (
-                  <PersistedCharacterEmbrace
-                    characterId={characterId}
-                    revision={model.revision}
-                    onEmbraced={onStateReload}
-                  />
-                ) : null}
-
                 {model?.profilePhase === 'TRANSITIONAL_VAMPIRE' &&
                 model.status !== 'archived' &&
                 transition !== undefined &&

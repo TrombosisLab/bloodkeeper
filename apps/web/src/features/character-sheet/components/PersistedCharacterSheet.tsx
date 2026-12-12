@@ -66,6 +66,7 @@ interface PersistedCharacterSheetProps {
   gateway?: Pick<CharacterDraftGateway, 'load'>
   narrativeGateway?: Pick<CharacterDraftGateway, 'update'>
   profilePhaseGateway?: CharacterProfilePhaseGateway
+  canEmbrace?: boolean
   readOnly?: boolean
 }
 
@@ -116,6 +117,7 @@ export function PersistedCharacterSheet({
   gateway,
   narrativeGateway,
   profilePhaseGateway,
+  canEmbrace,
   readOnly = false,
 }: PersistedCharacterSheetProps) {
   const resolvedGateway =
@@ -314,6 +316,10 @@ export function PersistedCharacterSheet({
         model={loadState.model}
         portraitReadImageUrl={portraitReadImageUrl}
         readOnly={readOnly}
+        canEmbrace={
+          canEmbrace ??
+          (!readOnly && loadState.model.chronicleId === null)
+        }
         onNarrativeSave={
           readOnly ||
           loadState.model.status === 'archived'
