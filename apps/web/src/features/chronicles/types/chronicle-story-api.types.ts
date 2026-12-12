@@ -12,6 +12,7 @@ export type ChronicleStoryApiType =
 export type ChronicleStoryApiVisibility =
   | 'narrator_only'
   | 'chronicle_participants'
+  | 'selected_players'
 
 export type ChronicleStoryNarrativeParticipantKind = 'character' | 'npc' | 'organization'
 
@@ -130,6 +131,7 @@ export interface ChronicleStoryApiSnapshot {
   readonly narrativeContext: ChronicleStoryNarrativeContext | null
   readonly sharedSummary: string | null
   readonly visibility: ChronicleStoryApiVisibility
+  readonly audienceUserIds: readonly string[]
   readonly status: ChronicleStoryApiStatus
   readonly sortOrder: number
   readonly revision: number
@@ -247,6 +249,7 @@ export interface CreateChronicleStoryApiRequest {
   readonly narrativeContext?: ChronicleStoryNarrativeContext | null
   readonly sharedSummary: string | null
   readonly visibility: ChronicleStoryApiVisibility
+  readonly audienceUserIds?: readonly string[]
 }
 
 export interface UpdateChronicleStoryApiRequest {
@@ -260,6 +263,7 @@ export interface UpdateChronicleStoryApiRequest {
   readonly narrativeContext?: ChronicleStoryNarrativeContext | null
   readonly sharedSummary?: string | null
   readonly visibility?: ChronicleStoryApiVisibility
+  readonly audienceUserIds?: readonly string[]
 }
 
 export interface ReplaceChronicleStoryContextApiRequest {

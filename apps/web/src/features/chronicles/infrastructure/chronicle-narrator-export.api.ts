@@ -251,8 +251,8 @@ export async function loadNarratorExport(chronicle: ChronicleApiSnapshot, signal
     sessionWorkspaces.push({ ...workspace, scenes })
   }
   const resourceIds = [...new Set([
-    ...stories.flatMap(story => story.narratorGuide?.cards.flatMap(card => card.resourceIds ?? []) ?? []),
-    ...backdrop.state.notes.flatMap(note => note.worldMove?.actor && (note.worldMove.actor.kind === 'resource' || note.worldMove.actor.kind === 'library') ? [note.worldMove.actor.id] : []),
+    ...stories.flatMap(story => (story.narratorGuide?.cards ?? []).flatMap(card => card.resourceIds ?? [])),
+    ...(backdrop.state.notes ?? []).flatMap(note => note.worldMove?.actor && (note.worldMove.actor.kind === 'resource' || note.worldMove.actor.kind === 'library') ? [note.worldMove.actor.id] : []),
     ...sessionWorkspaces.flatMap(workspace => workspace.scenes.flatMap(scene => scene.resourceIds ?? [])),
   ])]
   if (resourceIds.length > 200) throw new Error('La exportación supera 200 recursos relacionados; no se genera un documento parcial.')

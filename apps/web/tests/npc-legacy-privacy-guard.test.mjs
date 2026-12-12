@@ -3,15 +3,17 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 
 const dossier = readFileSync(new URL('../src/features/resources/components/GlobalNpcDossier.tsx', import.meta.url), 'utf8')
+const mechanics = readFileSync(new URL('../src/features/resources/domain/npc-dossier-mechanics.mjs', import.meta.url), 'utf8')
 
 test('una lista explícitamente vacía no recupera campos visibles por defecto', () => {
-  assert.match(dossier, /playerVisible:Array\.isArray\(value\.playerVisible\)\?list\('playerVisible'\):blank\.playerVisible/)
-  assert.doesNotMatch(dossier, /playerVisible:list\('playerVisible'\)\.length\?/)
+  assert.match(dossier, /playerVisible:\s*Array\.isArray\(value\.playerVisible\)\s*\?\s*list\('playerVisible'\)\s*:\s*blank\.playerVisible/)
+  assert.doesNotMatch(dossier, /playerVisible:\s*list\('playerVisible'\)\.length\s*\?/)
 })
 
-test('el dossier conserva y muestra el detalle de disciplinas', () => {
-  assert.match(dossier, /disciplineDetails:readDisciplineDetails\(value\.disciplineDetails\)/)
-  assert.match(dossier, /const normalized=\{\.\.\.profile,/)
-  assert.match(dossier, /profile\.disciplineDetails\.map/)
-  assert.match(dossier, /discipline\.powers/)
+test('el dossier normaliza y presenta disciplinas nuevas y heredadas', () => {
+  assert.match(dossier, /readNpcDisciplineEntries\(value\)/)
+  assert.match(dossier, /<NpcMechanicsEditor value=\{profile\}/)
+  assert.match(mechanics, /if \(Array\.isArray\(dossier\?\.disciplineEntries\)\)/)
+  assert.match(mechanics, /if \(Array\.isArray\(dossier\?\.disciplineDetails\)\)/)
+  assert.match(mechanics, /disciplineEntries\.map/)
 })

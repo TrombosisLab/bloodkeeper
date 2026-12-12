@@ -1,7 +1,15 @@
 import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent } from 'react'
 import { sessionWorkspaceApi, type SessionWorkspaceScene } from '../infrastructure/chronicle-session-workspace.api.ts'
+import { DiceRollPanel } from '../../dice/components/DiceRollPanel'
+import { DiceHistoryPanel } from '../../dice/components/DiceHistoryPanel'
+import { useDiceReveal } from '../../dice/reveal/DiceReveal'
+import { bloodkeeperReveal } from '../../dice/reveal/presentation.mjs'
 import './director-desk.css'
 import { DirectorResourceSheet } from './DirectorResourceSheet'
+import { parseSceneSuggestedRolls, type SceneRollSuggestion } from '../domain/scene-suggested-rolls.mjs'
+import { resolveSceneDynamicRoll } from '../domain/scene-suggested-roll-resolver.mjs'
+import { readSceneResource } from './director-resource-reader.mjs'
+import { createChronicleCharacterReadGateways } from '../../character-sheet/infrastructure/chronicle-character-read.api'
 
 const types = { npc: 'PNJ', location: 'Localización', artifact: 'Objeto', document: 'Documento', organization: 'Organización' }
 type Kind = keyof typeof types
@@ -33,6 +41,15 @@ export function DirectorDesk({ chronicleId, sessionId, editable, onBack }: DeskP
   const [notice, inform] = useState('')
   const [attempt, retry] = useState(0)
   const [activeTab, setActiveTab] = useState<SceneTab>('direction')
+  const [diceLauncherOpen, setDiceLauncherOpen] = useState(false)
+  const [selectedRoll, setSelectedRoll] = useState<SceneRollSuggestion | null>(null)
+  const [selectedPreset, setSelectedPreset] = useState<{ pool: number; hunger: number; difficulty?: number; description: string; visibility: 'private' | 'contextual' } | null>(null)
+  const [rollLoadingId, setRollLoadingId] = useState<string | null>(null)
+  const [rollError, setRollError] = useState('')
+  const rollRequest = useRef(0)
+  const rollController = useRef<AbortController | null>(null)
+  const [diceHistoryReload, setDiceHistoryReload] = useState(0)
+  const reveal = useDiceReveal(JSON.stringify([chronicleId, sessionId, id]), 'director-manual', diceLauncherOpen, () => setDiceLauncherOpen(false))
   const [resourceSummaries, setResourceSummaries] = useState<Record<string, readonly Resource[]>>({})
   const sceneDialog = useRef<HTMLDialogElement>(null)
   const dialogTrigger = useRef<HTMLElement | null>(null)
@@ -89,6 +106,39 @@ export function DirectorDesk({ chronicleId, sessionId, editable, onBack }: DeskP
     finally { lock.current = false; setBusy(false) }
   }
   const scene = scenes?.find(s => s.id === id)
+  const suggestedRolls = parseSceneSuggestedRolls(scene?.narrativeContext?.suggestedRolls)
+  useEffect(() => {
+    rollRequest.current += 1
+    rollController.current?.abort()
+    rollController.current = null
+    setSelectedRoll(null); setSelectedPreset(null); setRollLoadingId(null); setRollError(''); setDiceLauncherOpen(false)
+  }, [chronicleId, sessionId, id])
+  async function launchSuggestedRoll(roll: SceneRollSuggestion) {
+    const requestId = ++rollRequest.current
+    rollController.current?.abort()
+    setSelectedRoll(roll); setSelectedPreset(null); setRollError(''); setDiceLauncherOpen(false)
+    if (roll.mode === 'static') {
+      setSelectedPreset({ pool: roll.pool, hunger: roll.hunger, ...(roll.difficulty === undefined ? {} : { difficulty: roll.difficulty }), description: roll.description ?? roll.title, visibility: roll.visibility })
+      setDiceLauncherOpen(true)
+      return
+    }
+    const controller = new AbortController()
+    rollController.current = controller
+    setRollLoadingId(roll.id)
+    try {
+      if (!scene) throw new Error('Selecciona una escena antes de preparar la tirada.')
+      const actor = roll.actorKind === 'npc'
+        ? await readSceneResource(chronicleId, scene.id, { id: roll.actorId, kind: 'npc' }, controller.signal)
+        : await createChronicleCharacterReadGateways(chronicleId).character.load(roll.actorId)
+      if (requestId !== rollRequest.current || controller.signal.aborted) return
+      setSelectedPreset(resolveSceneDynamicRoll(roll, actor))
+      setDiceLauncherOpen(true)
+    } catch (reason) {
+      if (requestId === rollRequest.current && !controller.signal.aborted) setRollError(reason instanceof Error ? reason.message : 'No se pudo leer la ficha actual.')
+    } finally {
+      if (requestId === rollRequest.current) setRollLoadingId(null)
+    }
+  }
   const sceneIndex = scenes?.findIndex(item => item.id === id) ?? -1
   const resourceUrl = scene ? `/api/chronicles/${chronicleId}/sessions/${sessionId}/workspace/scenes/${scene.id}/resources` : ''
   const onResourcesChange = useCallback((items: readonly Resource[]) => {
@@ -160,7 +210,7 @@ export function DirectorDesk({ chronicleId, sessionId, editable, onBack }: DeskP
           {activeTab === 'locations' && <section className="director-tab-content" aria-label="Localizaciones"><SceneResources key={scene.id} chronicleId={chronicleId} sceneId={scene.id} url={resourceUrl} editable={editable} onBusy={setBusy} onLinksChange={onResourcesChange} category="location" addEnabled={false}/></section>}
           {activeTab === 'clues' && <section className="director-tab-content" aria-label="Pistas"><SceneField title="Disponibilidad de pistas" value={scene.narrativeContext?.clueAvailability}/><SceneResources key={scene.id} chronicleId={chronicleId} sceneId={scene.id} url={resourceUrl} editable={editable} onBusy={setBusy} onLinksChange={onResourcesChange} category="clue" addEnabled={false}/></section>}
           {activeTab === 'npcs' && <section className="director-tab-content" aria-label="PNJ"><SceneResources key={scene.id} chronicleId={chronicleId} sceneId={scene.id} url={resourceUrl} editable={editable} onBusy={setBusy} onLinksChange={onResourcesChange} category="npc" addEnabled={false}/></section>}
-          {activeTab === 'rolls' && <section className="director-tab-content" aria-label="Tiradas"><SceneField title="Tiradas sugeridas" value={scene.narrativeContext?.suggestedRolls}/></section>}
+          {activeTab === 'rolls' && <section className="director-tab-content" aria-label="Tiradas">{suggestedRolls.length ? <section className="director-roll-suggestions"><h3>Tiradas sugeridas</h3><ul>{suggestedRolls.map(roll => <li key={roll.id}><div><strong>{roll.title}</strong><span>{roll.mode === 'static' ? `${roll.pool} dados · Hambre ${roll.hunger}` : `Reserva dinámica${roll.reserveHint ? ` · orientativa ${roll.reserveHint}` : ''} · ${roll.actorKind === 'npc' ? 'PNJ' : 'PJ'}`}{roll.difficulty ? ' · Dificultad ' + roll.difficulty : ''}</span></div><button type="button" className="director-primary" disabled={rollLoadingId !== null} onClick={() => void launchSuggestedRoll(roll)}>{rollLoadingId === roll.id ? 'Leyendo ficha…' : 'Preparar tirada'}</button></li>)}</ul></section> : <SceneField title="Tiradas sugeridas" value={scene.narrativeContext?.suggestedRolls}/>}<p>Las tiradas se preparan y registran con el motor V5 existente. Las sugerencias antiguas en texto siguen disponibles como referencia.</p>{rollError ? <p role="alert">{rollError}</p> : null}<button type="button" className="director-primary" onClick={() => { rollRequest.current += 1; rollController.current?.abort(); setSelectedRoll(null); setSelectedPreset(null); setRollError(''); setDiceLauncherOpen(true) }}>Preparar tirada libre</button>{diceLauncherOpen ? <DiceRollPanel key={selectedRoll?.id ?? 'scene-free-roll'} mode="manual" manualTitle={selectedRoll?.title ?? 'Tirada de escena'} manualSubtitle="Revisa la reserva sugerida y conserva el control antes de lanzar." manualPreset={selectedPreset ?? { pool: 3, hunger: 0, description: scene.title }} chronicleId={chronicleId} sessionId={sessionId} onRollCompleted={() => setDiceHistoryReload(value => value + 1)} onReveal={result => reveal.present(bloodkeeperReveal('character', result))} /> : null}<div key={diceHistoryReload}><DiceHistoryPanel chronicleId={chronicleId} sessionId={sessionId} contextLabel="Historial de tiradas de la sesión" /></div>{reveal.overlay}</section>}
           {activeTab === 'consequences' && <section className="director-tab-content" aria-label="Consecuencias"><SceneField title="Consecuencias del éxito" value={scene.narrativeContext?.successConsequences}/><SceneField title="Consecuencias del fallo" value={scene.narrativeContext?.failureConsequences}/><SceneField title="Complicaciones" value={scene.narrativeContext?.complications}/></section>}
           {activeTab === 'resources' && <section className="director-tab-content" aria-label="Recursos"><SceneResources key={scene.id} chronicleId={chronicleId} sceneId={scene.id} url={resourceUrl} editable={editable} onBusy={setBusy} onLinksChange={onResourcesChange} category="all" addEnabled/></section>}
         </div>
@@ -175,6 +225,7 @@ function SceneField({ title, value }: { title: string; value?: string | null }) 
 }
 function SceneResources({ url, chronicleId, sceneId, editable, onBusy, onLinksChange, category, addEnabled }: { url: string; chronicleId:string; sceneId:string; editable: boolean; onBusy:(busy:boolean)=>void; onLinksChange:(items:readonly Resource[])=>void; category:'all'|'location'|'clue'|'npc'; addEnabled:boolean }) {
   const [links, setLinks] = useState<Resource[] | null>(null)
+  const sessionId = new URL(url, window.location.origin).pathname.split('/sessions/')[1]?.split('/')[0] ?? ''
   const [opened, setOpened] = useState<Resource | null>(null)
   const [mode, setMode] = useState<'existing'|'new'|null>(null)
   const [kind, setKind] = useState<Kind>('npc')
@@ -210,7 +261,7 @@ function SceneResources({ url, chronicleId, sceneId, editable, onBusy, onLinksCh
     lock.current=true;setBusy(true);onBusy(true);fail('');inform('')
     try {
       const item=await request<Resource>(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})
-      setLinks(prev=>{const next=[...(prev??[]).filter(x=>x.id!==item.id),item];onLinksChange(next);return next});setMode(null);setName('');setNote('');search('')
+      const next=[...(links??[]).filter(x=>x.id!==item.id),item];setLinks(next);onLinksChange(next);setMode(null);setName('');setNote('');search('')
       inform(item.name+' se ha añadido a la escena.')
       window.dispatchEvent(new CustomEvent('bk:scene-resource-attached',{detail:{chronicleId,kind:item.kind}}))
     } catch(e){fail(e instanceof Error ? e.message : 'No se pudo guardar.')}
@@ -220,7 +271,7 @@ function SceneResources({ url, chronicleId, sceneId, editable, onBusy, onLinksCh
   const categoryEmpty = category === 'location' ? 'No hay localizaciones vinculadas.' : category === 'npc' ? 'No hay PNJ vinculados.' : category === 'clue' ? 'No hay pistas, documentos u objetos vinculados.' : 'Sin recursos vinculados.'
   return <div className="director-resources">
     {listError ? <p role="alert">No se pudieron leer los vínculos. <button onClick={()=>retry(n=>n+1)}>Reintentar</button></p> : links === null ? <p role="status">Cargando recursos…</p> : visibleLinks.length ? <ul className="director-reading-links">{visibleLinks.map(r=><li key={r.id}><button type="button" aria-haspopup="dialog" onClick={()=>setOpened(r)}><span><small>{types[r.kind]}</small><strong>{r.name}</strong></span><span>Ver ficha ›</span></button></li>)}</ul> : <p>{categoryEmpty}</p>}
-    {opened && <DirectorResourceSheet key={opened.id} chronicleId={chronicleId} sceneId={sceneId} resource={opened} kindLabel={types[opened.kind]} onDismiss={()=>setOpened(null)}/>}
+    {opened && <DirectorResourceSheet key={opened.id} chronicleId={chronicleId} sessionId={sessionId} sceneId={sceneId} resource={opened} kindLabel={types[opened.kind]} onDismiss={()=>setOpened(null)}/>}
     <div role="status">{message}</div>
     {editable && addEnabled && links && !mode && <button type="button" className="director-primary" onClick={()=>{setMode('existing');fail('');inform('')}}>＋ Añadir a la escena</button>}
     {editable && addEnabled && mode && <fieldset disabled={busy}><legend>Añadir a la escena</legend>

@@ -31,7 +31,7 @@ import './dice-roll-panel.css'
 
 interface DiceRollPanelProps {
   readonly mode: 'manual' | 'character'
-  readonly manualPreset?: { readonly pool: number; readonly hunger: number; readonly description?: string }
+  readonly manualPreset?: { readonly pool: number; readonly hunger: number; readonly difficulty?: number; readonly description?: string; readonly visibility?: 'contextual' | 'private' }
   readonly manualTitle?: string
   readonly manualSubtitle?: string
   readonly onRollCompleted?: () => void
@@ -188,10 +188,10 @@ export function DiceRollPanel({
   const [hunger, setHunger] = useState(String(manualPreset?.hunger ?? 1))
   const [modifier, setModifier] = useState('0')
   const [modifierLabel, setModifierLabel] = useState('Modificador general')
-  const [difficulty, setDifficulty] = useState('')
+  const [difficulty, setDifficulty] = useState(String(manualPreset?.difficulty ?? ''))
   const [description, setDescription] = useState(manualPreset?.description ?? '')
   const [visibility, setVisibility] =
-    useState<'contextual' | 'private'>('contextual')
+    useState<'contextual' | 'private'>(manualPreset?.visibility ?? 'contextual')
   const [attribute, setAttribute] = useState(
     normalizedAttributes[0]?.key ?? '',
   )

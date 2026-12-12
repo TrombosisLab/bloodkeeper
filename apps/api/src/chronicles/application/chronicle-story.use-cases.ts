@@ -102,6 +102,17 @@ abstract class ChronicleStoryUseCaseBase {
       chronicleId,
     )
   }
+  protected async assertStoryAudience(chronicleId: string, visibility: ChronicleStoryVisibility, audienceUserIds: readonly string[]): Promise<void> {
+    if (visibility !== 'selected_players') {
+      if (audienceUserIds.length) throw new ChronicleStoryContextReferenceError('audience requires selected_players visibility', 'invalid')
+      return
+    }
+    const activePlayers = await this.participants.listByChronicleId(chronicleId)
+    const allowed = new Set(activePlayers.filter(item => item.status === 'active' && item.role === 'player').map(item => item.userId))
+    if (!audienceUserIds.length || new Set(audienceUserIds).size !== audienceUserIds.length) throw new ChronicleStoryContextReferenceError('selected audience', 'empty or duplicated')
+    const invalid = audienceUserIds.find(id => !allowed.has(id))
+    if (invalid) throw new ChronicleStoryContextReferenceError('selected audience user', invalid)
+  }
 
   protected async loadMutable(
     chronicleId: string,
@@ -168,6 +179,7 @@ export class ListSharedChronicleStoriesUseCase
 
     return this.stories.listSharedByChronicleId(
       chronicleId,
+      actorUserId,
       query,
     )
   }
@@ -212,6 +224,7 @@ export interface CreateChronicleStoryCommand {
   readonly narrativeContext?: ChronicleStoryNarrativeContext | null
   readonly sharedSummary: string | null
   readonly visibility: ChronicleStoryVisibility
+  readonly audienceUserIds: readonly string[]
 }
 
 @Injectable()
@@ -225,6 +238,11 @@ export class CreateChronicleStoryUseCase
       actorUserId,
       command.chronicleId,
     )
+      await this.assertStoryAudience(
+        command.chronicleId,
+        command.visibility,
+        command.audienceUserIds ?? [],
+      )
 
     return this.stories.create({
       ...command,
@@ -250,6 +268,7 @@ export interface UpdateChronicleStoryCommand {
   readonly narrativeContext?: ChronicleStoryNarrativeContext | null
   readonly sharedSummary?: string | null
   readonly visibility?: ChronicleStoryVisibility
+  readonly audienceUserIds?: readonly string[]
 }
 
 @Injectable()
@@ -267,6 +286,15 @@ export class UpdateChronicleStoryUseCase
       command.chronicleId,
       command.storyId,
     )
+      const nextVisibility = command.visibility ?? currentStory.visibility
+      const nextAudience = command.audienceUserIds ?? (
+        command.visibility !== undefined &&
+        command.visibility !== 'selected_players'
+          ? []
+          : currentStory.audienceUserIds ?? []
+      )
+      await this.assertStoryAudience(
+        command.chronicleId, nextVisibility, nextAudience)
 
     for (const participant of command.narrativeContext?.participants ?? []) {
       const linked = participant.kind === 'character'
@@ -323,6 +351,7 @@ export class UpdateChronicleStoryUseCase
 
     return this.stories.update({
       ...command,
+        audienceUserIds: nextAudience,
       ...(command.title === undefined
         ? {}
         : {

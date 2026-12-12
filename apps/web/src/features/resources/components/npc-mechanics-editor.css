@@ -1,0 +1,33 @@
+.npc-mechanics-editor,
+.npc-mechanics-summary { display: grid; gap: 12px; margin-block: 18px; padding: 16px; border: 1px solid var(--border-subtle, #63424a); border-radius: 12px; background: color-mix(in srgb, var(--surface-raised, #20171a) 88%, transparent); }
+.npc-mechanics-editor h3,
+.npc-mechanics-summary h3 { margin: 8px 0 0; color: var(--text-primary, #f3e8df); }
+.npc-mechanics-editor label { display: grid; gap: 5px; min-width: 0; color: var(--text-secondary, #d6c6bd); font-size: .88rem; }
+.npc-mechanics-editor input,
+.npc-mechanics-editor select,
+.npc-mechanics-editor textarea { width: 100%; min-width: 0; box-sizing: border-box; padding: 9px 10px; border: 1px solid var(--border-subtle, #63424a); border-radius: 8px; background: var(--surface-base, #110d0f); color: var(--text-primary, #f3e8df); font: inherit; }
+.npc-mechanics-editor button { min-height: 38px; padding: 7px 12px; border: 1px solid var(--border-subtle, #63424a); border-radius: 8px; background: var(--surface-base, #110d0f); color: var(--text-primary, #f3e8df); cursor: pointer; }
+.npc-mechanics-editor button:hover { border-color: var(--accent, #b83c52); }
+.npc-mechanics-editor__hint { margin: 0; color: var(--text-muted, #b7a5a0); font-size: .86rem; }
+.npc-mechanics-editor__grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.npc-mechanics-editor__wide { grid-column: 1 / -1; }
+.npc-mechanics-editor__tracks { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.npc-mechanics-editor__tracks fieldset,
+.npc-mechanics-editor__entry { display: grid; gap: 10px; min-width: 0; margin: 0; padding: 12px; border: 1px solid var(--border-subtle, #63424a); border-radius: 10px; }
+.npc-mechanics-editor__tracks legend,
+.npc-mechanics-editor__entry legend { padding-inline: 5px; color: var(--accent-soft, #e1b36c); font-weight: 700; }
+.npc-mechanics-editor__tracks p { margin: 0; color: var(--text-secondary, #d6c6bd); }
+.npc-mechanics-editor__add-row,
+.npc-mechanics-editor__row { display: grid; grid-template-columns: minmax(130px, .7fr) minmax(150px, 1fr) auto; gap: 8px; align-items: end; }
+.npc-mechanics-editor__row { margin-block: 6px; }
+.npc-mechanics-editor__power { display: flex; justify-content: space-between; gap: 12px; align-items: center; padding: 7px 9px; border-radius: 7px; background: var(--surface-base, #110d0f); color: var(--text-secondary, #d6c6bd); }
+.npc-mechanics-summary__grid { display: grid; gap: 5px; }
+.npc-mechanics-summary__grid p { margin: 0; color: var(--text-secondary, #d6c6bd); overflow-wrap: anywhere; }
+.global-npc-dossier__narrative-editor { display: grid; gap: 10px; margin-block: 12px; }
+.global-npc-dossier__narrative-editor > label { display: grid; gap: 5px; }
+@media (max-width: 760px) {
+  .npc-mechanics-editor__grid,
+  .npc-mechanics-editor__tracks { grid-template-columns: minmax(0, 1fr); }
+  .npc-mechanics-editor__add-row,
+  .npc-mechanics-editor__row { grid-template-columns: minmax(0, 1fr); }
+}

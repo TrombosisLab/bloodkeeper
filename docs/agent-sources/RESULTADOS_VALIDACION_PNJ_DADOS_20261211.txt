@@ -1,0 +1,8 @@
+API: 1202/1202 pruebas aprobadas.
+Web: 2809/2809 pruebas aprobadas; build TypeScript/Vite correcto.
+Playwright: cuatro recorridos aprobados (Lectura en mesa, guiones y conexiones, recursos temporales con update_npc, privacidad y dados 3D de jugador).
+E2E temporal final: 1/1; propuesta conjunta identidad+mecánicas, conflicto obsoleto, restauración, exportación privada posterior comparada campo a campo, autorización de jugador denegada y cleanup aprobado.
+Servicios API y Web en .84: saludables.
+Pruebas con datos sintéticos. Sin commit, push, fusión ni acceso a producción.
+Rama feature/temporary-resources; HEAD base 4ed8c16.
+Disco .84: 5.7 GiB libres (82%) tras recuperar caché de build e imagen de Playwright antigua no referenciada.

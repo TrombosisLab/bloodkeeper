@@ -26,7 +26,7 @@ test('proposal preview and apply normalize NPC metadata instead of dereferencing
   assert.match(component, /readNpcNarrative\(fresh\.metadata\)/)
   assert.match(component, /readNpcMechanicsDossier\(npc\.metadata\)/)
   assert.match(component, /readNpcMechanicsDossier\(fresh\.metadata\)/)
-  assert.match(component, /const nextDossier = \{ \.\.\.dossier,[\s\S]*narrative: nextNarrative \}/)
+  assert.match(component, /const nextDossier = \{ \.\.\.applyNpcDossierChanges\(dossier, proposal\.changes\), narrative: nextNarrative \}/)
   assert.match(component, /metadata: \{ \s*\.\.\.\(fresh\.metadata \?\? \{\}\), npcDossier: nextDossier \}/)
   assert.doesNotMatch(component, /(?:npc|fresh)\.metadata\.npcDossier/)
 })

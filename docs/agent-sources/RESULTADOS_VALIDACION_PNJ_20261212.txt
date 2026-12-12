@@ -1,0 +1,16 @@
+BloodKeeper QA .84 — cierre de fichas de PNJ — 12-12-2026
+
+Rama feature/temporary-resources
+HEAD 4ed8c16; cambios locales sin commit ni push
+API build + tests: 1203 passed, 0 failed
+Web build + tests: 2815 passed, 0 failed
+Playwright E2E: cinco recorridos completos passed tras actualizar API; E2E de mecánicas ampliado 1/1 passed
+Lectura en mesa; guiones/conexiones; recursos temporales/update_npc;
+tiradas reales de PNJ; privacidad/dados 3D de jugador
+Prisma: 83 migraciones encontradas; schema up to date; no se aplicaron migraciones en esta reanudación
+UI real: mecánicas primero; narrativa y notas privadas en Interpretación
+API/Web .84: API forzada a recrearse y la imagen coincide con la recién construida; ambos healthy; HTTP OK
+QA sintético conservado; cuentas de ejecución retiradas o deshabilitadas
+Main sin cambios; producción no accedida; sin merge ni push
+Diff check limpio
+Evidencias E2E: /tmp/bk-goal-final-e2e-after-api-20261212/ y /tmp/bk-goal-e2e-mechanics-matrix-v4-20261212/

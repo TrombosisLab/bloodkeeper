@@ -78,7 +78,7 @@ async function visibleText(container, value, label) {
   await item.waitFor({ state: 'visible', timeout: 10_000 }).catch(error => { throw new Error(`${label}: no se mostró «${value}». ${error.message}`) })
 }
 
-async function assertFirstSceneTabsWithContent(dialog, artifactsDir) {
+async function assertFirstSceneTabsWithContent(page, dialog, artifactsDir) {
   const checks = [
     ['Dirección', 'direction', async () => {
       for (const value of [...tabContent.direction, 'Investigación sintética', '3/5']) await visibleText(dialog, value, 'Dirección')
@@ -97,7 +97,53 @@ async function assertFirstSceneTabsWithContent(dialog, artifactsDir) {
       await visibleText(dialog, tabContent.npc, 'PNJ')
     }],
     ['Tiradas', 'rolls', async () => {
-      await visibleText(dialog, tabContent.rolls, 'Tiradas')
+      await visibleText(dialog, 'QA synthetic investigation roll', 'Tiradas')
+      await dialog.getByRole('button', { name: 'Preparar tirada', exact: true }).click()
+      await page.route('**/api/dice/manual', async route => route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          pool: {
+            components: [{ key: 'manual', label: 'Reserva', value: 4 }],
+            modifiers: [], basePool: 4, modifier: 0, finalPool: 4,
+            normalDice: 2, hungerDice: 2, difficulty: 3,
+            context: { source: 'manual', description: 'Investigation' },
+          },
+          roll: {
+            dice: [
+              { type: 'normal', value: 6, isSuccess: true, isCriticalTen: false, isBestialFailureDie: false },
+              { type: 'normal', value: 3, isSuccess: false, isCriticalTen: false, isBestialFailureDie: false },
+              { type: 'hunger', value: 4, isSuccess: false, isCriticalTen: false, isBestialFailureDie: false },
+              { type: 'hunger', value: 2, isSuccess: false, isCriticalTen: false, isBestialFailureDie: false },
+            ],
+            difficulty: 3, regularSuccesses: 1, criticalPairs: 0,
+            criticalBonusSuccesses: 0, totalSuccesses: 1, isSuccessful: false,
+            specialResult: 'none',
+            specialEvidence: { criticalTenIndices: [], hungerCriticalTenIndices: [], criticalPairs: [], bestialFailureDieIndices: [] },
+            outcome: 'failure', meetsDifficulty: false,
+          },
+        }),
+      }))
+      await dialog.getByRole('button', { name: 'Preparar reserva' }).click()
+      await dialog.getByText(/Reserva final:\s*4/).waitFor({ state: 'visible' })
+      await dialog.getByRole('button', { name: 'Lanzar dados' }).click()
+      const reveal = page.getByRole('dialog', { name: 'Resultado de la tirada' })
+      await reveal.waitFor({ state: 'visible', timeout: 15_000 })
+      const canvas = reveal.locator('canvas')
+      await canvas.waitFor({ state: 'visible' })
+      const canvasSize = await canvas.evaluate(element => ({ width: element.width, height: element.height }))
+      assert.ok(canvasSize.width > 0 && canvasSize.height > 0, 'la revelación de dados 3D monta el lienzo')
+      if (artifactsDir) await reveal.screenshot({ path: path.join(artifactsDir, 'director-dice-3d-in-flight.png') })
+      const revealButton = reveal.getByRole('button', { name: /^(Ver resultado|Volver al historial)$/ })
+      await revealButton.waitFor({ state: 'visible', timeout: 15_000 })
+      if (await revealButton.innerText() === 'Ver resultado') {
+        await revealButton.click()
+        await reveal.getByRole('button', { name: 'Volver al historial' }).waitFor({ state: 'visible', timeout: 15_000 })
+      }
+      await visibleText(reveal, 'Fallo · 1 éxito', 'Resultado de dados 3D')
+      await reveal.getByRole('button', { name: 'Volver al historial' }).click()
+      await reveal.waitFor({ state: 'hidden' })
+      await visibleText(dialog, 'QA synthetic investigation roll', 'Tiradas')
     }],
     ['Consecuencias', 'consequences', async () => {
       for (const value of tabContent.consequences) await visibleText(dialog, value, 'Consecuencias')
@@ -130,7 +176,7 @@ async function assertAllScenesRendered(page, sessionTitle, expectedScenes, captu
     const dialog = page.getByRole('dialog', { name: scene.title })
     await dialog.getByRole('tab', { name: 'Lectura en mesa' }).click()
     assert.equal(await dialog.getByRole('blockquote').innerText(), scene.readAloud, `${scene.title}: texto renderizado`)
-    if (index === 0 && captureTabs) await assertFirstSceneTabsWithContent(dialog, artifactsDir)
+    if (index === 0 && captureTabs) await assertFirstSceneTabsWithContent(page, dialog, artifactsDir)
     await dialog.getByRole('button', { name: 'Cerrar dirección de escena' }).click()
   }
 }
@@ -145,6 +191,7 @@ async function removeSyntheticAccountAndChronicle(pool, { chronicleId, userId, u
       userId = found.rows[0]?.id ?? null
     }
     if (chronicleId) {
+      await client.query('DELETE FROM "dice_roll_records" WHERE "chronicleId" = $1', [chronicleId])
       await client.query('DELETE FROM "director_scene_resources" WHERE "sceneId" IN (SELECT "id" FROM "chronicle_session_scenes" WHERE "chronicleId" = $1)', [chronicleId])
       await client.query('DELETE FROM "chronicle_session_scenes" WHERE "chronicleId" = $1', [chronicleId])
       await client.query('DELETE FROM "chronicle_session_preparation_items" WHERE "chronicleId" = $1', [chronicleId])
@@ -177,7 +224,8 @@ test('importa 13 update_scene desde la UI, exporta y renderiza los mismos textos
   if (artifactsDir) await mkdir(artifactsDir, { recursive: true })
   const pool = new pg.Pool({ connectionString: databaseUrl, max: 2 })
   const browser = await chromium.launch({ headless: true })
-  const context = await browser.newContext({ acceptDownloads: true })
+  const viewport = process.env.BK_E2E_VIEWPORT?.match(/^(\d+)x(\d+)$/)
+  const context = await browser.newContext({ acceptDownloads: true, ...(viewport ? { viewport: { width: Number(viewport[1]), height: Number(viewport[2]) } } : {}) })
   const page = await context.newPage()
   const tempDir = await mkdtemp(path.join(os.tmpdir(), 'bk-read-aloud-e2e-'))
   const username = QA_USERNAME
@@ -243,7 +291,7 @@ test('importa 13 update_scene desde la UI, exporta y renderiza los mismos textos
               interactiveElements: tabContent.direction[2],
               alternativesAndTransitions: tabContent.direction[3],
               clueAvailability: tabContent.clueAvailability,
-              suggestedRolls: tabContent.rolls,
+              suggestedRolls: index === 0 ? JSON.stringify([{ title: 'QA synthetic investigation roll', pool: 4, hunger: 2, difficulty: 3, description: 'Investigation' }]) : tabContent.rolls,
               successConsequences: tabContent.consequences[0],
               failureConsequences: tabContent.consequences[1],
               complications: tabContent.consequences[2],

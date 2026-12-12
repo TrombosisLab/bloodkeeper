@@ -1,9 +1,12 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { detailRows, readSceneResource, type ResourceRecord } from './director-resource-reader.mjs'
+import { DirectorNpcSheetSections, directorNpcUnknownRows } from './DirectorNpcSheetSections'
+import { DirectorNpcQuickRoll } from './DirectorNpcQuickRoll'
 
 type Props = {
   chronicleId: string
   sceneId: string
+  sessionId: string
   resource: { id: string; name: string; kind: string }
   kindLabel: string
   onDismiss: () => void
@@ -26,7 +29,7 @@ function narrativeRows(kind: string, metadata: unknown): ReturnType<typeof detai
   return detailRows(onlyNarrative)
 }
 
-export function DirectorResourceSheet({ chronicleId, sceneId, resource, kindLabel, onDismiss }: Props) {
+export function DirectorResourceSheet({ chronicleId, sceneId, sessionId, resource, kindLabel, onDismiss }: Props) {
   const dialog = useRef<HTMLDialogElement>(null)
   const heading = useId()
   const [data, setData] = useState<ResourceRecord | null>(null)
@@ -53,7 +56,7 @@ export function DirectorResourceSheet({ chronicleId, sceneId, resource, kindLabe
     return () => c.abort()
   }, [chronicleId, sceneId, resource, attempt])
 
-  const rows = detailRows(data?.metadata)
+  const rows = resource.kind === 'npc' ? directorNpcUnknownRows(data?.metadata) : detailRows(data?.metadata)
   const interpretation = narrativeRows(resource.kind, data?.metadata)
   return <dialog ref={dialog} className="director-reading-sheet" aria-labelledby={heading}
     onCancel={e => { e.preventDefault(); onDismiss() }}
@@ -70,15 +73,25 @@ export function DirectorResourceSheet({ chronicleId, sceneId, resource, kindLabe
     </nav>
     <div className="director-reading-scroll">
       {error ? <div role="alert"><p>{error}</p><button type="button" onClick={()=>retry(n=>n+1)}>Reintentar</button></div> :
-        !data ? <p role="status">Cargando ficha…</p> : view === 'interpretation' ? <section aria-label="Interpretación narrativa">
-          <h3>Interpretación narrativa</h3>
-          {interpretation.length ? <dl>{interpretation.map(([key,value],i)=><div key={i}><dt>{key}</dt><dd>{value}</dd></div>)}</dl> : <p>Sin información narrativa registrada para este recurso.</p>}
-        </section> : <>
+        !data ? <p role="status">Cargando ficha…</p> : view === 'interpretation' ? <>
+          {resource.kind === 'npc' ? <>
+            <section><h3>Descripción</h3><p>{data.summary || 'Todavía no hay descripción.'}</p></section>
+            <section className="director-reading-private"><small>Solo narrador</small><h3>Notas privadas</h3>
+              <p>{data.narratorNotes || 'Sin notas privadas.'}</p></section>
+          </> : null}
+          <section aria-label="Interpretación narrativa">
+            <h3>Interpretación narrativa</h3>
+            {interpretation.length ? <dl>{interpretation.map(([key,value],i)=><div key={i}><dt>{key}</dt><dd>{value}</dd></div>)}</dl> : <p>Sin información narrativa registrada para este recurso.</p>}
+          </section>
+        </> : <>
           {!noImage && <img className="director-reading-image" src={'/api/chronicles/'+encodeURIComponent(chronicleId)+'/assets/'+(data.kind === 'npc' ? 'NPC' : data.kind === 'location' ? 'LOCATION' : 'RESOURCE')+'/'+encodeURIComponent(data.id)+'/image'} alt="" onError={()=>setNoImage(true)}/>}
-          <section><h3>Descripción</h3><p>{data.summary || 'Todavía no hay descripción.'}</p></section>
-          <section className="director-reading-private"><small>Solo narrador</small><h3>Notas privadas</h3>
-            <p>{data.narratorNotes || 'Sin notas privadas.'}</p></section>
+          {resource.kind === 'npc' ? <DirectorNpcSheetSections metadata={data?.metadata} /> : null}
+          {resource.kind !== 'npc' ? <>
+            <section><h3>Descripción</h3><p>{data.summary || 'Todavía no hay descripción.'}</p></section>
+            <section className="director-reading-private"><small>Solo narrador</small><h3>Notas privadas</h3><p>{data.narratorNotes || 'Sin notas privadas.'}</p></section>
+          </> : null}
           {rows.length > 0 && <details><summary>Más datos de la ficha ({rows.length})</summary><dl>{rows.map(([key,value],i)=><div key={i}><dt>{key}</dt><dd>{value}</dd></div>)}</dl></details>}
+            {resource.kind === 'npc' && data ? <DirectorNpcQuickRoll chronicleId={chronicleId} sessionId={sessionId} sceneId={sceneId} npcId={resource.id} npcName={data.name} metadata={data.metadata}/> : null}
           <p className="director-reading-visibility">Visibilidad del recurso: {audiences[data.visibility] || 'Sin especificar'}</p>
         </>}
     </div>

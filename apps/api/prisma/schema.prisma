@@ -1399,6 +1399,7 @@ enum ChronicleStoryType {
 enum ChronicleStoryVisibility {
   NARRATOR_ONLY
   CHRONICLE_PARTICIPANTS
+  SELECTED_PLAYERS
 }
 
 enum ChronicleStoryStatus {
@@ -1430,6 +1431,7 @@ model ChronicleStory {
   narratorGuide Json?
   narrativeContext Json?
   visibility    ChronicleStoryVisibility @default(NARRATOR_ONLY)
+  audienceUserIds String[]                @default([])
   status        ChronicleStoryStatus     @default(PLANNED)
   sortOrder     Int
   revision      Int                      @default(1)
