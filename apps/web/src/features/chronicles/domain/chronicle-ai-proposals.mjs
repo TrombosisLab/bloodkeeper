@@ -1,12 +1,12 @@
 const PROPOSAL_SCHEMA = 'bloodkeeper.ai-proposals'
-const PROPOSAL_VERSIONS = new Set(['1.0.0', '1.1.0', '1.2.0', '1.3.0', '1.4.0'])
+const PROPOSAL_VERSIONS = new Set(['1.0.0', '1.1.0', '1.2.0', '1.3.0', '1.4.0', '1.5.0'])
 const EXPORT_SCHEMA = 'bloodkeeper.ai-narrative-context'
-const EXPORT_VERSIONS = new Set(['1.0.0', '1.1.0', '1.2.0', '1.3.0', '1.4.0', '1.5.0', '1.6.0', '1.7.0'])
+const EXPORT_VERSIONS = new Set(['1.0.0', '1.1.0', '1.2.0', '1.3.0', '1.4.0', '1.5.0', '1.6.0', '1.7.0', '1.8.0'])
 export const MAX_PROPOSAL_BYTES = 1_048_576
 export const MAX_PROPOSALS = 50
 
 const OPERATIONS = new Set([
-  'create_npc', 'create_resource', 'update_resource', 'update_npc', 'create_story', 'update_story', 'update_story_milestone', 'create_scene',
+  'create_npc', 'create_resource', 'update_resource', 'update_npc', 'create_story', 'update_story', 'update_story_visibility', 'update_story_milestone', 'create_scene',
   'link_resources', 'create_event', 'update_npc_motivation', 'record_consequence',
   'resolve_clue', 'update_relationship', 'update_story_context', 'update_scene', 'update_npc_mechanics',
   'create_session', 'update_session', 'create_global_history_entry', 'update_global_history_entry',
@@ -29,12 +29,13 @@ const RESOURCE_KINDS = new Set(['location', 'organization', 'artifact', 'documen
 const NPC_DOSSIER_FIELDS = new Set([
   'alias', 'clan', 'generation', 'sire', 'sect', 'title', 'territory', 'domain', 'faction',
   'influence', 'resources', 'traits', 'disciplines', 'disciplineDetails', 'allies', 'rivals',
-  'history', 'attributes', 'skills', 'playerVisible', 'narrative',
+  'history', 'attributes', 'skills', 'playerVisible', 'narrative', 'nature', 'vampiricState',
+  'skillSpecialties', 'advantages', 'disciplineEntries', 'rituals',
 ])
 const NPC_DOSSIER_UPDATE_FIELDS = new Set([...NPC_DOSSIER_FIELDS].filter(field => !['playerVisible', 'narrative'].includes(field)))
 const NPC_PUBLIC_FIELDS = new Set(['alias', 'clan', 'generation', 'sire', 'sect', 'title', 'territory', 'domain', 'faction', 'traits', 'disciplines', 'allies', 'rivals', 'attributes', 'skills'])
 const NPC_ATTRIBUTES = new Set(['Fuerza', 'Destreza', 'Resistencia', 'Carisma', 'Manipulación', 'Compostura', 'Inteligencia', 'Astucia', 'Resolución'])
-const NPC_SKILLS = new Set(['Atletismo', 'Pelea', 'Conducir', 'Armas de fuego', 'Sigilo', 'Supervivencia', 'Trato con animales', 'Etiqueta', 'Interpretación', 'Intimidación', 'Liderazgo', 'Perspicacia', 'Subterfugio', 'Artesanía', 'Investigación', 'Medicina', 'Ocultismo', 'Política', 'Ciencia', 'Tecnología'])
+const NPC_SKILLS = new Set(['Atletismo', 'Pelea', 'Artesanía', 'Conducir', 'Armas de Fuego', 'Latrocinio', 'Armas Cuerpo a Cuerpo', 'Sigilo', 'Supervivencia', 'Trato con Animales', 'Etiqueta', 'Perspicacia', 'Intimidación', 'Liderazgo', 'Interpretación', 'Persuasión', 'Callejeo', 'Subterfugio', 'Academicismo', 'Consciencia', 'Finanzas', 'Investigación', 'Medicina', 'Ocultismo', 'Política', 'Ciencia', 'Tecnología', 'Armas de fuego', 'Armas cuerpo a cuerpo', 'Pelea con armas', 'Trato con animales'])
 const ORG_PUBLIC_FIELDS = new Set(['publicObjective', 'ideologyPrinciples', 'publicLeadership', 'areasOfInfluence'])
 const ORG_NARRATIVE_FIELDS = new Set(['trueObjective', 'motivations', 'hiddenInterests', 'longTermAmbitions', 'currentPriorities', 'internalConflicts', 'resourcesAndCapabilities', 'operationsInProgress', 'perceivedThreats', 'vulnerabilities', 'nextMoves', 'projectedConsequences'])
 const RESOURCE_DOSSIERS = {
@@ -307,7 +308,8 @@ function validateNpcDossier(value) {
   for (const field of ['alias', 'clan', 'generation', 'sire', 'sect', 'title', 'territory', 'domain', 'faction', 'history']) {
     if (dossier[field] !== undefined && dossier[field] !== null) text(dossier[field], `npcDossier.${field}`, 5000, true)
   }
-  for (const field of ['influence', 'resources']) if (dossier[field] !== undefined && (!Number.isInteger(dossier[field]) || dossier[field] < 0 || dossier[field] > 5)) throw new Error(`npcDossier.${field} debe estar entre 0 y 5.`)
+  for (const field of ['influence', 'resources']) if (dossier[field] !== undefined && (!Number.isInteger(dossier[field]) || dossier[field] < 0 || dossier[field] > 10)) throw new Error(`npcDossier.${field} debe estar entre 0 y 10.`)
+  if (dossier.nature !== undefined && !['human', 'ghoul', 'vampire', 'thin_blood', 'other'].includes(dossier.nature)) throw new Error('npcDossier.nature no es válido.')
   for (const field of ['traits', 'disciplines', 'allies', 'rivals']) {
     const list = dossier[field]
     if (list !== undefined && (!Array.isArray(list) || list.length > 100 || list.some(item => typeof item !== 'string' || item.length > 160))) throw new Error(`npcDossier.${field} no es válido.`)
@@ -317,19 +319,58 @@ function validateNpcDossier(value) {
     if (scores === undefined) continue
     record(scores, `npcDossier.${field}`)
     onlyKeys(scores, allowed, `npcDossier.${field}`)
-    if (Object.values(scores).some(value => !Number.isInteger(value) || value < 0 || value > 5)) throw new Error(`npcDossier.${field} debe contener puntuaciones de 0 a 5.`)
+    if (Object.values(scores).some(value => !Number.isInteger(value) || value < 0 || value > 10)) throw new Error(`npcDossier.${field} debe contener puntuaciones de 0 a 10.`)
   }
   if (dossier.disciplineDetails !== undefined && (!Array.isArray(dossier.disciplineDetails) || dossier.disciplineDetails.length > 30 || dossier.disciplineDetails.some(item => {
     if (!item || typeof item !== 'object' || Array.isArray(item)) return true
     onlyKeys(item, new Set(['name', 'rating', 'powers']), 'npcDossier.disciplineDetails')
-    return typeof item.name !== 'string' || item.name.length > 160 || !Number.isInteger(item.rating) || item.rating < 1 || item.rating > 5 || !Array.isArray(item.powers) || item.powers.length > 20 || item.powers.some(power => typeof power !== 'string' || power.length > 240)
+    return typeof item.name !== 'string' || item.name.length > 160 || !Number.isInteger(item.rating) || item.rating < 1 || item.rating > 10 || !Array.isArray(item.powers) || item.powers.length > 20 || item.powers.some(power => typeof power !== 'string' || power.length > 240)
   }))) throw new Error('npcDossier.disciplineDetails no es válido.')
+  validateNpcStructuredMechanics(dossier)
   if (dossier.playerVisible !== undefined && (!Array.isArray(dossier.playerVisible) || dossier.playerVisible.length > NPC_PUBLIC_FIELDS.size || dossier.playerVisible.some(field => typeof field !== 'string' || !NPC_PUBLIC_FIELDS.has(field)) || new Set(dossier.playerVisible).size !== dossier.playerVisible.length)) throw new Error('npcDossier.playerVisible contiene campos públicos no permitidos.')
   if (dossier.narrative !== undefined) {
     const narrative = record(dossier.narrative, 'npcDossier.narrative')
     onlyKeys(narrative, NPC_NARRATIVE_FIELDS, 'npcDossier.narrative')
     for (const [field, value] of Object.entries(narrative)) text(value, `npcDossier.narrative.${field}`, 5000, true)
   }
+}
+
+function validateNpcStructuredMechanics(dossier) {
+  const state = dossier.vampiricState
+  if (state !== undefined) {
+    record(state, 'npcDossier.vampiricState')
+    onlyKeys(state, new Set(['bloodPotency', 'hunger', 'humanity', 'stains', 'health', 'willpower', 'clanBane', 'clanBaneSeverity', 'feedingRestrictions', 'compulsions']), 'npcDossier.vampiricState')
+    for (const [field, max] of [['bloodPotency', 10], ['hunger', 5], ['humanity', 10], ['stains', 10]]) {
+      const value = state[field]
+      if (value !== undefined && value !== null && (!Number.isInteger(value) || value < 0 || value > max)) throw new Error(`npcDossier.vampiricState.${field} no es válido.`)
+    }
+    for (const track of ['health', 'willpower']) {
+      const value = state[track]
+      if (value === undefined) continue
+      record(value, `npcDossier.vampiricState.${track}`)
+      onlyKeys(value, new Set(['maximumOverride', 'superficialDamage', 'aggravatedDamage']), `npcDossier.vampiricState.${track}`)
+      for (const field of ['maximumOverride', 'superficialDamage', 'aggravatedDamage']) {
+        const score = value[field]
+        if (score !== undefined && score !== null && (!Number.isInteger(score) || score < 0 || score > 30)) throw new Error(`npcDossier.vampiricState.${track}.${field} no es válido.`)
+      }
+    }
+    for (const field of ['clanBane', 'feedingRestrictions', 'compulsions']) {
+      const items = state[field]
+      if (items !== undefined && (!Array.isArray(items) || items.length > 30 || items.some(item => typeof item !== 'string' || item.length > 1000))) throw new Error(`npcDossier.vampiricState.${field} no es válido.`)
+    }
+    const severity = state.clanBaneSeverity
+    if (severity !== undefined && severity !== null && (!Number.isInteger(severity) || severity < 0 || severity > 10)) throw new Error('npcDossier.vampiricState.clanBaneSeverity no es válido.')
+  }
+  if (dossier.skillSpecialties !== undefined && (!Array.isArray(dossier.skillSpecialties) || dossier.skillSpecialties.length > 100 || dossier.skillSpecialties.some(item => !item || typeof item !== 'object' || Array.isArray(item) || Object.keys(item).some(key => !['skillKey', 'name'].includes(key)) || typeof item.skillKey !== 'string' || item.skillKey.length > 80 || typeof item.name !== 'string' || !item.name.trim() || item.name.length > 160))) throw new Error('npcDossier.skillSpecialties no es válido.')
+  if (dossier.advantages !== undefined && (!Array.isArray(dossier.advantages) || dossier.advantages.length > 100 || dossier.advantages.some(item => !item || typeof item !== 'object' || Array.isArray(item) || Object.keys(item).some(key => !['definitionKey', 'category', 'name', 'rating', 'details', 'specialization'].includes(key)) || typeof item.definitionKey !== 'string' || item.definitionKey.length > 160 || !['background', 'merit', 'flaw'].includes(item.category) || typeof item.name !== 'string' || !item.name.trim() || item.name.length > 160 || !Number.isInteger(item.rating) || item.rating < 0 || item.rating > 10 || (item.details !== undefined && (typeof item.details !== 'string' || item.details.length > 2000)) || (item.specialization !== undefined && (typeof item.specialization !== 'string' || item.specialization.length > 160))))) throw new Error('npcDossier.advantages no es válido.')
+  if (dossier.disciplineEntries !== undefined && (!Array.isArray(dossier.disciplineEntries) || dossier.disciplineEntries.length > 50 || dossier.disciplineEntries.some(item => {
+    if (!item || typeof item !== 'object' || Array.isArray(item) || Object.keys(item).some(key => !['key', 'name', 'rating', 'custom', 'powers'].includes(key)) || typeof item.name !== 'string' || !item.name.trim() || item.name.length > 160) return true
+    if (item.key !== undefined && (typeof item.key !== 'string' || item.key.length > 160)) return true
+    if (item.rating !== undefined && item.rating !== null && (!Number.isInteger(item.rating) || item.rating < 1 || item.rating > 10)) return true
+    if (item.custom !== undefined && typeof item.custom !== 'boolean') return true
+    return !Array.isArray(item.powers) || item.powers.length > 30 || item.powers.some(power => !power || typeof power !== 'object' || Array.isArray(power) || Object.keys(power).some(key => !['key', 'name', 'custom', 'amalgam'].includes(key)) || typeof power.name !== 'string' || !power.name.trim() || power.name.length > 240 || (power.key !== undefined && (typeof power.key !== 'string' || power.key.length > 160)) || (power.custom !== undefined && typeof power.custom !== 'boolean') || (power.amalgam !== undefined && typeof power.amalgam !== 'string'))
+  }))) throw new Error('npcDossier.disciplineEntries no es válido.')
+  if (dossier.rituals !== undefined && (!Array.isArray(dossier.rituals) || dossier.rituals.length > 100 || dossier.rituals.some(item => !item || typeof item !== 'object' || Array.isArray(item) || Object.keys(item).some(key => !['kind', 'key', 'name', 'level', 'custom', 'notes'].includes(key)) || !['blood_sorcery_ritual', 'oblivion_ceremony', 'thin_blood_formula', 'custom'].includes(item.kind) || typeof item.name !== 'string' || !item.name.trim() || item.name.length > 200 || (item.key !== undefined && (typeof item.key !== 'string' || item.key.length > 160)) || (item.level !== undefined && item.level !== null && (!Number.isInteger(item.level) || item.level < 0 || item.level > 10)) || (item.custom !== undefined && typeof item.custom !== 'boolean') || (item.notes !== undefined && (typeof item.notes !== 'string' || item.notes.length > 2000))))) throw new Error('npcDossier.rituals no es válido.')
 }
 
 function validateResourceMetadata(kind, raw) {
@@ -536,6 +577,24 @@ function validateUpdateStoryContext(proposal) {
   const expected = new Set(proposal.expected.fields.map(item => item.field))
   if (expected.size !== fields.size || [...expected].some(field => !fields.has(field))) throw new Error('Los valores esperados deben corresponder exactamente a los campos que cambian.')
 }
+function validateUpdateStoryVisibility(proposal, version) {
+  if (version !== '1.5.0') throw new Error('update_story_visibility requiere propuestas 1.5.0.')
+  requireRevisionTarget(proposal, 'story')
+  const fields = changeMap(proposal)
+  const allowed = new Set(['visibility', 'audienceUserIds', 'sharedSummary'])
+  if (!fields.has('visibility') || !fields.has('audienceUserIds') || [...fields.keys()].some(field => !allowed.has(field))) throw new Error('La publicación requiere visibility y audienceUserIds, y solo admite esos campos y sharedSummary.')
+  const visibility = fields.get('visibility')
+  if (!['narrator_only', 'chronicle_participants', 'selected_players'].includes(visibility)) throw new Error('La visibilidad de historia no es válida.')
+  const audience = fields.get('audienceUserIds')
+  if (!Array.isArray(audience) || audience.some(id => typeof id !== 'string' || !UUID.test(id)) || new Set(audience).size !== audience.length) throw new Error('audienceUserIds debe ser una lista de UUID únicos.')
+  if (visibility === 'selected_players' && audience.length === 0) throw new Error('La audiencia selectiva requiere al menos un jugador.')
+  if (visibility !== 'selected_players' && audience.length !== 0) throw new Error('Solo selected_players puede incluir destinatarios concretos.')
+  if (fields.has('sharedSummary')) text(fields.get('sharedSummary'), 'sharedSummary', 8000, true)
+  validateExpectedFields(proposal)
+  const expected = new Set(proposal.expected.fields.map(item => item.field))
+  if (expected.size !== fields.size || [...expected].some(field => !fields.has(field))) throw new Error('Los valores esperados deben corresponder exactamente a los campos que cambian.')
+}
+
 function validateUpdateStory(proposal) {
   requireRevisionTarget(proposal, 'story')
   const fields = changeMap(proposal)
@@ -849,7 +908,7 @@ function validateUpdateRelationship(proposal) {
 function validateUpdateNpcMechanics(proposal) {
   if (!proposal.target || proposal.target.kind !== 'npc') throw new Error('La actualización mecánica necesita un PNJ canónico como destino.')
   const fields = changeMap(proposal)
-  const allowed = new Set(['npcDossier.attributes', 'npcDossier.skills', 'npcDossier.disciplines', 'npcDossier.disciplineDetails', 'npcDossier.influence', 'npcDossier.resources'])
+  const allowed = new Set(['npcDossier.attributes', 'npcDossier.skills', 'npcDossier.disciplines', 'npcDossier.disciplineDetails', 'npcDossier.disciplineEntries', 'npcDossier.influence', 'npcDossier.resources', 'npcDossier.nature', 'npcDossier.vampiricState', 'npcDossier.skillSpecialties', 'npcDossier.advantages', 'npcDossier.rituals'])
   if ([...fields.keys()].some(field => !allowed.has(field))) throw new Error('La propuesta mecánica contiene campos no permitidos.')
   if (!fields.size) throw new Error('La propuesta no contiene cambios mecánicos.')
   for (const [field, value] of fields) validateNpcDossier({ [field.slice('npcDossier.'.length)]: value })
@@ -945,6 +1004,7 @@ export function parseProposalDocument(source, chronicleId) {
     if (item.operation === 'create_global_history_entry') validateCreateGlobalHistoryEntry(item)
     if (item.operation === 'update_global_history_entry') validateUpdateGlobalHistoryEntry(item)
     if (item.operation === 'update_story') validateUpdateStory(item)
+    if (item.operation === 'update_story_visibility') validateUpdateStoryVisibility(item, root.schemaVersion)
     if (item.operation === 'update_story_guide') validateUpdateStoryGuide(item, root.schemaVersion)
     if (item.operation === 'update_world_move') validateUpdateWorldMove(item)
     if (item.operation === 'update_story_participant') validateUpdateStoryParticipant(item)
@@ -958,7 +1018,7 @@ export function parseProposalDocument(source, chronicleId) {
     if (item.operation === 'attach_temporary_resource') validateAttachTemporaryResource(item)
     if (item.operation === 'release_temporary_resource') validateTemporaryResourceTransition(item, 'RELEASED')
     if (item.operation === 'promote_temporary_resource') validateTemporaryResourceTransition(item, 'PROMOTED')
-    return { ...item, supported: ['create_scene', 'update_story_milestone', 'link_resources', 'create_npc', 'create_resource', 'update_resource', 'update_npc', 'update_npc_motivation', 'create_story', 'update_story', 'create_event', 'record_consequence', 'resolve_clue', 'update_relationship', 'update_story_context', 'update_scene', 'update_npc_mechanics', 'create_session', 'update_session', 'create_global_history_entry', 'update_global_history_entry', 'update_world_move', 'update_story_participant', 'link_story_session', 'update_story_session_progress', 'update_story_status', 'update_knowledge_card', 'create_world_move', 'create_relationship', 'create_knowledge_card', 'link_story_participant', 'update_story_guide', 'create_temporary_resource_slot', 'update_temporary_resource_slot', 'instantiate_temporary_resource', 'attach_temporary_resource', 'release_temporary_resource', 'promote_temporary_resource'].includes(item.operation) }
+    return { ...item, supported: ['create_scene', 'update_story_milestone', 'link_resources', 'create_npc', 'create_resource', 'update_resource', 'update_npc', 'update_npc_motivation', 'create_story', 'update_story', 'update_story_visibility', 'create_event', 'record_consequence', 'resolve_clue', 'update_relationship', 'update_story_context', 'update_scene', 'update_npc_mechanics', 'create_session', 'update_session', 'create_global_history_entry', 'update_global_history_entry', 'update_world_move', 'update_story_participant', 'link_story_session', 'update_story_session_progress', 'update_story_status', 'update_knowledge_card', 'create_world_move', 'create_relationship', 'create_knowledge_card', 'link_story_participant', 'update_story_guide', 'create_temporary_resource_slot', 'update_temporary_resource_slot', 'instantiate_temporary_resource', 'attach_temporary_resource', 'release_temporary_resource', 'promote_temporary_resource'].includes(item.operation) }
   })
   return { schema: root.schema, schemaVersion: root.schemaVersion, chronicleId: root.chronicleId, sourceExport, proposals }
 }

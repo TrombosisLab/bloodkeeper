@@ -68,31 +68,33 @@ test('JSON 1.6 conserva sesión vinculada, estado y progressNotes por historia',
   const data = input()
   data.stories[0].sessions = [{ id:'session-story-id', sessionNumber:8, title:'El archivo', realDate:null, status:'completed', progressNotes:'La historia descubre el vínculo.' }]
   const json = JSON.parse(buildNarratorJson(data))
-  assert.equal(json.schemaVersion, '1.7.0')
+  assert.equal(json.schemaVersion, '1.8.0')
   assert.deepEqual(json.stories[0].sessions, [{ id:'session-story-id', sessionNumber:8, title:'El archivo', realDate:null, status:'completed', progressNotes:'La historia descubre el vínculo.' }])
   assert.deepEqual(json.stories[0].sessionIds, ['session-story-id'])
 })
 test('la exportación privada incluye capacidades mecánicas de PNJ y excluye claves no válidas', () => {
   const data = input()
   data.narratorNpcs = [{ id:'npc-mechanics-id', chronicleId:'c', kind:'npc', name:'Guardia', metadata:{ npcDossier:{
-    alias:'El Vigía', clan:'Nosferatu', generation:'8.ª', faction:'Círculo del puerto', influence:3, resources:2,
-    attributes:{ Fuerza:4, Destreza:3, Intrusa:5 }, skills:{ Pelea:4, Sigilo:5, Hackear:5 },
-    traits:['Olfato agudo'], disciplines:['Ofuscación'], disciplineDetails:[{ name:'Ofuscación', rating:3, powers:['Manto de sombras'] }, { name:'Inválida', rating:9, powers:['Ignorar límites'] }],
+    alias:'El Vigía', clan:'Nosferatu', generation:'8.ª', faction:'Círculo del puerto', influence:8, resources:10,
+    attributes:{ Fuerza:9, Destreza:3, Resistencia:0, Intrusa:5 }, skills:{ Pelea:4, Sigilo:10, Latrocinio:8, Persuasión:9, Callejeo:0, Academicismo:7, Consciencia:9, Finanzas:8, Hackear:5 },
+    traits:['Olfato agudo'], disciplines:['Ofuscación'], disciplineDetails:[{ name:'Ofuscación', rating:10, powers:['Manto de sombras'] }, { name:'Inválida', rating:11, powers:['Ignorar límites'] }],
     narrative:{ currentPlan:'Vigila el muelle' }, playerVisible:[], unexpectedSecret:'NO_EXPORTAR',
   } } }]
   const json = JSON.parse(buildNarratorJson(data))
   const npc = json.narratorNpcs[0]
-  assert.equal(json.schemaVersion, '1.7.0')
+  assert.equal(json.schemaVersion, '1.8.0')
   assert.equal(npc.identity.clan, 'Nosferatu')
-  assert.deepEqual(npc.capabilities.attributes, { Fuerza:4, Destreza:3 })
-  assert.deepEqual(npc.capabilities.skills, { Pelea:4, Sigilo:5 })
-  assert.deepEqual(npc.capabilities.disciplineDetails, [{ name:'Ofuscación', rating:3, powers:['Manto de sombras'] }])
+  assert.equal(npc.capabilities.influence, 8)
+  assert.equal(npc.capabilities.resources, 10)
+  assert.deepEqual(npc.capabilities.attributes, { Fuerza:9, Destreza:3, Resistencia:0 })
+  assert.deepEqual(npc.capabilities.skills, { Pelea:4, Sigilo:10, Latrocinio:8, Persuasión:9, Callejeo:0, Academicismo:7, Consciencia:9, Finanzas:8 })
+  assert.deepEqual(npc.capabilities.disciplineDetails, [{ name:'Ofuscación', rating:10, powers:['Manto de sombras'] }])
   assert.equal(npc.narrative.currentPlan, 'Vigila el muelle')
   assert.ok(!JSON.stringify(json).includes('NO_EXPORTAR'))
   const markdown = buildNarratorContext(data)
   assert.match(markdown, /Capacidades mecánicas de PNJ/)
-  assert.match(markdown, /Fuerza: 4\/5/)
-  assert.match(markdown, /Ofuscación 3\/5 — Manto de sombras/)
+  assert.match(markdown, /Fuerza: 9\/10/)
+  assert.match(markdown, /Ofuscación 10\/10 — Manto de sombras/)
   assert.ok(!buildChronicleContext(data.shared).includes('Nosferatu'))
   assert.ok(!buildChronicleContext(data.shared).includes('Manto de sombras'))
 })
@@ -125,7 +127,7 @@ test('las capacidades mecánicas de PJ son opt-in, allowlist privada y nunca pas
   const json = JSON.parse(buildNarratorJson(data, '2026-12-02T12:00:00.000Z', options))
   const markdown = buildNarratorContext(data, '2026-12-02T12:00:00.000Z', options)
   const character = json.playerCharacters[0]
-  assert.equal(json.schemaVersion, '1.7.0')
+  assert.equal(json.schemaVersion, '1.8.0')
   assert.deepEqual(json.selection, { scope:'complete', includedStoryCount:1, totalStoryCount:1, includedSessionCount:0, totalSessionCount:0, relatedResourcesIncluded:true, npcMechanicsIncluded:true, playerMechanicsIncluded:true, playerCharacterCount:1 })
   assert.deepEqual(Object.keys(character).sort(), ['advantages','attributes','blood','bloodSorceryRituals','damage','disciplines','humanity','id','identity','name','nature','oblivionCeremonies','skillSpecialties','skills','thinBloodAlchemy','thinBloodTraits'].sort())
   assert.deepEqual(character.attributes, { strength:4 })
@@ -293,7 +295,7 @@ test('versioned JSON includes private planning without treating pending scenes a
   data.backdropRevision = 7
   data.privateRelationships = { ownerId:'n', privateMap:{ cards:[], connections:[{ id:'edge-db-id', from:'a', to:'b', direction:'forward', relationType:'alliance', label:'', narrative:{ origin:'favor antiguo', trustLevel:2 } }] } }
   const json = JSON.parse(buildNarratorJson(data, '2026-11-30T00:00:00.000Z'))
-  assert.equal(json.schemaVersion, '1.7.0')
+  assert.equal(json.schemaVersion, '1.8.0')
   assert.equal(json.sessions[0].revision, 4)
   assert.equal(json.sessions[0].narrativeContext.openingHook, 'GANCHO_PRIVADO')
   assert.equal(json.sessions[0].scenes[0].status, 'pending')
@@ -486,7 +488,7 @@ test('AI export v1.4 includes safe NPC updates and the private library catalog',
   data.backdropRevision = 0
   data.privateRelationships = { ownerId: 'n', revision: 0, privateMap: { pages: [], cards: [{ id: 'relation-card-id', title: 'María', kind: 'npc', reference: { type: 'NPC', id: 'npc-id' } }], connections: [] }, sharedMap: { pages: [], cards: [], connections: [] } }
   const json = JSON.parse(buildNarratorJson(data))
-  assert.equal(json.schemaVersion, '1.7.0')
+  assert.equal(json.schemaVersion, '1.8.0')
   assert.deepEqual(json.resourceCatalog, [{ id: 'npc-id', kind: 'npc', name: 'María de los Santos', summary: 'Archivista', status: 'active', createdAt: '2026-12-01T10:00:00.000Z', updatedAt: '2026-12-03T10:00:00.000Z', linkedToCurrentChronicle: true }])
   assert.ok(!JSON.stringify(json.resourceCatalog).includes('NO_CATALOG'))
   assert.equal(json.narratorNpcs[0].updatedAt, data.narratorNpcs[0].updatedAt)
@@ -510,25 +512,26 @@ test('JSON 1.7 conserva el ciclo de vida temporal y marca sus identidades en el 
   data.resourceCatalog = [{ id: 'temporary-resource-id', kind: 'npc', name: 'Púa', summary: 'Testigo', status: 'active', createdAt: '2026-12-09T10:00:00.000Z', updatedAt: '2026-12-09T10:05:00.000Z', linkedToCurrentChronicle: true }]
   data.temporaryResources = [{ id: 'temporary-slot-id', kind: 'npc', label: 'Testigos temporales', instances: [{ id: 'temporary-instance-id', state: 'RELEASED', startedAt: '2026-12-08T10:00:00.000Z', releasedAt: '2026-12-08T12:00:00.000Z', resource: { id: 'temporary-resource-id', name: 'Púa', summary: 'Testigo', narratorNotes: 'No mostrar a jugadores', metadata: { npcDossier: { skills: { stealth: 2 } } }, bindings: [{ visibility: 'narrator_only', audiences: [] }] } }] }]
   const json = JSON.parse(buildNarratorJson(data))
-  assert.equal(json.schemaVersion, '1.7.0')
+  assert.equal(json.schemaVersion, '1.8.0')
   assert.deepEqual(json.temporaryResources[0].instances[0], { id: 'temporary-instance-id', state: 'RELEASED', startedAt: '2026-12-08T10:00:00.000Z', releasedAt: '2026-12-08T12:00:00.000Z', promotedAt: null, resource: { id: 'temporary-resource-id', name: 'Púa', summary: 'Testigo', narratorNotes: 'No mostrar a jugadores', metadata: { npcDossier: { skills: { stealth: 2 } } }, bindings: [{ visibility: 'narrator_only', audienceUserIds: [] }] } })
   assert.equal(json.resourceCatalog[0].temporarySlotId, 'temporary-slot-id')
   assert.equal(json.resourceCatalog[0].temporaryState, 'RELEASED')
 })
 
-test('a related NPC referenced only by a story is exported under narratorNpcs, never as a generic resource', async () => {
+test('a story-related NPC exports with legacy backdrop state missing notes', async () => {
   const original = globalThis.fetch
   const story = input().stories[0]
+  const legacyStory = { ...story, id: 'legacy-story-id', title: 'Formato antiguo', narratorGuide: {}, sessions: undefined }
   story.narratorGuide.cards[0].resourceIds = ['related-npc-id']
   globalThis.fetch = async url => {
     if (url === '/api/history') return Response.json({ canManage: true, availableChronicles: [], items: [] })
     if (url.endsWith('/notebook')) return Response.json({ canManage: true, viewerUserId: 'n', items: [] })
     if (url.endsWith('/temporary-resource-slots')) return Response.json({ items: [] })
     if (url.endsWith('/relationships/me')) return Response.json({ ownerId: 'n', revision: 0, privateMap: { pages: [], cards: [], connections: [] }, sharedMap: { pages: [], cards: [], connections: [] } })
-    if (url.endsWith('/backdrop')) return Response.json({ revision: 0, state: { version: 1, notes: [], groups: [], links: [] } })
+    if (url.endsWith('/backdrop')) return Response.json({ revision: 0, state: { version: 1, groups: [], links: [] } })
     if (url.includes('/sessions?limit=50&offset=0')) return Response.json({ items: [], nextOffset: null })
-    if (url.includes('/stories/shared?')) return Response.json({ items: [story], nextOffset: null })
-    if (url.includes('/stories?')) return Response.json({ items: [story], nextOffset: null })
+    if (url.includes('/stories/shared?')) return Response.json({ items: [story, legacyStory], nextOffset: null })
+    if (url.includes('/stories?')) return Response.json({ items: [story, legacyStory], nextOffset: null })
     if (url.includes('/resources?limit=50&offset=0')) return Response.json({ items: [], nextOffset: null })
     if (url.endsWith('/notebook/context')) return Response.json(shared().context)
     if (url.endsWith('/space-board')) return Response.json(shared().board)
@@ -540,6 +543,7 @@ test('a related NPC referenced only by a story is exported under narratorNpcs, n
   try {
     const loaded = await loadNarratorExport({ id: 'c', narratorId: 'n' }, new AbortController().signal)
     const exported = JSON.parse(buildNarratorJson(loaded))
+    assert.doesNotThrow(() => buildNarratorContext(loaded))
     assert.deepEqual(exported.narratorNpcs.map(npc => npc.id), ['related-npc-id'])
     assert.equal(exported.narratorNpcs[0].name, 'María de los Santos')
     assert.equal(exported.narratorNpcs[0].updatedAt, '2026-12-03T10:00:00.000Z')

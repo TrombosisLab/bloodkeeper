@@ -240,7 +240,7 @@ test('importa vínculos y conexiones sin etiqueta desde la UI, preservando recur
     const tabs = await openChronicle(page)
     await tabs.getByRole('tab', { name: 'Resumen' }).click()
     const before = await exportPrivate(page, tempDir, 'private-export-before.json')
-    assert.equal(before.schemaVersion, '1.6.0', 'el contrato de exportación privada no cambia')
+    assert.equal(before.schemaVersion, '1.8.0', 'el contrato de exportación privada no cambia')
     const exportedStory = storyFromExport(before, storyId)
     assert.equal(exportedStory.guide.connections.length, 8)
     assert.equal(exportedStory.guide.connections.filter(edge => edge.label === '').length, 7)

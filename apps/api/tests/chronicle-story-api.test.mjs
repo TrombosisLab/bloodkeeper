@@ -82,3 +82,9 @@ test('SPEC-060-B registra DI y escrituras atómicas', () => {
   assert.match(moduleSource, /UpdateChronicleStoryMilestoneUseCase/)
   assert.match(moduleSource, /CreateChronicleStoryReminderUseCase/)
 })
+test('la audiencia de historias solo admite destinatarios en modo selectivo', () => {
+  const audienceGuard = useCases.slice(useCases.indexOf('protected async assertStoryAudience'), useCases.indexOf('protected async loadMutable'))
+  assert.match(audienceGuard, /if \(visibility !== 'selected_players'\) \{\s*if \(audienceUserIds\.length\)/)
+  assert.doesNotMatch(audienceGuard, /if \(visibility !== 'selected_players'\) return/)
+  assert.match(audienceGuard, /activePlayers\.filter\(item => item\.status === 'active' && item\.role === 'player'\)/)
+})

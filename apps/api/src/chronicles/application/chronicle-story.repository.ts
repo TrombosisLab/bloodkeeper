@@ -91,6 +91,7 @@ export interface ChronicleStoryRepository {
 
   listSharedByChronicleId(
     chronicleId: string,
+    actorUserId: string,
     query: ChronicleStoryListQuery,
   ): Promise<OffsetPage<ChronicleStorySnapshot>>
 

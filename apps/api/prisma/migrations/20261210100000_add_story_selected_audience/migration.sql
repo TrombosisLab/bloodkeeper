@@ -1,0 +1,4 @@
+ALTER TYPE "ChronicleStoryVisibility" ADD VALUE IF NOT EXISTS 'SELECTED_PLAYERS';
+
+ALTER TABLE "chronicle_stories"
+  ADD COLUMN "audienceUserIds" TEXT[] NOT NULL DEFAULT ARRAY[]::TEXT[];

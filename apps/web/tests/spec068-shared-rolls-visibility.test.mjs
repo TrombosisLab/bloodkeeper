@@ -17,7 +17,7 @@ test('SPEC-068 muestra en Jugar todas las tiradas de la crónica', () => {
 })
 
 test('SPEC-068 usa visibilidad compartida por defecto y privacidad explícita', () => {
-  assert.match(roll, /useState<'contextual' \| 'private'>\('contextual'\)/)
+  assert.match(roll, /useState<'contextual' \| 'private'>\(manualPreset\?\.visibility \?\? 'contextual'\)/)
   assert.match(roll, /Visible para toda la crónica/)
   assert.match(roll, /Solo tú y el Narrador/)
 })

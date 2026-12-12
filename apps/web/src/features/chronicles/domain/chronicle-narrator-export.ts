@@ -8,6 +8,8 @@ import type { BackdropState } from './chronicle-backdrop.ts'
 import type { SessionWorkspaceSnapshot } from '../infrastructure/chronicle-session-workspace.api.ts'
 import type { RelationSnapshot } from '../../chronicle-space/domain/relationship-map.ts'
 
+import { synchronizeNpcBackgroundCompatibility } from '../../resources/domain/npc-dossier-mechanics.mjs'
+
 export interface NarratorExportSources {
   resources?: readonly GuideResource[]
   resourceCatalog?: readonly { readonly id: string; readonly kind: string; readonly name: string; readonly summary: string | null; readonly status: 'active' | 'archived'; readonly createdAt: string; readonly updatedAt: string; readonly linkedToCurrentChronicle: boolean }[]
@@ -63,7 +65,27 @@ export interface NarratorExportSelection {
 }
 export interface NarratorExportOptions { readonly includeNpcMechanics?: boolean; readonly includePlayerMechanics?: boolean }
 
+function normalizeLegacyNarratorStories(stories: NarratorExportSources['stories']) {
+  return (stories ?? []).map(story => {
+    const guide = story.narratorGuide
+    return {
+      ...story,
+      sessions: Array.isArray(story.sessions) ? story.sessions : [],
+      events: Array.isArray(story.events) ? story.events : [],
+      characters: Array.isArray(story.characters) ? story.characters : [],
+      npcs: Array.isArray(story.npcs) ? story.npcs : [],
+      locations: Array.isArray(story.locations) ? story.locations : [],
+      narratorGuide: guide ? {
+        ...guide,
+        cards: Array.isArray(guide.cards) ? guide.cards : [],
+        connections: Array.isArray(guide.connections) ? guide.connections : [],
+      } : guide,
+    }
+  })
+}
+
 export function filterNarratorExportSources(input: NarratorExportSources, selection: NarratorExportSelection): NarratorExportSources {
+  input = { ...input, stories: normalizeLegacyNarratorStories(input.stories) }
   const includedSceneIds = new Set([
     ...input.stories.flatMap(story => story.sessions
       .filter(session => selection.sessionIds.has(session.id))
@@ -139,7 +161,7 @@ const storyNarrativeLabels = { apparentObjective:'Objetivo aparente', hiddenTrut
 const npcNarrativeLabels = { personality:'Personalidad', valuesPrinciples:'Valores y principios', knownInformation:'Información que conoce', falseBeliefs:'Creencias equivocadas', unknownInformation:'Información relevante que desconoce', ambition:'Ambición', currentDesire:'Deseo actual', deeperMotivation:'Motivación profunda', internalConflict:'Conflicto interno', interests:'Intereses', hiddenInterests:'Intereses ocultos', fears:'Miedos', loyalties:'Lealtades', personalLimits:'Límites personales', vulnerabilities:'Vulnerabilidades', currentPlan:'Plan actual', nextMove:'Próximo movimiento', actionConditions:'Condiciones de actuación', threatResponse:'Reacción ante amenazas', speakingStyle:'Forma de hablar', mannerisms:'Gestos y hábitos', attitudeToPlayers:'Actitud hacia los personajes', canOffer:'Qué puede ofrecer', asksInReturn:'Qué pide a cambio' } as const
 const npcIdentityFields = ['alias', 'clan', 'generation', 'sire', 'sect', 'title', 'territory', 'domain', 'faction'] as const
 const npcAttributeFields = ['Fuerza', 'Destreza', 'Resistencia', 'Carisma', 'Manipulación', 'Compostura', 'Inteligencia', 'Astucia', 'Resolución'] as const
-const npcSkillFields = ['Atletismo', 'Pelea', 'Conducir', 'Armas de fuego', 'Sigilo', 'Supervivencia', 'Trato con animales', 'Etiqueta', 'Interpretación', 'Intimidación', 'Liderazgo', 'Perspicacia', 'Subterfugio', 'Artesanía', 'Investigación', 'Medicina', 'Ocultismo', 'Política', 'Ciencia', 'Tecnología'] as const
+const npcSkillFields = ['Atletismo', 'Pelea', 'Artesanía', 'Conducir', 'Armas de Fuego', 'Latrocinio', 'Armas Cuerpo a Cuerpo', 'Sigilo', 'Supervivencia', 'Trato con Animales', 'Etiqueta', 'Perspicacia', 'Intimidación', 'Liderazgo', 'Interpretación', 'Persuasión', 'Callejeo', 'Subterfugio', 'Academicismo', 'Consciencia', 'Finanzas', 'Investigación', 'Medicina', 'Ocultismo', 'Política', 'Ciencia', 'Tecnología'] as const
 const npcCapabilityListFields = ['traits', 'disciplines'] as const
 const playerAttributeFields = ['strength','dexterity','stamina','charisma','manipulation','composure','intelligence','wits','resolve'] as const
 const playerSkillFields = ['athletics','brawl','craft','drive','firearms','larceny','melee','stealth','survival','animalKen','etiquette','insight','intimidation','leadership','performance','persuasion','streetwise','subterfuge','academics','awareness','finance','investigation','medicine','occult','politics','science','technology'] as const
@@ -234,11 +256,11 @@ function npcDossier(metadata: unknown): Record<string, unknown> {
   const source = metadata as Record<string, unknown>
   for (const key of ['npcDossier', 'deepProfile']) {
     const dossier = source[key]
-    if (dossier && typeof dossier === 'object' && !Array.isArray(dossier)) return dossier as Record<string, unknown>
+    if (dossier && typeof dossier === 'object' && !Array.isArray(dossier)) return synchronizeNpcBackgroundCompatibility(dossier as Record<string, unknown>)
   }
-  return source
+  return synchronizeNpcBackgroundCompatibility(source)
 }
-const npcEditableDossierFields = ['alias', 'clan', 'generation', 'sire', 'sect', 'title', 'territory', 'domain', 'faction', 'influence', 'resources', 'traits', 'disciplines', 'disciplineDetails', 'allies', 'rivals', 'history', 'attributes', 'skills'] as const
+const npcEditableDossierFields = ['alias', 'clan', 'generation', 'sire', 'sect', 'title', 'territory', 'domain', 'faction', 'influence', 'resources', 'traits', 'disciplines', 'disciplineDetails', 'allies', 'rivals', 'history', 'attributes', 'skills', 'nature', 'vampiricState', 'skillSpecialties', 'advantages', 'disciplineEntries', 'rituals'] as const
 function npcEditableDossier(metadata: unknown): Record<string, unknown> {
   const source = npcDossier(metadata)
   return Object.fromEntries(npcEditableDossierFields.filter(field => Object.hasOwn(source, field)).map(field => [field, source[field]]))
@@ -254,7 +276,7 @@ function npcRatings(value: unknown, fields: readonly string[]): Record<string, n
   const source = value as Record<string, unknown>
   return Object.fromEntries(fields.flatMap(field => {
     const rating = source[field]
-    return Number.isInteger(rating) && (rating as number) >= 0 && (rating as number) <= 5 ? [[field, rating as number]] : []
+    return Number.isInteger(rating) && (rating as number) >= 0 && (rating as number) <= 10 ? [[field, rating as number]] : []
   }))
 }
 function npcStringList(value: unknown): string[] {
@@ -270,17 +292,22 @@ function npcCapabilities(metadata: unknown) {
   }
   for (const field of ['influence', 'resources'] as const) {
     const rating = source[field]
-    if (Number.isInteger(rating) && (rating as number) >= 0 && (rating as number) <= 5) capabilities[field] = rating
+    if (Number.isInteger(rating) && (rating as number) >= 0 && (rating as number) <= 10) capabilities[field] = rating
   }
   const attributes = npcRatings(source.attributes, npcAttributeFields)
   const skills = npcRatings(source.skills, npcSkillFields)
   if (Object.keys(attributes).length) capabilities.attributes = attributes
   if (Object.keys(skills).length) capabilities.skills = skills
+  if (['human', 'ghoul', 'vampire', 'thin_blood', 'other'].includes(source.nature as string)) capabilities.nature = source.nature
+  if (source.vampiricState && typeof source.vampiricState === 'object' && !Array.isArray(source.vampiricState)) capabilities.vampiricState = source.vampiricState
+  for (const field of ['skillSpecialties', 'advantages', 'disciplineEntries', 'rituals'] as const) {
+    if (Array.isArray(source[field])) capabilities[field] = source[field]
+  }
   if (Array.isArray(source.disciplineDetails)) {
     const details = source.disciplineDetails.flatMap(item => {
       if (!item || typeof item !== 'object' || Array.isArray(item)) return []
       const detail = item as Record<string, unknown>
-      if (typeof detail.name !== 'string' || !detail.name.trim() || detail.name.length > 160 || !Number.isInteger(detail.rating) || (detail.rating as number) < 1 || (detail.rating as number) > 5) return []
+      if (typeof detail.name !== 'string' || !detail.name.trim() || detail.name.length > 160 || !Number.isInteger(detail.rating) || (detail.rating as number) < 1 || (detail.rating as number) > 10) return []
       return [{ name: detail.name.trim(), rating: detail.rating as number, powers: npcStringList(detail.powers).slice(0, 20) }]
     }).slice(0, 30)
     if (details.length) capabilities.disciplineDetails = details
@@ -330,6 +357,7 @@ Las capacidades mecánicas de personajes jugadores solo aparecen si el narrador 
 `
 
 export function buildNarratorContext(input: NarratorExportSources, generatedAt?: string, options: NarratorExportOptions = {}): string {
+  input = { ...input, stories: normalizeLegacyNarratorStories(input.stories) }
   const includeNpcMechanics = options.includeNpcMechanics !== false
   const includePlayerMechanics = options.includePlayerMechanics === true
   if (includePlayerMechanics && !Array.isArray(input.playerCharacters)) throw new Error('Las fichas mecánicas de PJ no se han consultado; no se genera un documento parcial.')
@@ -343,7 +371,7 @@ export function buildNarratorContext(input: NarratorExportSources, generatedAt?:
   if (input.selection) lines.push(`Alcance ${input.selection.scope === 'complete' ? 'completo' : 'filtrado'}: ${input.selection.includedStoryCount}/${input.selection.totalStoryCount} historias, ${input.selection.includedSessionCount}/${input.selection.totalSessionCount} sesiones; fichas de recursos relacionados ${input.selection.includeRelatedResources ? 'incluidas' : 'omitidas'}. La ausencia de una entidad no significa que no exista.`, '')
   if (options.includeNpcMechanics === false) lines.push('Las capacidades mecánicas de PNJ se omitieron por selección.', '')
   if (includePlayerMechanics) lines.push(`Capacidades mecánicas de PJ incluidas expresamente: ${input.playerCharacters!.length}. Solo para el narrador; esta selección no afecta al archivo compartible.`, '')
-  const linkedIds = [...new Set(input.stories.flatMap(story => story.narratorGuide?.cards.flatMap(card => card.resourceIds ?? []) ?? []))]
+  const linkedIds = [...new Set(input.stories.flatMap(story => (story.narratorGuide?.cards ?? []).flatMap(card => card.resourceIds ?? [])))]
   const resourceRefs = new Map(linkedIds.map((id, index) => [id, `RG${index + 1}`]))
   const resourceById = new Map((input.resources ?? []).map(resource => [resource.id, resource]))
   for (const [index, story] of input.stories.entries()) {
@@ -397,7 +425,7 @@ export function buildNarratorContext(input: NarratorExportSources, generatedAt?:
           else if (reference.kind === 'event') entity = `Suceso ${story.events.find((item) => item.id === reference.id)?.title ?? ''}`.trim()
           else if (reference.kind === 'story') entity = `Historia ${input.stories.find((item) => item.id === reference.id && item.chronicleId === story.chronicleId)?.title ?? ''}`.trim()
           else if (reference.kind === 'session') entity = `Sesión ${story.sessions.find((item) => item.id === reference.id)?.title ?? reference.id}`.trim()
-          else if (reference.kind === 'scene') entity = `Escena ${story.sessions.flatMap((item) => item.scenes ?? []).find((item) => item.id === reference.id)?.title ?? reference.id}`.trim()
+          else if (reference.kind === 'scene') entity = `Escena ${(story.sessions ?? []).flatMap((item) => item.scenes ?? []).find((item) => item.id === reference.id)?.title ?? reference.id}`.trim()
           lines.push(`Entidad relacionada — ${entity} [${reference.id}].`)
         }
         lines.push('')
@@ -411,8 +439,8 @@ export function buildNarratorContext(input: NarratorExportSources, generatedAt?:
           const destinationRef = `GN${destinationIndex + 1}`
           target = `${title(destination.title)} [${destinationRef}] · Inicio del guion`
           if (link.cardId !== undefined) {
-            const targetIndex = destination.narratorGuide?.cards.findIndex((item) => item.id === link.cardId) ?? -1
-            const targetCard = destination.narratorGuide?.cards[targetIndex]
+            const targetIndex = (destination.narratorGuide?.cards ?? []).findIndex((item) => item.id === link.cardId)
+            const targetCard = (destination.narratorGuide?.cards ?? [])[targetIndex]
             target = `${title(destination.title)} [${destinationRef}] · ${targetCard ? `${title(targetCard.title)} [${destinationRef}-T${targetIndex + 1}]` : 'Tarjeta no disponible'}`
           }
         }
@@ -471,13 +499,16 @@ export function buildNarratorContext(input: NarratorExportSources, generatedAt?:
       if (!Object.keys(profile.identity).length && !Object.keys(profile.capabilities).length) continue
       lines.push(`#### ${title(npc.name)} [${title(npc.id)}]`)
       if (Object.keys(profile.identity).length) lines.push('**Identidad y posición:**', quote(Object.entries(profile.identity).map(([field, value]) => `${field}: ${value}`).join(' · ')))
-      const capabilityLabels: Record<string, string> = { influence:'Influencia', resources:'Recursos', traits:'Rasgos', disciplines:'Disciplinas', attributes:'Atributos', skills:'Habilidades', disciplineDetails:'Disciplinas, niveles y poderes' }
+      const capabilityLabels: Record<string, string> = { influence:'Influencia', resources:'Recursos', traits:'Rasgos', disciplines:'Disciplinas (compatibilidad)', attributes:'Atributos', skills:'Habilidades', disciplineDetails:'Disciplinas, niveles y poderes (compatibilidad)', nature:'Naturaleza', vampiricState:'Estado vampírico', skillSpecialties:'Especialidades', advantages:'Trasfondos, méritos y defectos', disciplineEntries:'Disciplinas y poderes', rituals:'Rituales, ceremonias y fórmulas' }
       for (const [field, value] of Object.entries(profile.capabilities)) {
         const rendered = field === 'disciplineDetails'
-          ? (value as { name: string; rating: number; powers: string[] }[]).map(item => `${item.name} ${item.rating}/5${item.powers.length ? ` — ${item.powers.join(', ')}` : ''}`).join('\n')
-          : Array.isArray(value) ? value.join(' · ') : typeof value === 'object' && value !== null
-            ? Object.entries(value as Record<string, number>).map(([name, rating]) => `${name}: ${rating}/5`).join(' · ')
-            : `${value}/5`
+          ? (value as { name: string; rating: number; powers: string[] }[]).map(item => `${item.name} ${item.rating}/10${item.powers.length ? ` — ${item.powers.join(', ')}` : ''}`).join('\n')
+          : field === 'attributes' || field === 'skills'
+            ? Object.entries(value as Record<string, number>).map(([name, rating]) => `${name}: ${rating}/10`).join(' · ')
+            : typeof value === 'number' ? `${value}/10`
+              : Array.isArray(value) ? (value.every(item => typeof item === 'string') ? value.join(' · ') : JSON.stringify(value))
+                : typeof value === 'object' && value !== null ? JSON.stringify(value)
+                  : String(value)
         if (rendered) lines.push(`**${capabilityLabels[field] ?? field}:**`, quote(rendered))
       }
     }
@@ -577,13 +608,14 @@ export function buildNarratorContext(input: NarratorExportSources, generatedAt?:
 }
 
 export function buildNarratorJson(input: NarratorExportSources, generatedAt = new Date().toISOString(), options: NarratorExportOptions = {}): string {
+  input = { ...input, stories: normalizeLegacyNarratorStories(input.stories) }
   const includeNpcMechanics = options.includeNpcMechanics !== false
   const includePlayerMechanics = options.includePlayerMechanics === true
   if (includePlayerMechanics && !Array.isArray(input.playerCharacters)) throw new Error('Las fichas mecánicas de PJ no se han consultado; no se genera un documento parcial.')
   if (!input.viewerUserId || input.viewerUserId !== input.narratorId) throw new Error('Solo el narrador de esta crónica puede generar este documento.')
   const temporaryInstanceByResourceId = new Map((input.temporaryResources ?? []).flatMap(slot => slot.instances.map(instance => [instance.resource.id, { slotId: slot.id, slotLabel: slot.label, state: instance.state }] as const)))
   const payload = {
-    schema: 'bloodkeeper.ai-narrative-context', schemaVersion: '1.7.0', privacy: 'narrator_private', generatedAt,
+    schema: 'bloodkeeper.ai-narrative-context', schemaVersion: '1.8.0', privacy: 'narrator_private', generatedAt,
     selection: {
       scope: input.selection?.scope ?? 'complete',
       includedStoryCount: input.selection?.includedStoryCount ?? input.stories.length,
@@ -598,7 +630,7 @@ export function buildNarratorJson(input: NarratorExportSources, generatedAt = ne
     chronicle: { id: input.shared.chronicle.id, name: input.shared.chronicle.name, premise: input.shared.chronicle.description },
     semantics: { plannedIsNotCanon: true, statusMeans: 'workflow_state_not_occurrence', ids: 'Database identifiers are stable references; local Markdown refs are not used in JSON.' },
     sessions: input.shared.sessions.map(session => ({ id: session.id, revision: session.revision, number: session.sessionNumber, title: session.title, realDate: session.realDate, status: session.status, summary: session.summary, objective: session.objective, plannedSummary: session.plannedSummary, narratorNotes: session.narratorNotes, narrativeContext: session.narrativeContext, scenes: (input.sessionWorkspaces ?? []).find(workspace => workspace.sessionId === session.id)?.scenes.map(scene => ({ ...scene, completed: scene.status === 'completed' })) ?? [] })),
-    stories: input.stories.map(story => ({ id: story.id, revision: story.revision, title: story.title, type: story.type, status: story.status, visibility: story.visibility, premise: story.premise, stakes: story.stakes, narrativeContext: story.narrativeContext, narratorNotes: story.narratorNotes, sharedSummary: story.sharedSummary, resolution: story.resolution, milestones: story.milestones, guide: story.narratorGuide, sessions: story.sessions.map(item => ({ id: item.id, sessionNumber: item.sessionNumber, title: item.title, realDate: item.realDate, status: item.status, progressNotes: item.progressNotes })), sessionIds: story.sessions.map(item => item.id), eventIds: story.events.map(item => item.id), participantIds: story.characters.map(item => item.id), npcIds: story.npcs.map(item => item.id), locationIds: story.locations.map(item => item.id), organizationIds: (story.organizations ?? []).map(item => item.id) })),
+    stories: input.stories.map(story => ({ id: story.id, revision: story.revision, title: story.title, type: story.type, status: story.status, visibility: story.visibility, audienceUserIds: story.audienceUserIds ?? [], premise: story.premise, stakes: story.stakes, narrativeContext: story.narrativeContext, narratorNotes: story.narratorNotes, sharedSummary: story.sharedSummary, resolution: story.resolution, milestones: story.milestones, guide: story.narratorGuide, sessions: story.sessions.map(item => ({ id: item.id, sessionNumber: item.sessionNumber, title: item.title, realDate: item.realDate, status: item.status, progressNotes: item.progressNotes })), sessionIds: story.sessions.map(item => item.id), eventIds: story.events.map(item => item.id), participantIds: story.characters.map(item => item.id), npcIds: story.npcs.map(item => item.id), locationIds: story.locations.map(item => item.id), organizationIds: (story.organizations ?? []).map(item => item.id) })),
     resources: (input.resources ?? []).map(resource => ({ id: resource.id, name: resource.name, kind: resource.kind, status: resource.status, inChronicle: resource.inChronicle, summary: resource.summary, narratorNotes: resource.narratorNotes, ...(resource.updatedAt ? { updatedAt: resource.updatedAt } : {}), metadata: safeResourceDossier(resource.kind.toLowerCase(), resource.metadata) })),
     resourceCatalog: (input.resourceCatalog ?? []).map(({ id, kind, name, summary, status, createdAt, updatedAt, linkedToCurrentChronicle }) => ({ id, kind, name, summary, status, createdAt, updatedAt, linkedToCurrentChronicle, ...(temporaryInstanceByResourceId.has(id) ? { temporary: true, temporarySlotId: temporaryInstanceByResourceId.get(id)!.slotId, temporarySlotLabel: temporaryInstanceByResourceId.get(id)!.slotLabel, temporaryState: temporaryInstanceByResourceId.get(id)!.state } : {}) })),
     temporaryResources: (input.temporaryResources ?? []).map(slot => ({ id: slot.id, kind: slot.kind, label: slot.label, instances: slot.instances.map(instance => ({ id: instance.id, state: instance.state, startedAt: instance.startedAt, releasedAt: instance.releasedAt ?? null, promotedAt: instance.promotedAt ?? null, resource: { id: instance.resource.id, name: instance.resource.name, summary: instance.resource.summary, narratorNotes: instance.resource.narratorNotes, metadata: instance.resource.metadata, bindings: (instance.resource.bindings ?? []).map(binding => ({ visibility: binding.visibility, audienceUserIds: binding.audiences.map(audience => audience.userId) })) } })) })),

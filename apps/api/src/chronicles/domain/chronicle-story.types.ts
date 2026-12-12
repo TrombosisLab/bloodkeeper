@@ -12,6 +12,7 @@ export type ChronicleStoryType =
 export type ChronicleStoryVisibility =
   | 'narrator_only'
   | 'chronicle_participants'
+  | 'selected_players'
 
 export type ChronicleStoryMilestoneKey =
   | 'hook'
@@ -236,6 +237,7 @@ export interface ChronicleStorySnapshot {
   readonly narrativeContext: ChronicleStoryNarrativeContext | null
   readonly sharedSummary: string | null
   readonly visibility: ChronicleStoryVisibility
+  readonly audienceUserIds: readonly string[]
   readonly status: ChronicleStoryStatus
   readonly sortOrder: number
   readonly revision: number
@@ -273,6 +275,7 @@ export interface CreateChronicleStoryData {
   readonly narrativeContext?: ChronicleStoryNarrativeContext | null
   readonly sharedSummary: string | null
   readonly visibility: ChronicleStoryVisibility
+  readonly audienceUserIds: readonly string[]
 }
 
 export interface UpdateChronicleStoryData {
@@ -288,6 +291,7 @@ export interface UpdateChronicleStoryData {
   readonly narrativeContext?: ChronicleStoryNarrativeContext | null
   readonly sharedSummary?: string | null
   readonly visibility?: ChronicleStoryVisibility
+  readonly audienceUserIds?: readonly string[]
 }
 
 export interface TransitionChronicleStoryData {

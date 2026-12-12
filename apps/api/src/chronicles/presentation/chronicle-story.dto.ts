@@ -46,6 +46,7 @@ export interface ChronicleStoryResponseDto {
   readonly narrativeContext: ChronicleStoryNarrativeContext | null
   readonly sharedSummary: string | null
   readonly visibility: ChronicleStoryVisibility
+  readonly audienceUserIds: readonly string[]
   readonly status: ChronicleStoryStatus
   readonly sortOrder: number
   readonly revision: number
@@ -521,7 +522,8 @@ function visibility(
 ): ChronicleStoryVisibility {
   if (
     value !== 'narrator_only' &&
-    value !== 'chronicle_participants'
+    value !== 'chronicle_participants' &&
+    value !== 'selected_players'
   ) {
     throw new InvalidChronicleStoryRequestError(
       'body.visibility is invalid',
@@ -632,6 +634,7 @@ export function parseCreateChronicleStoryRequest(
     'narrativeContext',
     'sharedSummary',
     'visibility',
+      'audienceUserIds',
   ])
 
   return {
@@ -684,6 +687,7 @@ export function parseCreateChronicleStoryRequest(
       value.visibility === undefined
         ? 'narrator_only'
         : visibility(value.visibility),
+      audienceUserIds: value.audienceUserIds === undefined ? [] : uuidArray(value.audienceUserIds, 'body.audienceUserIds'),
   }
 }
 
@@ -704,6 +708,7 @@ export function parseUpdateChronicleStoryRequest(
     'narrativeContext',
     'sharedSummary',
     'visibility',
+      'audienceUserIds',
   ] as const
   supportedKeys(value, fields)
   if (
@@ -781,6 +786,7 @@ export function parseUpdateChronicleStoryRequest(
           visibility:
             visibility(value.visibility),
         }),
+      ...(value.audienceUserIds === undefined ? {} : { audienceUserIds: uuidArray(value.audienceUserIds, 'body.audienceUserIds') }),
   }
 }
 
@@ -1014,6 +1020,7 @@ export function toChronicleStoryResponse(
     narrativeContext: story.narrativeContext,
     sharedSummary: story.sharedSummary,
     visibility: story.visibility,
+    audienceUserIds: story.audienceUserIds,
     status: story.status,
     sortOrder: story.sortOrder,
     revision: story.revision,

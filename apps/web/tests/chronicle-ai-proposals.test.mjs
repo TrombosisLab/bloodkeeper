@@ -46,6 +46,7 @@ const knowledgeCreate = { clientId:'knowledge-create-1', operation:'create_knowl
 const sessionLink = { clientId:'session-link-1', operation:'link_story_session', target:{kind:'story',id:storyId}, expected:{revision:4,fields:[{field:'sessionIds',value:[]}]}, changes:[{field:'sessionId',value:sessionId}] }
 const sessionProgress = { clientId:'session-progress-1', operation:'update_story_session_progress', target:{kind:'story',id:storyId}, expected:{revision:4,fields:[{field:'sessionId',value:sessionId},{field:'progressNotes',value:null}]}, changes:[{field:'sessionId',value:sessionId},{field:'progressNotes',value:'La sesión terminó con una pista.'}] }
 const storyStatus = { clientId:'story-status-1', operation:'update_story_status', target:{kind:'story',id:storyId}, expected:{revision:4,fields:[{field:'status',value:'planned'}]}, changes:[{field:'status',value:'active'}] }
+const storyVisibility = { clientId:'story-visibility-1', operation:'update_story_visibility', target:{kind:'story',id:storyId}, expected:{revision:4,fields:[{field:'visibility',value:'narrator_only'},{field:'audienceUserIds',value:[]},{field:'sharedSummary',value:null}]}, changes:[{field:'visibility',value:'selected_players'},{field:'audienceUserIds',value:[resourceId]},{field:'sharedSummary',value:'La ciudad teme al príncipe.'}] }
 const participantLink = { clientId:'participant-link-1', operation:'link_story_participant', target:{kind:'story',id:storyId}, expected:{revision:4,fields:[{field:'participant.linked',value:false}]}, changes:[{field:'participant.id',value:resourceId},{field:'participant.kind',value:'npc'}] }
 const guideUpdate = { clientId:'guide-update-1', operation:'update_story_guide', target:{kind:'story',id:storyId}, expected:{revision:4}, changes:[{field:'guide.actions',value:[{type:'move_card',cardId:sceneId,expected:{x:10,y:20},x:30,y:40}]}] }
 
@@ -77,6 +78,14 @@ test('temporary-resource lifecycle proposals require v1.4 and validate slot, ide
   assert.throws(() => parseTemporary([{ ...temporaryAttach, changes: [{ field: 'sceneIds', value: [sceneId, sceneId] }] }]), /UUID únicos/)
   assert.throws(() => parseTemporary([{ ...temporaryRelease, expected: { fields: [{ field: 'instance.state', value: 'RELEASED' }] } }]), /sigue|uso/)
   assert.equal(parse([scene]).proposals[0].supported, true, 'legacy 1.0 envelope remains supported')
+})
+
+test('publication proposals require v1.5, exact preconditions and a non-empty audience', () => {
+  const document = { ...base, schemaVersion: '1.5.0', sourceExport: { ...base.sourceExport, schemaVersion: '1.8.0' }, proposals: [storyVisibility] }
+  assert.equal(parseProposalDocument(JSON.stringify(document), chronicleId).proposals[0].supported, true)
+  assert.throws(() => parse([storyVisibility]), /requiere propuestas 1.5.0/)
+  assert.throws(() => parseProposalDocument(JSON.stringify({ ...document, proposals: [{ ...storyVisibility, changes: storyVisibility.changes.map(change => change.field === 'audienceUserIds' ? { ...change, value: [] } : change) }] }), chronicleId), /al menos un jugador/)
+  assert.throws(() => parseProposalDocument(JSON.stringify({ ...document, proposals: [{ ...storyVisibility, expected: { ...storyVisibility.expected, fields: storyVisibility.expected.fields.slice(1) } }] }), chronicleId), /valor esperado/)
 })
 
 test('acepta las operaciones añadidas de historia y rechaza transiciones no canónicas', () => {

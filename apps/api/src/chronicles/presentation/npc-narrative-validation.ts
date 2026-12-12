@@ -27,14 +27,15 @@ export const documentNarrativeFields = ['trueAuthor', 'authenticity', 'alteratio
 const npcDossierFields = new Set([
   'alias', 'clan', 'generation', 'sire', 'sect', 'title', 'territory', 'domain', 'faction',
   'influence', 'resources', 'traits', 'disciplines', 'disciplineDetails', 'allies', 'rivals',
-  'history', 'attributes', 'skills', 'playerVisible', 'narrative',
+  'history', 'attributes', 'skills', 'playerVisible', 'narrative', 'nature', 'vampiricState',
+  'skillSpecialties', 'advantages', 'disciplineEntries', 'rituals',
 ])
 const npcVisibleFields = new Set([
   'alias', 'clan', 'generation', 'sire', 'sect', 'title', 'territory', 'domain', 'faction',
   'traits', 'disciplines', 'allies', 'rivals', 'attributes', 'skills',
 ])
 const npcAttributes = new Set(['Fuerza', 'Destreza', 'Resistencia', 'Carisma', 'Manipulación', 'Compostura', 'Inteligencia', 'Astucia', 'Resolución'])
-const npcSkills = new Set(['Atletismo', 'Pelea', 'Conducir', 'Armas de fuego', 'Sigilo', 'Supervivencia', 'Trato con animales', 'Etiqueta', 'Interpretación', 'Intimidación', 'Liderazgo', 'Perspicacia', 'Subterfugio', 'Artesanía', 'Investigación', 'Medicina', 'Ocultismo', 'Política', 'Ciencia', 'Tecnología'])
+const npcSkills = new Set(['Atletismo', 'Pelea', 'Artesanía', 'Conducir', 'Armas de Fuego', 'Latrocinio', 'Armas Cuerpo a Cuerpo', 'Sigilo', 'Supervivencia', 'Trato con Animales', 'Etiqueta', 'Perspicacia', 'Intimidación', 'Liderazgo', 'Interpretación', 'Persuasión', 'Callejeo', 'Subterfugio', 'Academicismo', 'Consciencia', 'Finanzas', 'Investigación', 'Medicina', 'Ocultismo', 'Política', 'Ciencia', 'Tecnología', 'Armas de fuego', 'Armas cuerpo a cuerpo', 'Pelea con armas', 'Trato con animales'])
 
 const record = (value: unknown): value is Record<string, unknown> =>
   Boolean(value) && typeof value === 'object' && !Array.isArray(value)
@@ -113,9 +114,12 @@ function validateNpcDossier(value: unknown): void {
   }
   for (const key of ['influence', 'resources'] as const) {
     const rating = dossier[key]
-    if (rating !== undefined && (!Number.isInteger(rating) || (rating as number) < 0 || (rating as number) > 5)) {
+    if (rating !== undefined && (!Number.isInteger(rating) || (rating as number) < 0 || (rating as number) > 10)) {
       throw new BadRequestException({ code: 'INVALID_NPC_DOSSIER', field: key })
     }
+  }
+  if (dossier.nature !== undefined && !['human', 'ghoul', 'vampire', 'thin_blood', 'other'].includes(dossier.nature as string)) {
+    throw new BadRequestException({ code: 'INVALID_NPC_DOSSIER', field: 'nature' })
   }
   for (const key of ['traits', 'disciplines', 'allies', 'rivals'] as const) {
     const list = dossier[key]
@@ -127,7 +131,7 @@ function validateNpcDossier(value: unknown): void {
     const scores = dossier[field]
     if (scores === undefined) continue
     if (!record(scores) || Object.keys(scores).some((key) => !allowed.has(key)) ||
-        Object.values(scores).some((rating) => !Number.isInteger(rating) || (rating as number) < 0 || (rating as number) > 5)) {
+        Object.values(scores).some((rating) => !Number.isInteger(rating) || (rating as number) < 0 || (rating as number) > 10)) {
       throw new BadRequestException({ code: 'INVALID_NPC_DOSSIER', field })
     }
   }
@@ -135,9 +139,44 @@ function validateNpcDossier(value: unknown): void {
   if (details !== undefined && (!Array.isArray(details) || details.length > 30 || details.some((item) => {
     if (!record(item) || Object.keys(item).some((key) => !['name', 'rating', 'powers'].includes(key))) return true
     return typeof item.name !== 'string' || item.name.length > 160 || !Number.isInteger(item.rating) ||
-      (item.rating as number) < 1 || (item.rating as number) > 5 || !Array.isArray(item.powers) ||
+      (item.rating as number) < 1 || (item.rating as number) > 10 || !Array.isArray(item.powers) ||
       item.powers.length > 20 || item.powers.some((power) => typeof power !== 'string' || power.length > 240)
   }))) throw new BadRequestException({ code: 'INVALID_NPC_DOSSIER', field: 'disciplineDetails' })
+  const state = dossier.vampiricState
+  if (state !== undefined) {
+    if (!record(state) || Object.keys(state).some((key) => !['bloodPotency', 'hunger', 'humanity', 'stains', 'health', 'willpower', 'clanBane', 'clanBaneSeverity', 'feedingRestrictions', 'compulsions'].includes(key))) {
+      throw new BadRequestException({ code: 'INVALID_NPC_DOSSIER', field: 'vampiricState' })
+    }
+    for (const [field, max] of [['bloodPotency', 10], ['hunger', 5], ['humanity', 10], ['stains', 10]] as const) {
+      const value = state[field]
+      if (value !== undefined && value !== null && (!Number.isInteger(value) || (value as number) < 0 || (value as number) > max)) throw new BadRequestException({ code: 'INVALID_NPC_DOSSIER', field: `vampiricState.${field}` })
+    }
+    for (const track of ['health', 'willpower'] as const) {
+      const value = state[track]
+      if (value === undefined) continue
+      if (!record(value) || Object.keys(value).some((key) => !['maximumOverride', 'superficialDamage', 'aggravatedDamage'].includes(key))) throw new BadRequestException({ code: 'INVALID_NPC_DOSSIER', field: `vampiricState.${track}` })
+      for (const field of ['maximumOverride', 'superficialDamage', 'aggravatedDamage'] as const) {
+        const score = value[field]
+        if (score !== undefined && score !== null && (!Number.isInteger(score) || (score as number) < 0 || (score as number) > 30)) throw new BadRequestException({ code: 'INVALID_NPC_DOSSIER', field: `vampiricState.${track}.${field}` })
+      }
+    }
+    for (const field of ['clanBane', 'feedingRestrictions', 'compulsions'] as const) {
+      const list = state[field]
+      if (list !== undefined && (!Array.isArray(list) || list.length > 30 || list.some((item) => typeof item !== 'string' || item.length > 1000))) throw new BadRequestException({ code: 'INVALID_NPC_DOSSIER', field: `vampiricState.${field}` })
+    }
+    const severity = state.clanBaneSeverity
+    if (severity !== undefined && severity !== null && (!Number.isInteger(severity) || (severity as number) < 0 || (severity as number) > 10)) throw new BadRequestException({ code: 'INVALID_NPC_DOSSIER', field: 'vampiricState.clanBaneSeverity' })
+  }
+  if (dossier.skillSpecialties !== undefined && (!Array.isArray(dossier.skillSpecialties) || dossier.skillSpecialties.length > 100 || dossier.skillSpecialties.some((item) => !record(item) || Object.keys(item).some((key) => !['skillKey', 'name'].includes(key)) || typeof item.skillKey !== 'string' || !npcSkills.has(item.skillKey) || typeof item.name !== 'string' || !item.name.trim() || item.name.length > 160))) throw new BadRequestException({ code: 'INVALID_NPC_DOSSIER', field: 'skillSpecialties' })
+  if (dossier.advantages !== undefined && (!Array.isArray(dossier.advantages) || dossier.advantages.length > 100 || dossier.advantages.some((item) => !record(item) || Object.keys(item).some((key) => !['definitionKey', 'category', 'name', 'rating', 'details', 'specialization'].includes(key)) || typeof item.definitionKey !== 'string' || item.definitionKey.length > 160 || !['background', 'merit', 'flaw'].includes(item.category as string) || typeof item.name !== 'string' || !item.name.trim() || item.name.length > 160 || !Number.isInteger(item.rating) || (item.rating as number) < 0 || (item.rating as number) > 10 || (item.details !== undefined && (typeof item.details !== 'string' || item.details.length > 2000)) || (item.specialization !== undefined && (typeof item.specialization !== 'string' || item.specialization.length > 160))))) throw new BadRequestException({ code: 'INVALID_NPC_DOSSIER', field: 'advantages' })
+  if (dossier.disciplineEntries !== undefined && (!Array.isArray(dossier.disciplineEntries) || dossier.disciplineEntries.length > 50 || dossier.disciplineEntries.some((item) => {
+    if (!record(item) || Object.keys(item).some((key) => !['key', 'name', 'rating', 'custom', 'powers'].includes(key)) || typeof item.name !== 'string' || !item.name.trim() || item.name.length > 160) return true
+    if (item.key !== undefined && (typeof item.key !== 'string' || item.key.length > 160)) return true
+    if (item.rating !== undefined && item.rating !== null && (!Number.isInteger(item.rating) || (item.rating as number) < 1 || (item.rating as number) > 10)) return true
+    if (item.custom !== undefined && typeof item.custom !== 'boolean') return true
+    return !Array.isArray(item.powers) || item.powers.length > 30 || item.powers.some((power) => !record(power) || Object.keys(power).some((key) => !['key', 'name', 'custom', 'amalgam'].includes(key)) || typeof power.name !== 'string' || !power.name.trim() || power.name.length > 240 || (power.key !== undefined && (typeof power.key !== 'string' || power.key.length > 160)) || (power.custom !== undefined && typeof power.custom !== 'boolean') || (power.amalgam !== undefined && typeof power.amalgam !== 'string'))
+  }))) throw new BadRequestException({ code: 'INVALID_NPC_DOSSIER', field: 'disciplineEntries' })
+  if (dossier.rituals !== undefined && (!Array.isArray(dossier.rituals) || dossier.rituals.length > 100 || dossier.rituals.some((item) => !record(item) || Object.keys(item).some((key) => !['kind', 'key', 'name', 'level', 'custom', 'notes'].includes(key)) || !['blood_sorcery_ritual', 'oblivion_ceremony', 'thin_blood_formula', 'custom'].includes(item.kind as string) || typeof item.name !== 'string' || !item.name.trim() || item.name.length > 200 || (item.key !== undefined && (typeof item.key !== 'string' || item.key.length > 160)) || (item.level !== undefined && item.level !== null && (!Number.isInteger(item.level) || (item.level as number) < 0 || (item.level as number) > 10)) || (item.custom !== undefined && typeof item.custom !== 'boolean') || (item.notes !== undefined && (typeof item.notes !== 'string' || item.notes.length > 2000))))) throw new BadRequestException({ code: 'INVALID_NPC_DOSSIER', field: 'rituals' })
   const visible = dossier.playerVisible
   if (visible !== undefined && (!Array.isArray(visible) || visible.length > npcVisibleFields.size ||
       visible.some((field) => typeof field !== 'string' || !npcVisibleFields.has(field)) || new Set(visible).size !== visible.length)) {

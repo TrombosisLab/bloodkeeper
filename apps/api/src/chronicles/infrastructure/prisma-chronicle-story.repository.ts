@@ -100,6 +100,8 @@ const visibilityFromPrisma = {
     'narrator_only',
   [PrismaStoryVisibility.CHRONICLE_PARTICIPANTS]:
     'chronicle_participants',
+  [PrismaStoryVisibility.SELECTED_PLAYERS]:
+    'selected_players',
 } as const satisfies Record<
   PrismaStoryVisibility,
   ChronicleStoryVisibility
@@ -110,6 +112,8 @@ const visibilityToPrisma = {
     PrismaStoryVisibility.NARRATOR_ONLY,
   chronicle_participants:
     PrismaStoryVisibility.CHRONICLE_PARTICIPANTS,
+  selected_players:
+    PrismaStoryVisibility.SELECTED_PLAYERS,
 } as const satisfies Record<
   ChronicleStoryVisibility,
   PrismaStoryVisibility
@@ -287,6 +291,7 @@ function toDomain(
     sharedSummary: row.sharedSummary,
     visibility:
       visibilityFromPrisma[row.visibility],
+    audienceUserIds: row.audienceUserIds,
     status: statusFromPrisma[row.status],
     sortOrder: row.sortOrder,
     revision: row.revision,
@@ -442,14 +447,17 @@ export class PrismaChronicleStoryRepository
 
   async listSharedByChronicleId(
     chronicleId: string,
+    actorUserId: string,
     query: ChronicleStoryListQuery,
   ) {
     const rows =
       await this.database.chronicleStory.findMany({
         where: {
           chronicleId,
-          visibility:
-            PrismaStoryVisibility.CHRONICLE_PARTICIPANTS,
+          OR: [
+            { visibility: PrismaStoryVisibility.CHRONICLE_PARTICIPANTS },
+            { visibility: PrismaStoryVisibility.SELECTED_PLAYERS, audienceUserIds: { has: actorUserId } },
+          ],
           ...(query.status === undefined
             ? {}
             : {
@@ -553,6 +561,7 @@ export class PrismaChronicleStoryRepository
                 visibilityToPrisma[
                   data.visibility
                 ],
+              audienceUserIds: [...data.audienceUserIds],
               sortOrder:
                 (order._max.sortOrder ?? -1) + 1,
               milestones: {
@@ -664,6 +673,9 @@ export class PrismaChronicleStoryRepository
                     data.visibility
                   ],
               }),
+            ...(data.audienceUserIds === undefined
+              ? {}
+              : { audienceUserIds: [...data.audienceUserIds] }),
           revision: {
             increment: 1,
           },

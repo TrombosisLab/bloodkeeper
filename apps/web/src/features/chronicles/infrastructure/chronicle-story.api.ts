@@ -45,7 +45,8 @@ function parseStory(value: unknown): ChronicleStoryApiSnapshot {
     typeof item.title !== 'string' ||
     !['main_arc', 'secondary_arc', 'personal_arc'].includes(String(item.type)) ||
     !['planned', 'active', 'completed', 'archived'].includes(String(item.status)) ||
-    !['narrator_only', 'chronicle_participants'].includes(String(item.visibility)) ||
+    !['narrator_only', 'chronicle_participants', 'selected_players'].includes(String(item.visibility)) ||
+    !(item.audienceUserIds === undefined || Array.isArray(item.audienceUserIds)) ||
     !nullableString(item.premise) ||
     !nullableString(item.stakes) ||
     !nullableString(item.resolution) ||
@@ -71,6 +72,7 @@ function parseStory(value: unknown): ChronicleStoryApiSnapshot {
   return {
     ...item,
     sessionIds: Array.isArray(item.sessionIds) ? item.sessionIds : [],
+    audienceUserIds: Array.isArray(item.audienceUserIds) ? item.audienceUserIds : [],
     narratorGuide: (item.narratorGuide ?? null) as ChronicleStoryGuide | null,
     narrativeContext: (item.narrativeContext ?? null) as ChronicleStoryApiSnapshot['narrativeContext'],
   } as unknown as ChronicleStoryApiSnapshot
@@ -98,6 +100,7 @@ function parseSharedStory(value: unknown): ChronicleSharedStoryApiSnapshot {
   return {
     ...item,
     sessionIds: Array.isArray(item.sessionIds) ? item.sessionIds : [],
+    audienceUserIds: Array.isArray(item.audienceUserIds) ? item.audienceUserIds : [],
   } as unknown as ChronicleSharedStoryApiSnapshot
 }
 
