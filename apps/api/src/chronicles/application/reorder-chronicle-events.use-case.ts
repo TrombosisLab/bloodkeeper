@@ -46,6 +46,7 @@ export class ReorderChronicleEventsUseCase {
     return this.events.reorderActive(
       data.chronicleId,
       data.eventIds,
+      data.expectedTimelineRevision,
     )
   }
 }

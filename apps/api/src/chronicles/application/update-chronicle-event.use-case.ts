@@ -1,3 +1,4 @@
+import { assertChronicleEventAudience } from './chronicle-event-permission'
 import {
   Inject,
   Injectable,
@@ -60,14 +61,8 @@ export class UpdateChronicleEventUseCase {
         data.eventId,
       )
 
-    if (
-      current === null ||
-      current.status === 'archived'
-    ) {
-      throw new ChronicleEventNotFoundError(
-        data.eventId,
-      )
-    }
+    if (current === null || current.status === 'archived') throw new ChronicleEventNotFoundError(data.eventId)
+    await assertChronicleEventAudience(this.participants, data.chronicleId, data.visibility ?? current.visibility, data.audienceUserIds ?? current.audienceUserIds)
 
     const updated =
       await this.events.update(data)

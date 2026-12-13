@@ -20,6 +20,24 @@ export interface NarratorExportSources {
   narratorId: string
   viewerUserId: string
   stories: readonly ChronicleStoryApiSnapshot[]
+  events?: readonly {
+    readonly id: string
+    readonly chronicleId: string
+    readonly title: string
+    readonly description: string | null
+    readonly narratorNotes: string | null
+    readonly narrativeTimeLabel: string | null
+    readonly realDate: string | null
+    readonly timelineOrder: number
+    readonly timelineRevision?: number | null
+    readonly revision: number
+    readonly visibility: string
+    readonly audienceUserIds: readonly string[]
+    readonly status: string
+    readonly createdAt: string
+    readonly updatedAt: string
+    readonly relations: { readonly characterIds: readonly string[]; readonly npcIds: readonly string[]; readonly locationIds: readonly string[]; readonly resourceIds: readonly string[]; readonly organizationIds: readonly string[]; readonly artifactIds: readonly string[]; readonly documentIds: readonly string[]; readonly otherResourceIds: readonly string[]; readonly storyIds: readonly string[]; readonly sessionIds: readonly string[]; readonly sceneIds: readonly string[]; readonly revision: number }
+  }[]
   notes: readonly NotebookNote[]
   backdrop?: BackdropState
   backdropRevision?: number
@@ -615,7 +633,7 @@ export function buildNarratorJson(input: NarratorExportSources, generatedAt = ne
   if (!input.viewerUserId || input.viewerUserId !== input.narratorId) throw new Error('Solo el narrador de esta crónica puede generar este documento.')
   const temporaryInstanceByResourceId = new Map((input.temporaryResources ?? []).flatMap(slot => slot.instances.map(instance => [instance.resource.id, { slotId: slot.id, slotLabel: slot.label, state: instance.state }] as const)))
   const payload = {
-    schema: 'bloodkeeper.ai-narrative-context', schemaVersion: '1.8.0', privacy: 'narrator_private', generatedAt,
+    schema: 'bloodkeeper.ai-narrative-context', schemaVersion: '1.9.0', privacy: 'narrator_private', generatedAt,
     selection: {
       scope: input.selection?.scope ?? 'complete',
       includedStoryCount: input.selection?.includedStoryCount ?? input.stories.length,
@@ -633,6 +651,15 @@ export function buildNarratorJson(input: NarratorExportSources, generatedAt = ne
     stories: input.stories.map(story => ({ id: story.id, revision: story.revision, title: story.title, type: story.type, status: story.status, visibility: story.visibility, audienceUserIds: story.audienceUserIds ?? [], premise: story.premise, stakes: story.stakes, narrativeContext: story.narrativeContext, narratorNotes: story.narratorNotes, sharedSummary: story.sharedSummary, resolution: story.resolution, milestones: story.milestones, guide: story.narratorGuide, sessions: story.sessions.map(item => ({ id: item.id, sessionNumber: item.sessionNumber, title: item.title, realDate: item.realDate, status: item.status, progressNotes: item.progressNotes })), sessionIds: story.sessions.map(item => item.id), eventIds: story.events.map(item => item.id), participantIds: story.characters.map(item => item.id), npcIds: story.npcs.map(item => item.id), locationIds: story.locations.map(item => item.id), organizationIds: (story.organizations ?? []).map(item => item.id) })),
     resources: (input.resources ?? []).map(resource => ({ id: resource.id, name: resource.name, kind: resource.kind, status: resource.status, inChronicle: resource.inChronicle, summary: resource.summary, narratorNotes: resource.narratorNotes, ...(resource.updatedAt ? { updatedAt: resource.updatedAt } : {}), metadata: safeResourceDossier(resource.kind.toLowerCase(), resource.metadata) })),
     resourceCatalog: (input.resourceCatalog ?? []).map(({ id, kind, name, summary, status, createdAt, updatedAt, linkedToCurrentChronicle }) => ({ id, kind, name, summary, status, createdAt, updatedAt, linkedToCurrentChronicle, ...(temporaryInstanceByResourceId.has(id) ? { temporary: true, temporarySlotId: temporaryInstanceByResourceId.get(id)!.slotId, temporarySlotLabel: temporaryInstanceByResourceId.get(id)!.slotLabel, temporaryState: temporaryInstanceByResourceId.get(id)!.state } : {}) })),
+    events: (input.events ?? []).map(event => ({
+      id: event.id, chronicleId: event.chronicleId, title: event.title,
+      description: event.description, narratorNotes: event.narratorNotes,
+      narrativeTimeLabel: event.narrativeTimeLabel, realDate: event.realDate,
+      timelineOrder: event.timelineOrder, timelineRevision: event.timelineRevision ?? null, revision: event.revision,
+      visibility: event.visibility, audienceUserIds: event.audienceUserIds,
+      status: event.status, createdAt: event.createdAt, updatedAt: event.updatedAt,
+      relations: event.relations,
+    })),
     temporaryResources: (input.temporaryResources ?? []).map(slot => ({ id: slot.id, kind: slot.kind, label: slot.label, instances: slot.instances.map(instance => ({ id: instance.id, state: instance.state, startedAt: instance.startedAt, releasedAt: instance.releasedAt ?? null, promotedAt: instance.promotedAt ?? null, resource: { id: instance.resource.id, name: instance.resource.name, summary: instance.resource.summary, narratorNotes: instance.resource.narratorNotes, metadata: instance.resource.metadata, bindings: (instance.resource.bindings ?? []).map(binding => ({ visibility: binding.visibility, audienceUserIds: binding.audiences.map(audience => audience.userId) })) } })) })),
     narratorNpcs: (input.narratorNpcs ?? []).map(npc => ({ id: npc.id, name: npc.name, summary: npc.summary ?? null, narratorNotes: npc.narratorNotes ?? null, ...(npc.updatedAt ? { updatedAt: npc.updatedAt } : {}), dossier: npcEditableDossier(npc.metadata), ...(includeNpcMechanics ? npcCapabilities(npc.metadata) : {}), narrative: npcNarrative(npc.metadata) })),
     ...(includePlayerMechanics ? { playerCharacters: (input.playerCharacters ?? []).map(safePlayerCharacter).filter((character): character is Record<string, unknown> => character !== null) } : {}),

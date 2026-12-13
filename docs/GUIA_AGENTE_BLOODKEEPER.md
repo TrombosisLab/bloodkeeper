@@ -242,3 +242,11 @@ Tampoco hay operaciones de borrado, publicación, cambio de permisos/propietario
 ## Referencias técnicas del repositorio
 
 Esta guía resume, no sustituye, las fuentes técnicas. En el repositorio de BloodKeeper consulta `docs/BLOODKEEPER_AI_SCHEMA.md`, `docs/specs/SPEC-072`, `SPEC-074`, `SPEC-076` y las demás especificaciones relacionadas, además de DTOs, validadores y pruebas de la versión desplegada. El catálogo de operaciones se define en `apps/web/src/features/chronicles/domain/chronicle-ai-proposals.mjs`; las acciones del guion se definen en `apps/web/src/features/chronicles/domain/story-guide-ai-actions.mjs`. Si una documentación antigua contradice el validador desplegado, no prometas que una operación se puede aplicar.
+
+## Acontecimientos de crónica: exportar y proponer (vigente 1.9.0 / 1.6.0)
+
+La exportación privada 1.9.0 incluye `events[]` y todas sus relaciones persistentes. Tras proponer, la IA no tiene autoridad para escribir ni publicar: el Narrador revisa y aprueba. Las propuestas de cronología requieren envelope 1.6.0 y exportación origen 1.9.0; los demás sobres antiguos siguen vigentes para operaciones compatibles.
+
+Operaciones admitidas: `create_event` (solo `confirmed:true`), `update_event`, `reorder_event`, `link_event_entities`, `unlink_event_entities`, `link_story_event`, `unlink_story_event`, `update_event_visibility`, `archive_event` y `restore_event`. Para vínculo usa UUID existente del mismo export y la lista previa completa. Orden usa revisión global `timelineRevision`. Todos los cambios llevan revisión/valores previos actuales y el backend vuelve a validar permisos y relaciones.
+
+No mezclar sucesos planeados con hechos; no referenciar entidades creadas dentro del mismo lote; volver a exportar entre dependencias y después de un conflicto. La visibilidad puede ser `narrator_only`, `chronicle_participants` o `selected_players`. No incluir notas privadas ni audiencia en material de jugador: el endpoint de jugador filtra por visibilidad y redacta esos campos.

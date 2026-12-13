@@ -1,3 +1,4 @@
+import { ChronicleEventPermissionError } from './chronicle-event-permission'
 import {
   Inject,
   Injectable,
@@ -15,10 +16,6 @@ import {
 import {
   CHRONICLE_PARTICIPANT_REPOSITORY,
 } from './chronicle-participant.repository'
-
-import {
-  assertChronicleEventNarrator,
-} from './chronicle-event-permission'
 
 import type {
   ChronicleEventRepository,
@@ -48,15 +45,9 @@ export class ListChronicleEventsUseCase {
     chronicleId: string,
     query: OffsetPaginationQuery,
   ): Promise<OffsetPage<ChronicleEvent>> {
-    await assertChronicleEventNarrator(
-      this.participants,
-      actorUserId,
-      chronicleId,
-    )
-
-    return this.events.listByChronicleId(
-      chronicleId,
-      query,
-    )
+    const membership = await this.participants.findActiveMembership(chronicleId, actorUserId)
+    if (membership === null) throw new ChronicleEventPermissionError()
+    if (membership.role === 'narrator') return this.events.listByChronicleId(chronicleId, query)
+    return this.events.listVisibleByChronicleId(chronicleId, actorUserId, query)
   }
 }

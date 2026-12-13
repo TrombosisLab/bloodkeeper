@@ -20,6 +20,14 @@ const migration = await readFile(
   'utf8',
 )
 
+const timelineMigration = await readFile(
+  new URL(
+    '../prisma/migrations/20261212123000_chronicle_timeline_ai_integration/migration.sql',
+    import.meta.url,
+  ),
+  'utf8',
+)
+
 function block(
   source,
   startPattern,
@@ -202,10 +210,23 @@ test(
       )
     }
 
-    assert.doesNotMatch(
-      event,
-      /shared|visibility|playerVisible|public/,
-    )
+    for (const field of ['revision', 'visibility', 'audienceUserIds']) {
+      assert.match(event, new RegExp(`\\b${field}\\b`))
+    }
+    assert.match(schema, /timelineRevision\s+Int\s+@default\(1\)/)
+  },
+)
+
+test(
+  'Cronología IA agrega revisión, privacidad y vínculos completos sin reemplazar filas',
+  () => {
+    for (const fragment of [
+      'ChronicleEventVisibility', 'timelineRevision', 'audienceUserIds',
+      'chronicle_event_resource_links', 'chronicle_event_scene_links',
+      'ON DELETE RESTRICT',
+    ]) assert.ok(timelineMigration.includes(fragment), `Falta ${fragment}`)
+    assert.match(timelineMigration, /ADD COLUMN "revision" INTEGER NOT NULL DEFAULT 1/)
+    assert.match(timelineMigration, /ADD COLUMN "visibility"/)
   },
 )
 

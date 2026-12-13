@@ -1,13 +1,16 @@
 const PROPOSAL_SCHEMA = 'bloodkeeper.ai-proposals'
-const PROPOSAL_VERSIONS = new Set(['1.0.0', '1.1.0', '1.2.0', '1.3.0', '1.4.0', '1.5.0'])
+const PROPOSAL_VERSIONS = new Set(['1.0.0', '1.1.0', '1.2.0', '1.3.0', '1.4.0', '1.5.0', '1.6.0'])
 const EXPORT_SCHEMA = 'bloodkeeper.ai-narrative-context'
-const EXPORT_VERSIONS = new Set(['1.0.0', '1.1.0', '1.2.0', '1.3.0', '1.4.0', '1.5.0', '1.6.0', '1.7.0', '1.8.0'])
+const EXPORT_VERSIONS = new Set(['1.0.0', '1.1.0', '1.2.0', '1.3.0', '1.4.0', '1.5.0', '1.6.0', '1.7.0', '1.8.0', '1.9.0'])
 export const MAX_PROPOSAL_BYTES = 1_048_576
 export const MAX_PROPOSALS = 50
 
 const OPERATIONS = new Set([
   'create_npc', 'create_resource', 'update_resource', 'update_npc', 'create_story', 'update_story', 'update_story_visibility', 'update_story_milestone', 'create_scene',
-  'link_resources', 'create_event', 'update_npc_motivation', 'record_consequence',
+  'link_resources', 'create_event', 'update_event', 'reorder_event',
+  'link_event_entities', 'unlink_event_entities', 'link_story_event',
+  'unlink_story_event', 'archive_event', 'restore_event', 'update_event_visibility',
+  'update_npc_motivation', 'record_consequence',
   'resolve_clue', 'update_relationship', 'update_story_context', 'update_scene', 'update_npc_mechanics',
   'create_session', 'update_session', 'create_global_history_entry', 'update_global_history_entry',
   'update_world_move',
@@ -16,6 +19,11 @@ const OPERATIONS = new Set([
   'create_world_move', 'create_relationship', 'create_knowledge_card', 'link_story_participant', 'update_story_guide',
   'create_temporary_resource_slot', 'update_temporary_resource_slot', 'instantiate_temporary_resource',
   'attach_temporary_resource', 'release_temporary_resource', 'promote_temporary_resource',
+])
+const EVENT_OPERATIONS_V16 = new Set([
+  'reorder_event', 'link_event_entities', 'unlink_event_entities',
+  'link_story_event', 'unlink_story_event', 'archive_event', 'restore_event',
+  'update_event_visibility',
 ])
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
 const MILESTONES = new Set(['hook', 'first_turn', 'revelation', 'climax', 'resolution'])
@@ -799,12 +807,59 @@ function validateGlobalHistoryDates(fields) {
 function validateCreateEvent(proposal) {
   if (proposal.target !== null || proposal.expected !== null) throw new Error('Registrar suceso no admite target ni expected.')
   const fields = changeMap(proposal)
-  const allowed = new Set(['title', 'description', 'narratorNotes', 'narrativeTimeLabel', 'realDate', 'confirmed'])
+  const allowed = new Set(['title', 'description', 'narratorNotes', 'narrativeTimeLabel', 'realDate', 'confirmed', 'visibility', 'audienceUserIds'])
   if ([...fields.keys()].some(field => !allowed.has(field))) throw new Error('El suceso contiene cambios no permitidos.')
   text(fields.get('title'), 'title', 160)
   if (fields.get('confirmed') !== true) throw new Error('Solo se puede registrar un suceso confirmado; la planificación debe permanecer en sesiones, escenas o movimientos del mundo.')
+  const visibility = fields.get('visibility')
+  const audience = fields.has('audienceUserIds') ? fields.get('audienceUserIds') : []
+  if (visibility !== undefined && !['narrator_only', 'chronicle_participants', 'selected_players'].includes(visibility)) throw new Error('La visibilidad del suceso no es válida.')
+  if (!Array.isArray(audience) || audience.length > 100 || audience.some(id => typeof id !== 'string' || !UUID.test(id)) || new Set(audience).size !== audience.length) throw new Error('La audiencia del suceso no es válida.')
+  if (visibility === 'selected_players' ? audience.length === 0 : audience.length > 0) throw new Error('La audiencia debe coincidir con la visibilidad seleccionada.')
   for (const field of ['description', 'narratorNotes', 'narrativeTimeLabel']) if (fields.has(field)) text(fields.get(field), field, field === 'narratorNotes' ? 12000 : 4000, true)
   if (fields.has('realDate') && fields.get('realDate') !== null && (typeof fields.get('realDate') !== 'string' || Number.isNaN(Date.parse(fields.get('realDate'))))) throw new Error('La fecha del suceso no es válida.')
+}
+const EVENT_TEXT_FIELDS = new Set(['title', 'description', 'narratorNotes', 'narrativeTimeLabel'])
+const EVENT_RELATION_KINDS = new Set(['characterIds', 'npcIds', 'locationIds', 'resourceIds', 'storyIds', 'sessionIds', 'sceneIds'])
+function validateEventProposal(proposal) {
+  requireRevisionTarget(proposal, 'event')
+  const fields = changeMap(proposal)
+  const expected = proposal.expected.fields
+  if (!Array.isArray(expected)) throw new Error('La propuesta necesita precondiciones de campo.')
+  const expectedMap = new Map(expected.map(item => [item.field, item.value]))
+  const requireExpected = field => { if (!expectedMap.has(field)) throw new Error(`Falta la precondición actual de ${field}.`) }
+  const operation = proposal.operation
+  if (operation === 'update_event') {
+    if ([...fields.keys()].some(field => !EVENT_TEXT_FIELDS.has(field) && field !== 'realDate')) throw new Error('La propuesta incluye campos no editables.')
+    if (fields.has('title')) text(fields.get('title'), 'title', 160)
+    for (const field of ['description', 'narratorNotes', 'narrativeTimeLabel']) if (fields.has(field)) text(fields.get(field), field, field === 'narratorNotes' ? 12000 : 4000, true)
+    if (fields.has('realDate') && fields.get('realDate') !== null && (typeof fields.get('realDate') !== 'string' || Number.isNaN(Date.parse(fields.get('realDate'))))) throw new Error('La fecha no es válida.')
+    for (const field of fields.keys()) requireExpected(field)
+  } else if (operation === 'update_event_visibility') {
+    if ([...fields.keys()].some(field => !['visibility', 'audienceUserIds'].includes(field)) || !['narrator_only', 'chronicle_participants', 'selected_players'].includes(fields.get('visibility'))) throw new Error('La visibilidad no es válida.')
+    const audience = fields.get('audienceUserIds')
+    if (!Array.isArray(audience) || audience.length > 100 || audience.some(id => typeof id !== 'string' || !UUID.test(id)) || new Set(audience).size !== audience.length) throw new Error('La audiencia no es válida.')
+    requireExpected('visibility'); requireExpected('audienceUserIds')
+    if (fields.get('visibility') === 'selected_players' && !audience.length) throw new Error('La audiencia seleccionada no puede estar vacía.')
+  } else if (operation === 'reorder_event') {
+    if (fields.size !== 1 || !Number.isSafeInteger(fields.get('timelineOrder')) || fields.get('timelineOrder') < 0) throw new Error('La posición narrativa no es válida.')
+    requireExpected('timelineOrder'); requireExpected('timelineRevision')
+    if (!Number.isSafeInteger(expectedMap.get('timelineRevision')) || expectedMap.get('timelineRevision') < 0) throw new Error('Falta una revisión de cronología válida.')
+  } else if (operation === 'link_event_entities' || operation === 'unlink_event_entities') {
+    if ([...fields.keys()].some(field => ![...EVENT_RELATION_KINDS].some(kind => field === `add.${kind}` || field === `remove.${kind}`))) throw new Error('Tipo de vínculo no permitido.')
+    for (const [field, ids] of fields) {
+      if (!Array.isArray(ids) || ids.length > 100 || ids.some(id => typeof id !== 'string' || !UUID.test(id)) || new Set(ids).size !== ids.length) throw new Error(`Lista no válida: ${field}.`)
+      if ((operation === 'link_event_entities' && !field.startsWith('add.')) || (operation === 'unlink_event_entities' && !field.startsWith('remove.'))) throw new Error('Operación y cambio de vínculo no coinciden.')
+      requireExpected(`relations.${field.slice(field.indexOf('.') + 1)}`)
+    }
+  } else if (operation === 'link_story_event' || operation === 'unlink_story_event') {
+    if (fields.size !== 1 || typeof fields.get('storyId') !== 'string' || !UUID.test(fields.get('storyId'))) throw new Error('La historia vinculada no es válida.')
+    requireExpected('relations.storyIds')
+  } else if (operation === 'archive_event' || operation === 'restore_event') {
+    const expectedStatus = operation === 'archive_event' ? 'active' : 'archived'
+    const proposedStatus = operation === 'archive_event' ? 'archived' : 'active'
+    if (fields.size !== 1 || fields.get('status') !== proposedStatus || expectedMap.get('status') !== expectedStatus) throw new Error('El estado esperado no coincide.')
+  }
 }
 function requireRevisionTarget(proposal, kind) {
   if (!proposal.target || proposal.target.kind !== kind || !proposal.expected || !Number.isInteger(proposal.expected.revision) || proposal.expected.revision < 1) throw new Error(`La operación necesita un destino ${kind} y su revisión actual.`)
@@ -939,9 +994,11 @@ export function parseProposalDocument(source, chronicleId) {
     if (clientIds.has(item.clientId)) throw new Error(`clientId repetido: ${item.clientId}`)
     clientIds.add(item.clientId)
     if (typeof item.operation !== 'string' || !OPERATIONS.has(item.operation)) throw new Error(`Operación desconocida en ${item.clientId}.`)
-    if (item.operation === 'update_story_guide' && !['1.1.0', '1.2.0', '1.3.0', '1.4.0'].includes(root.schemaVersion)) throw new Error('Formato o versión de propuestas no compatible: update_story_guide requiere el formato de propuestas 1.1.0 o posterior.')
+    if (EVENT_OPERATIONS_V16.has(item.operation) && root.schemaVersion !== '1.6.0') throw new Error('Las operaciones avanzadas de cronología requieren propuestas 1.6.0.')
+    if (EVENT_OPERATIONS_V16.has(item.operation) && sourceExport.schemaVersion !== '1.9.0') throw new Error('Las operaciones avanzadas de cronología requieren una exportación 1.9.0.')
+    if (item.operation === 'update_story_guide' && !['1.1.0', '1.2.0', '1.3.0', '1.4.0', '1.5.0', '1.6.0'].includes(root.schemaVersion)) throw new Error('Formato o versión de propuestas no compatible: update_story_guide requiere el formato de propuestas 1.1.0 o posterior.')
     if (['create_temporary_resource_slot', 'update_temporary_resource_slot', 'instantiate_temporary_resource', 'attach_temporary_resource', 'release_temporary_resource', 'promote_temporary_resource'].includes(item.operation)) {
-      if (root.schemaVersion !== '1.4.0') throw new Error('Las operaciones de ciclo de vida temporal requieren el formato de propuestas 1.4.0.')
+      if (!['1.4.0', '1.5.0', '1.6.0'].includes(root.schemaVersion)) throw new Error('Las operaciones de ciclo de vida temporal requieren el formato de propuestas 1.4.0.')
     }
     if (item.target !== null) {
       const target = record(item.target, `target de ${item.clientId}`)
@@ -989,6 +1046,7 @@ export function parseProposalDocument(source, chronicleId) {
     if (item.operation === 'update_npc_motivation') validateNpcWrite(item, true)
     if (item.operation === 'create_story') validateCreateStory(item)
     if (item.operation === 'create_event') validateCreateEvent(item)
+    if (['update_event','reorder_event','link_event_entities','unlink_event_entities','link_story_event','unlink_story_event','archive_event','restore_event','update_event_visibility'].includes(item.operation)) validateEventProposal(item)
     if (item.operation === 'record_consequence') validateRecordConsequence(item)
     if (item.operation === 'resolve_clue') validateResolveClue(item)
     if (item.operation === 'update_knowledge_card') validateUpdateKnowledgeCard(item)
@@ -1018,7 +1076,7 @@ export function parseProposalDocument(source, chronicleId) {
     if (item.operation === 'attach_temporary_resource') validateAttachTemporaryResource(item)
     if (item.operation === 'release_temporary_resource') validateTemporaryResourceTransition(item, 'RELEASED')
     if (item.operation === 'promote_temporary_resource') validateTemporaryResourceTransition(item, 'PROMOTED')
-    return { ...item, supported: ['create_scene', 'update_story_milestone', 'link_resources', 'create_npc', 'create_resource', 'update_resource', 'update_npc', 'update_npc_motivation', 'create_story', 'update_story', 'update_story_visibility', 'create_event', 'record_consequence', 'resolve_clue', 'update_relationship', 'update_story_context', 'update_scene', 'update_npc_mechanics', 'create_session', 'update_session', 'create_global_history_entry', 'update_global_history_entry', 'update_world_move', 'update_story_participant', 'link_story_session', 'update_story_session_progress', 'update_story_status', 'update_knowledge_card', 'create_world_move', 'create_relationship', 'create_knowledge_card', 'link_story_participant', 'update_story_guide', 'create_temporary_resource_slot', 'update_temporary_resource_slot', 'instantiate_temporary_resource', 'attach_temporary_resource', 'release_temporary_resource', 'promote_temporary_resource'].includes(item.operation) }
+    return { ...item, supported: ['create_scene', 'update_story_milestone', 'link_resources', 'create_npc', 'create_resource', 'update_resource', 'update_npc', 'update_npc_motivation', 'create_story', 'update_story', 'update_story_visibility', 'create_event', 'update_event', 'reorder_event', 'link_event_entities', 'unlink_event_entities', 'link_story_event', 'unlink_story_event', 'archive_event', 'restore_event', 'update_event_visibility', 'record_consequence', 'resolve_clue', 'update_relationship', 'update_story_context', 'update_scene', 'update_npc_mechanics', 'create_session', 'update_session', 'create_global_history_entry', 'update_global_history_entry', 'update_world_move', 'update_story_participant', 'link_story_session', 'update_story_session_progress', 'update_story_status', 'update_knowledge_card', 'create_world_move', 'create_relationship', 'create_knowledge_card', 'link_story_participant', 'update_story_guide', 'create_temporary_resource_slot', 'update_temporary_resource_slot', 'instantiate_temporary_resource', 'attach_temporary_resource', 'release_temporary_resource', 'promote_temporary_resource'].includes(item.operation) }
   })
   return { schema: root.schema, schemaVersion: root.schemaVersion, chronicleId: root.chronicleId, sourceExport, proposals }
 }

@@ -160,6 +160,7 @@ import {
 
 import {
   ArchiveChronicleEventUseCase,
+  RestoreChronicleEventUseCase,
 } from './application/archive-chronicle-event.use-case'
 
 import {
@@ -193,6 +194,8 @@ import { ManageChronicleParticipantNotesUseCase } from './application/manage-chr
 import { ChronicleParticipantNotesController } from './presentation/chronicle-participant-notes.controller'
 import { ManageChronicleEventRelationsUseCase } from './application/manage-chronicle-event-relations.use-case'
 import { ChronicleEventRelationsController } from './presentation/chronicle-event-relations.controller'
+import { ManageChronicleEventRelationsV2UseCase } from "./application/manage-chronicle-event-relations-v2.use-case"
+import { ChronicleEventRelationsV2Controller } from "./presentation/chronicle-event-relations-v2.controller"
 
 import {
   CHRONICLE_SESSION_REPOSITORY,
@@ -329,6 +332,7 @@ import { ChronicleAiProposalAuditController } from './presentation/chronicle-ai-
     ChronicleNpcController,
     ChronicleLocationController,
     ChronicleEventController,
+      ChronicleEventRelationsV2Controller,
     ChronicleEventRelationsController,
     ChronicleSessionController,
     ChronicleSessionAttendanceController,
@@ -347,6 +351,7 @@ import { ChronicleAiProposalAuditController } from './presentation/chronicle-ai-
 
   ],
   providers: [
+      ManageChronicleEventRelationsV2UseCase,
     ManageChronicleParticipantNotesUseCase,
     ManageChronicleEventRelationsUseCase,
     LoadChronicleSessionWorkspaceUseCase,
@@ -442,6 +447,7 @@ import { ChronicleAiProposalAuditController } from './presentation/chronicle-ai-
     UpdateChronicleEventUseCase,
     ReorderChronicleEventsUseCase,
     ArchiveChronicleEventUseCase,
+    RestoreChronicleEventUseCase,
     PrismaChronicleSessionRepository,
     PrismaChronicleStoryRepository,
     {

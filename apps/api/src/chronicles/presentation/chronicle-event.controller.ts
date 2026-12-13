@@ -5,6 +5,7 @@ import {
   Controller,
   ForbiddenException,
   Get,
+  Header,
   NotFoundException,
   Param,
   Patch,
@@ -20,12 +21,16 @@ import {
 } from '../../common/offset-pagination'
 import {
   ArchiveChronicleEventUseCase,
+  RestoreChronicleEventUseCase,
 } from '../application/archive-chronicle-event.use-case'
 import {
+  ChronicleEventAudienceError,
   ChronicleEventPermissionError,
 } from '../application/chronicle-event-permission'
 import {
   ChronicleEventReorderMismatchError,
+  ChronicleEventRevisionConflictError,
+  ChronicleTimelineRevisionConflictError,
 } from '../application/chronicle-event.repository'
 import {
   CreateChronicleEventUseCase,
@@ -79,6 +84,16 @@ function authenticatedUserId(
     })
   }
 }
+function parseExpectedRevisionBody(body: unknown): number | undefined {
+  if (body === undefined || body === null) return undefined
+  if (typeof body !== 'object' || Array.isArray(body)) throw new BadRequestException({ code: 'INVALID_CHRONICLE_EVENT_REQUEST' })
+  const value = body as Record<string, unknown>
+  if (Object.keys(value).some(key => key !== 'expectedRevision')) throw new BadRequestException({ code: 'INVALID_CHRONICLE_EVENT_REQUEST' })
+  if (value.expectedRevision === undefined) return undefined
+  if (typeof value.expectedRevision !== 'number' || !Number.isSafeInteger(value.expectedRevision) || value.expectedRevision < 1) throw new BadRequestException({ code: 'INVALID_CHRONICLE_EVENT_REQUEST' })
+  return value.expectedRevision
+}
+
 
 function throwChronicleEventHttpError(
   error: unknown,
@@ -96,14 +111,12 @@ function throwChronicleEventHttpError(
     })
   }
 
-  if (
-    error instanceof
-      ChronicleEventPermissionError
-  ) {
-    throw new ForbiddenException({
-      code:
-        'CHRONICLE_EVENT_PERMISSION_DENIED',
-    })
+  if (error instanceof ChronicleEventAudienceError) {
+    throw new BadRequestException({ code: 'INVALID_CHRONICLE_EVENT_AUDIENCE' })
+  }
+
+  if (error instanceof ChronicleEventPermissionError) {
+    throw new ForbiddenException({ code: 'CHRONICLE_EVENT_PERMISSION_DENIED' })
   }
 
   if (
@@ -114,6 +127,10 @@ function throwChronicleEventHttpError(
       code:
         'CHRONICLE_EVENT_REORDER_MISMATCH',
     })
+  }
+
+  if (error instanceof ChronicleEventRevisionConflictError || error instanceof ChronicleTimelineRevisionConflictError) {
+    throw new ConflictException({ code: 'CHRONICLE_EVENT_REVISION_CONFLICT' })
   }
 
   if (
@@ -146,9 +163,11 @@ export class ChronicleEventController {
       ReorderChronicleEventsUseCase,
     private readonly archiveEvent:
       ArchiveChronicleEventUseCase,
+      private readonly restoreEvent: RestoreChronicleEventUseCase,
   ) {}
 
   @Get()
+  @Header('Cache-Control', 'private, no-store')
   async list(
     @Req() request:
       AuthenticatedChronicleEventRequest,
@@ -368,6 +387,7 @@ export class ChronicleEventController {
     chronicleIdInput: unknown,
     @Param('eventId')
     eventIdInput: unknown,
+    @Body() body: unknown,
   ): Promise<ChronicleEventResponseDto> {
     const actorUserId =
       authenticatedUserId(request)
@@ -381,14 +401,34 @@ export class ChronicleEventController {
         parseChronicleEventIdParam(
           eventIdInput,
         )
+      const expectedRevision = parseExpectedRevisionBody(body)
 
       return toChronicleEventResponse(
         await this.archiveEvent.execute(
           actorUserId,
           chronicleId,
           eventId,
+          expectedRevision,
         ),
       )
+    } catch (error: unknown) {
+      throwChronicleEventHttpError(error)
+    }
+  }
+
+  @Patch(':eventId/restore')
+  async restore(
+    @Req() request: AuthenticatedChronicleEventRequest,
+    @Param('chronicleId') chronicleIdInput: unknown,
+    @Param('eventId') eventIdInput: unknown,
+    @Body() body: unknown,
+  ): Promise<ChronicleEventResponseDto> {
+    const actorUserId = authenticatedUserId(request)
+    try {
+      const chronicleId = parseChronicleIdParam(chronicleIdInput)
+      const eventId = parseChronicleEventIdParam(eventIdInput)
+      const expectedRevision = parseExpectedRevisionBody(body)
+      return toChronicleEventResponse(await this.restoreEvent.execute(actorUserId, chronicleId, eventId, expectedRevision))
     } catch (error: unknown) {
       throwChronicleEventHttpError(error)
     }

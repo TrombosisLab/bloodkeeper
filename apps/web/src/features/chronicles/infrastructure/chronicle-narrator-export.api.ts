@@ -10,6 +10,7 @@ import { sessionWorkspaceApi } from './chronicle-session-workspace.api.ts'
 import type { SessionWorkspaceSnapshot } from './chronicle-session-workspace.api.ts'
 import type { RelationSnapshot } from '../../chronicle-space/domain/relationship-map.ts'
 import { createChronicleGateway } from './chronicle.api.ts'
+import { chronicleEventRelationsApi } from "./chronicle-event-relations.api.ts"
 import type { ChronicleCharacterApiSummary } from '../types/chronicle-api.types.ts'
 import { parseCharacterDraftApiSnapshotResponse } from '../../character-creation/infrastructure/character-draft.api.ts'
 import type { CharacterDraftApiSnapshot } from '../../character-creation/types/character-draft-api.types.ts'
@@ -207,6 +208,23 @@ export async function loadNarratorExport(chronicle: ChronicleApiSnapshot, signal
   if (!notebook.canManage || notebook.viewerUserId !== chronicle.narratorId) throw new Error('Solo el narrador de esta crónica puede exportar secretos.')
   const temporaryResourceSlots = await get<{ items: NonNullable<NarratorExportSources['temporaryResources']> }>('/temporary-resource-slots')
   if (!Array.isArray(temporaryResourceSlots.items)) throw new Error('La lista de espacios temporales no es válida; no se genera una exportación parcial.')
+  const eventGateway = createChronicleGateway()
+  const listedEvents = await eventGateway.events(chronicle.id)
+  if (listedEvents.length > 2000 || listedEvents.some(event => event.chronicleId !== chronicle.id)) throw new Error("Inventario de cronología incompleto o de otra crónica.")
+  const revisions = new Set(listedEvents.map(event => event.timelineRevision))
+  if (listedEvents.length > 0 && (revisions.size !== 1 || !Number.isSafeInteger(listedEvents[0].timelineRevision) || (listedEvents[0].timelineRevision ?? 0) < 1)) throw new Error("La cronología cambió durante la exportación; vuelve a intentarlo.")
+  const events = []
+  for (let index = 0; index < listedEvents.length; index += 4) {
+    const page = await Promise.all(listedEvents.slice(index, index + 4).map(async event => {
+      const relations = await chronicleEventRelationsApi.load(chronicle.id, event.id)
+      if (relations.revision !== event.revision) throw new Error("La cronología cambió durante la exportación; vuelve a intentarlo.")
+      return { ...event, relations }
+    }))
+    events.push(...page)
+  }
+  const confirmedEvents = await eventGateway.events(chronicle.id)
+  const signature = (items: typeof listedEvents) => JSON.stringify(items.map(event => [event.id, event.status, event.timelineOrder, event.revision, event.timelineRevision]))
+  if (signature(listedEvents) !== signature(confirmedEvents)) throw new Error("La cronología cambió durante la exportación; vuelve a intentarlo.")
   const privateRelationships = await get<RelationSnapshot>('/relationships/me')
   if (privateRelationships.ownerId !== notebook.viewerUserId) throw new Error('El mapa privado de relaciones no pertenece al narrador; exportación cancelada.')
   const stories: ChronicleStoryApiSnapshot[] = []
@@ -273,5 +291,5 @@ export async function loadNarratorExport(chronicle: ChronicleApiSnapshot, signal
   const resourceBytes = resources.reduce((total, resource) => total + new TextEncoder().encode(JSON.stringify(resource)).length, 0)
   if (resourceBytes > 8 * 1024 * 1024) throw new Error('Las fichas vinculadas superan 8 MiB.')
   signal.throwIfAborted()
-  return { shared, stories, resources, resourceCatalog, temporaryResources: temporaryResourceSlots.items, narratorNpcs: [...narratorNpcById.values()], backdrop: backdrop.state, backdropRevision: backdrop.revision, sessionWorkspaces, privateRelationships, notes: notebook.items.filter(note => note.author.id === notebook.viewerUserId && note.visibility === 'PRIVATE'), narratorId: chronicle.narratorId, viewerUserId: notebook.viewerUserId }
+  return { shared, stories, events, resources, resourceCatalog, temporaryResources: temporaryResourceSlots.items, narratorNpcs: [...narratorNpcById.values()], backdrop: backdrop.state, backdropRevision: backdrop.revision, sessionWorkspaces, privateRelationships, notes: notebook.items.filter(note => note.author.id === notebook.viewerUserId && note.visibility === 'PRIVATE'), narratorId: chronicle.narratorId, viewerUserId: notebook.viewerUserId }
 }

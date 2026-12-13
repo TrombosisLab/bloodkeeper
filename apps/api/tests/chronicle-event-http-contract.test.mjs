@@ -135,11 +135,14 @@ test(
 )
 
 test(
-  '034-B no adelanta relaciones sharing estados futuros ni SPEC-035',
+  '034-B declara visibilidad/audiencia y mantiene relaciones en endpoint completo separado',
   () => {
-    assert.doesNotMatch(
-      dto,
-      /characterId|npcId|locationId|sessionId|shared|visibility|planned|occurred/i,
-    )
+    assert.match(dto, /'visibility'/)
+    assert.match(dto, /'audienceUserIds'/)
+    const editable = dto.slice(dto.indexOf('const editableFields'), dto.indexOf('function supportedEditableKeys'))
+    assert.doesNotMatch(editable, /relations|characterIds|npcIds|locationIds|storyIds|sessionIds|sceneIds/)
+    assert.match(controller, /@Patch\(':eventId\/restore'\)/)
+    assert.match(controller, /@Header\('Cache-Control', 'private, no-store'\)/)
+    assert.match(controller, /error instanceof ChronicleEventAudienceError/)
   },
 )

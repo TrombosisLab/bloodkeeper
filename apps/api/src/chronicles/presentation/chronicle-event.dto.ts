@@ -1,5 +1,6 @@
 import type {
   ChronicleEvent,
+  ChronicleEventVisibility,
   CreateChronicleEventData,
   ReorderChronicleEventsData,
   UpdateChronicleEventData,
@@ -23,6 +24,10 @@ export interface ChronicleEventResponseDto {
   readonly narrativeTimeLabel: string | null
   readonly realDate: string | null
   readonly timelineOrder: number
+  readonly timelineRevision: number | null
+  readonly revision: number
+  readonly visibility: ChronicleEventVisibility
+  readonly audienceUserIds: readonly string[]
   readonly status: 'active' | 'archived'
   readonly createdAt: string
   readonly updatedAt: string
@@ -122,19 +127,38 @@ function optionalTimestamp(
   return new Date(value)
 }
 
+function parseVisibility(value: unknown): ChronicleEventVisibility {
+  if (value !== 'narrator_only' && value !== 'chronicle_participants' && value !== 'selected_players') {
+    throw new InvalidChronicleEventRequestError('body.visibility is not supported')
+  }
+  return value
+}
+
+function parseAudience(value: unknown): readonly string[] {
+  if (!Array.isArray(value) || value.length > 100) throw new InvalidChronicleEventRequestError('body.audienceUserIds must be an array')
+  const ids = value.map((item, index) => uuid(item, `body.audienceUserIds[${index}]`))
+  if (new Set(ids).size !== ids.length) throw new InvalidChronicleEventRequestError('body.audienceUserIds must not contain duplicates')
+  return ids
+}
+
 const editableFields = [
   'title',
   'description',
   'narratorNotes',
   'narrativeTimeLabel',
   'realDate',
+  'visibility',
+  'audienceUserIds',
 ] as const
 
 function supportedEditableKeys(
   value: Record<string, unknown>,
+  allowRevision = false,
 ): void {
-  const allowed =
-    new Set<string>(editableFields)
+  const allowed = new Set<string>([
+    ...editableFields,
+    ...(allowRevision ? ['expectedRevision'] : []),
+  ])
 
   if (
     Object.keys(value).some(
@@ -199,6 +223,8 @@ export function parseCreateChronicleEventRequest(
             value.realDate,
             'body.realDate',
           ),
+      ...(value.visibility === undefined ? {} : { visibility: parseVisibility(value.visibility) }),
+      ...(value.audienceUserIds === undefined ? {} : { audienceUserIds: parseAudience(value.audienceUserIds) }),
   }
 }
 
@@ -210,9 +236,13 @@ export function parseUpdateChronicleEventRequest(
   const value =
     record(body)
 
-  supportedEditableKeys(value)
+  supportedEditableKeys(value, true)
 
-  if (Object.keys(value).length === 0) {
+  if (
+    Object.keys(value).filter(key => key !== 'expectedRevision').length === 0 ||
+    (value.expectedRevision !== undefined &&
+      (!Number.isSafeInteger(value.expectedRevision) || Number(value.expectedRevision) < 1))
+  ) {
     throw new InvalidChronicleEventRequestError(
       'body must contain at least one editable field',
     )
@@ -221,6 +251,7 @@ export function parseUpdateChronicleEventRequest(
   return {
     chronicleId,
     eventId,
+    ...(value.expectedRevision === undefined ? {} : { expectedRevision: Number(value.expectedRevision) }),
     ...(value.title === undefined
       ? {}
       : {
@@ -265,6 +296,8 @@ export function parseUpdateChronicleEventRequest(
               'body.realDate',
             ),
         }),
+    ...(value.visibility === undefined ? {} : { visibility: parseVisibility(value.visibility) }),
+    ...(value.audienceUserIds === undefined ? {} : { audienceUserIds: parseAudience(value.audienceUserIds) }),
   }
 }
 
@@ -275,13 +308,7 @@ export function parseReorderChronicleEventsRequest(
   const value =
     record(body)
 
-  if (
-    Object.keys(value).length !== 1 ||
-    !Object.hasOwn(
-      value,
-      'eventIds',
-    )
-  ) {
+  if (Object.keys(value).some(key => !['eventIds', 'expectedTimelineRevision'].includes(key))) {
     throw new InvalidChronicleEventRequestError(
       'body must contain only eventIds',
     )
@@ -303,6 +330,11 @@ export function parseReorderChronicleEventsRequest(
     )
 
   if (
+    value.expectedTimelineRevision !== undefined &&
+    (!Number.isSafeInteger(value.expectedTimelineRevision) || Number(value.expectedTimelineRevision) < 1)
+  ) throw new InvalidChronicleEventRequestError('body.expectedTimelineRevision must be a positive integer')
+
+  if (
     new Set(eventIds).size !==
     eventIds.length
   ) {
@@ -314,6 +346,7 @@ export function parseReorderChronicleEventsRequest(
   return {
     chronicleId,
     eventIds,
+    ...(value.expectedTimelineRevision === undefined ? {} : { expectedTimelineRevision: Number(value.expectedTimelineRevision) }),
   }
 }
 
@@ -334,7 +367,11 @@ export function toChronicleEventResponse(
         : event.realDate.toISOString(),
     timelineOrder:
       event.timelineOrder,
+    timelineRevision: event.timelineRevision,
     status: event.status,
+      revision: event.revision,
+      visibility: event.visibility,
+      audienceUserIds: event.audienceUserIds,
     createdAt:
       event.createdAt.toISOString(),
     updatedAt:

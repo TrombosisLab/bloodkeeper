@@ -267,5 +267,5 @@ export function applyStoryGuideActions(currentGuide, actions, options = {}) {
       default: throw new Error(`${label}: tipo de acción no admitido; no se permiten borrados de tarjetas ni reemplazos integrales.`)
     }
   }
-  return { ...guide, pages, cards, connections }
+  return { ...guide, ...(pages.length ? { pages } : {}), cards, connections }
 }
