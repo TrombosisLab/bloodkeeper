@@ -8,6 +8,7 @@ import {
   ArchiveChronicleEventUseCase,
 } from '../dist/chronicles/application/archive-chronicle-event.use-case.js'
 import {
+  ChronicleEventAudienceError,
   ChronicleEventPermissionError,
 } from '../dist/chronicles/application/chronicle-event-permission.js'
 import {
@@ -34,18 +35,27 @@ function event({
   id = randomUUID(),
   chronicleId = randomUUID(),
   title = 'Abrazo',
+  narratorNotes = null,
   status = 'active',
   timelineOrder = 0,
+  revision = 1,
+  timelineRevision = 1,
+  visibility = 'narrator_only',
+  audienceUserIds = [],
 } = {}) {
   return {
     id,
     chronicleId,
     title,
     description: null,
-    narratorNotes: null,
+    narratorNotes,
     narrativeTimeLabel: null,
     realDate: null,
     timelineOrder,
+    timelineRevision,
+    revision,
+    visibility,
+    audienceUserIds,
     status,
     createdAt: new Date(),
     updatedAt: new Date(),
@@ -55,6 +65,7 @@ function event({
 function participants({
   role = 'narrator',
   active = true,
+  userId = randomUUID(),
 } = {}) {
   return {
     async findActiveMembership(
@@ -76,6 +87,9 @@ function participants({
         createdAt: new Date(),
         updatedAt: new Date(),
       }
+    },
+    async listByChronicleId(chronicleId) {
+      return active ? [{ id: randomUUID(), chronicleId, userId, role, status: 'active' }] : []
     },
   }
 }
@@ -125,6 +139,15 @@ function repository(rows = []) {
       }
     },
 
+    async listVisibleByChronicleId(chronicleId, actorUserId, query) {
+      const matching = records.filter(row => row.chronicleId === chronicleId && row.status === 'active' && (row.visibility === 'chronicle_participants' || (row.visibility === 'selected_players' && row.audienceUserIds.includes(actorUserId))))
+      const items = matching.slice(query.offset, query.offset + query.limit).map(row => ({ ...row, narratorNotes: null, audienceUserIds: [], timelineRevision: null }))
+      return { items, nextOffset: query.offset + query.limit < matching.length ? query.offset + query.limit : null }
+    },
+    async findVisibleById(chronicleId, eventId, actorUserId) {
+      const row = records.find(item => item.chronicleId === chronicleId && item.id === eventId && item.status === 'active' && (item.visibility === 'chronicle_participants' || (item.visibility === 'selected_players' && item.audienceUserIds.includes(actorUserId))))
+      return row ? { ...row, narratorNotes: null, audienceUserIds: [], timelineRevision: null } : null
+    },
     async findById(
       chronicleId,
       eventId,
@@ -332,50 +355,27 @@ test(
 )
 
 test(
-  '034-B Jugador contextual y outsider no acceden',
+  '034-B Jugador contextual solo ve eventos autorizados y no recibe notas ni audiencia privada',
   async () => {
-    const current =
-      event()
-    const repo =
-      repository([current])
-
-    await assert.rejects(
-      new ListChronicleEventsUseCase(
-        repo,
-        participants({
-          role: 'player',
-        }),
-      ).execute(
-        randomUUID(),
-        current.chronicleId,
-        {
-          limit: 25,
-          offset: 0,
-        },
-      ),
-      ChronicleEventPermissionError,
-    )
-
-    await assert.rejects(
-      new CreateChronicleEventUseCase(
-        repo,
-        participants({
-          active: false,
-        }),
-      ).execute(
-        randomUUID(),
-        {
-          chronicleId:
-            current.chronicleId,
-          title: 'Evento',
-          description: null,
-          narratorNotes: null,
-          narrativeTimeLabel: null,
-          realDate: null,
-        },
-      ),
-      ChronicleEventPermissionError,
-    )
+    const chronicleId = randomUUID()
+    const playerId = randomUUID()
+    const privateEvent = event({ chronicleId, title: 'Secreto', narratorNotes: 'Nota reservada' })
+    const sharedEvent = event({ chronicleId, title: 'Compartido', narratorNotes: 'Tampoco se comparte', visibility: 'chronicle_participants' })
+    const selectedEvent = event({ chronicleId, title: 'Solo jugador', narratorNotes: 'Secreto seleccionado', visibility: 'selected_players', audienceUserIds: [playerId] })
+    const repo = repository([privateEvent, sharedEvent, selectedEvent])
+    const player = participants({ role: 'player', userId: playerId })
+    const listed = await new ListChronicleEventsUseCase(repo, player).execute(playerId, chronicleId, { limit: 25, offset: 0 })
+    assert.deepEqual(listed.items.map(item => item.id), [sharedEvent.id, selectedEvent.id])
+    for (const item of listed.items) {
+      assert.equal(item.narratorNotes, null)
+      assert.deepEqual(item.audienceUserIds, [])
+      assert.equal(item.timelineRevision, null)
+    }
+    const loaded = await new LoadChronicleEventUseCase(repo, player).execute(playerId, chronicleId, selectedEvent.id)
+    assert.equal(loaded?.narratorNotes, null)
+    assert.deepEqual(loaded?.audienceUserIds, [])
+    assert.equal(await new LoadChronicleEventUseCase(repo, player).execute(playerId, chronicleId, privateEvent.id), null)
+    await assert.rejects(new ListChronicleEventsUseCase(repo, participants({ active: false })).execute(randomUUID(), chronicleId, { limit: 25, offset: 0 }), ChronicleEventPermissionError)
   },
 )
 
@@ -481,6 +481,19 @@ test(
       ),
       ChronicleEventNotFoundError,
     )
+  },
+)
+
+test(
+  '034-B no permite asignar audiencia seleccionada a un usuario ajeno a los jugadores activos',
+  async () => {
+    const current = event()
+    await assert.rejects(new UpdateChronicleEventUseCase(repository([current]), participants()).execute(randomUUID(), {
+      chronicleId: current.chronicleId,
+      eventId: current.id,
+      visibility: 'selected_players',
+      audienceUserIds: [randomUUID()],
+    }), ChronicleEventAudienceError)
   },
 )
 

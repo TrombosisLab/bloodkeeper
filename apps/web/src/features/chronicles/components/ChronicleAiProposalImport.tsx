@@ -2,6 +2,7 @@ import { useMemo, useRef, useState } from 'react'
 import type { ChronicleApiSnapshot, ChronicleSessionApiSnapshot } from '../types/chronicle-api.types.ts'
 import type { ChronicleStoryApiSnapshot, ChronicleStoryApiVisibility, ChronicleStoryMilestoneApiKey, ChronicleStoryNarrativeParticipant, ChronicleStoryNarrativeParticipantField, ChronicleStoryNarrativeParticipantKind } from '../types/chronicle-story-api.types.ts'
 import { createChronicleGateway } from '../infrastructure/chronicle.api.ts'
+import { chronicleEventRelationsApi } from '../infrastructure/chronicle-event-relations.api.ts'
 import { createChronicleStoryGateway } from '../infrastructure/chronicle-story.api.ts'
 import { sessionWorkspaceApi } from '../infrastructure/chronicle-session-workspace.api.ts'
 import { createChronicleAiProposalAuditApi } from '../infrastructure/chronicle-ai-proposal-audit.api.ts'
@@ -26,7 +27,7 @@ const auditApi = createChronicleAiProposalAuditApi()
 const operationLabels: Record<string, string> = {
   create_npc: 'Crear PNJ', create_resource: 'Crear recurso', update_resource: 'Actualizar recurso', update_npc: 'Actualizar PNJ', create_story: 'Crear historia', update_story: 'Actualizar historia', update_story_visibility: 'Cambiar publicación de historia',
   update_story_milestone: 'Actualizar hito de historia', link_story_session: 'Vincular sesión a historia', update_story_session_progress: 'Actualizar avance de sesión', update_story_status: 'Actualizar estado de historia', create_scene: 'Crear escena',
-  link_resources: 'Vincular recursos', create_event: 'Crear suceso',
+  link_resources: 'Vincular recursos', create_event: 'Crear suceso', update_event: 'Actualizar suceso', reorder_event: 'Reordenar suceso', link_event_entities: 'Vincular entidades', unlink_event_entities: 'Desvincular entidades', link_story_event: 'Vincular historia', unlink_story_event: 'Desvincular historia', archive_event: 'Archivar suceso', restore_event: 'Restaurar suceso', update_event_visibility: 'Cambiar visibilidad del suceso',
   update_npc_motivation: 'Actualizar motivación de PNJ', record_consequence: 'Registrar consecuencia', create_session: 'Crear sesión planificada', update_session: 'Actualizar sesión', update_world_move: 'Actualizar movimiento del mundo',
   resolve_clue: 'Resolver pista', update_relationship: 'Actualizar relación', update_story_context: 'Actualizar trasfondo de historia', update_story_participant: 'Actualizar perspectiva de participante', update_scene: 'Actualizar escena', update_npc_mechanics: 'Actualizar capacidades de PNJ',
   create_global_history_entry: 'Crear entrada en la historia global', update_global_history_entry: 'Actualizar entrada en la historia global',
@@ -225,6 +226,21 @@ function inspectProposal(
 ): ReviewResult {
   if (!proposal.supported) return { level: 'unsupported', message: 'Esta operación está reconocida por el formato, pero todavía no está habilitada para aplicar.' }
   const changes = changesOf(proposal)
+  if (['update_event','reorder_event','link_event_entities','unlink_event_entities','link_story_event','unlink_story_event','archive_event','restore_event','update_event_visibility'].includes(proposal.operation)) {
+    const event = events.find(item => item.id === proposal.target?.id)
+    if (!event || proposal.target?.kind !== 'event') return { level: 'blocked', message: 'El acontecimiento no existe o no pertenece a esta crónica.' }
+    const restore = proposal.operation === 'restore_event'
+    if ((restore && event.status !== 'archived') || (!restore && event.status !== 'active')) return { level: 'blocked', message: 'El estado del acontecimiento cambió; vuelve a exportar.' }
+    if (event.revision !== proposal.expected?.revision) return { level: 'blocked', message: 'El acontecimiento cambió desde la exportación. Vuelve a exportar y revisar.' }
+    for (const expected of proposal.expected?.fields ?? []) {
+      if (expected.field.startsWith('relations.')) continue
+      const current = expected.field === 'timelineRevision'
+        ? event.timelineRevision ?? null
+        : (event as unknown as Record<string, unknown>)[expected.field] ?? null
+      if (!sameValue(current, expected.value)) return { level: 'blocked', message: `El campo ${expected.field} cambió desde la exportación.` }
+    }
+    return { level: 'ready', message: `Se aplicará «${operationLabels[proposal.operation] ?? proposal.operation}» a «${event.title}». Se comprobarán revisión, precondiciones y vínculos antes de guardar.`, before: proposal.changes.map(change => `${fieldLabels[change.field] ?? change.field}: ${valueLabel(proposal.expected?.fields?.find(item => item.field === change.field)?.value)}`).join('\n'), after: proposal.changes.map(change => `${fieldLabels[change.field] ?? change.field}: ${valueLabel(change.value)}`).join('\n') }
+  }
   if (proposal.operation === 'create_scene') {
     const sessionId = String(changes.sessionId)
     const session = sessions.find(item => item.id === sessionId)
@@ -796,7 +812,7 @@ export function ChronicleAiProposalImport({ chronicle }: { readonly chronicle: C
       if (file.size > MAX_PROPOSAL_BYTES) throw new Error('El archivo supera el límite de 1 MiB.')
       const parsed = parseProposalDocument(await file.text(), chronicle.id)
       const needsStories = parsed.proposals.some(item => ['update_story_guide', 'update_story', 'update_story_visibility', 'update_story_milestone', 'create_story', 'record_consequence', 'resolve_clue', 'update_story_context', 'update_story_participant', 'update_knowledge_card', 'create_knowledge_card', 'link_story_participant', 'link_story_session', 'update_story_session_progress', 'update_story_status'].includes(item.operation))
-      const needsEvents = parsed.proposals.some(item => item.operation === 'create_event')
+      const needsEvents = parsed.proposals.some(item => ['create_event','update_event','reorder_event','link_event_entities','unlink_event_entities','link_story_event','unlink_story_event','archive_event','restore_event','update_event_visibility'].includes(item.operation))
       const needsTemporaryResources = parsed.proposals.some(item => ['create_temporary_resource_slot', 'update_temporary_resource_slot', 'instantiate_temporary_resource', 'attach_temporary_resource', 'release_temporary_resource', 'promote_temporary_resource', 'update_resource', 'update_npc', 'update_npc_motivation', 'update_npc_mechanics', 'link_resources'].includes(item.operation))
       const needsNpcs = parsed.proposals.some(item => ['create_npc', 'update_npc', 'update_npc_motivation', 'update_npc_mechanics', 'link_story_participant', 'instantiate_temporary_resource'].includes(item.operation))
       const needsStoryCharacters = parsed.proposals.some(item => item.operation === 'link_story_participant' && changesOf(item)['participant.kind'] === 'character')
@@ -1203,10 +1219,75 @@ export function ChronicleAiProposalImport({ chronicle }: { readonly chronicle: C
           const updated = await globalHistoryGateway.update(entry.id, { ...fields, expectedUpdatedAt: entry.updatedAt })
           resultUpdatedAt = updated.updatedAt
           setGlobalHistory({ canManage: current.canManage, items: current.items.map(item => item.id === updated.id ? updated : item) })
+        } else if (['update_event','update_event_visibility'].includes(proposal.operation) && proposal.target) {
+          const event = await chronicleGateway.event(chronicle.id, proposal.target.id)
+          if (event.revision !== proposal.expected?.revision || event.status !== 'active') throw new Error('El acontecimiento cambió o está archivado; no se modificó.')
+          for (const expected of proposal.expected?.fields ?? []) if (!expected.field.startsWith('relations.') && expected.field !== 'timelineRevision' && !sameValue((event as unknown as Record<string, unknown>)[expected.field] ?? null, expected.value)) throw new Error(`El campo ${expected.field} cambió; no se escribió nada.`)
+          const request = Object.fromEntries(proposal.changes.map(change => [change.field, change.value]))
+          const updated = await chronicleGateway.updateEvent(chronicle.id, event.id, { ...request, expectedRevision: event.revision })
+          setEvents(await chronicleGateway.events(chronicle.id))
+          resultUpdatedAt = updated.updatedAt
+        } else if (['reorder_event','archive_event','restore_event'].includes(proposal.operation) && proposal.target) {
+          const currentEvents = await chronicleGateway.events(chronicle.id)
+          const event = currentEvents.find(item => item.id === proposal.target?.id)
+          const restore = proposal.operation === 'restore_event'
+          const expectedStatus = restore ? 'archived' : 'active'
+          if (!event || event.revision !== proposal.expected?.revision || event.status !== expectedStatus) throw new Error('El acontecimiento cambió de estado o revisión; no se modificó.')
+          const currentTimelineRevision = event.timelineRevision ?? null
+          for (const expected of proposal.expected?.fields ?? []) {
+            if (expected.field.startsWith('relations.')) continue
+            const current = expected.field === 'timelineRevision' ? currentTimelineRevision : (event as unknown as Record<string, unknown>)[expected.field] ?? null
+            if (!sameValue(current, expected.value)) throw new Error(`El campo ${expected.field} cambió; no se escribió nada.`)
+          }
+          if (proposal.operation === 'reorder_event') {
+            if (typeof currentTimelineRevision !== 'number' || !Number.isSafeInteger(currentTimelineRevision) || typeof fields.timelineOrder !== 'number' || !Number.isSafeInteger(fields.timelineOrder)) throw new Error('No se pudo verificar la revisión o posición de la cronología.')
+            const active = currentEvents.filter(item => item.status === 'active')
+            const oldIndex = active.findIndex(item => item.id === event.id)
+            const newIndex = fields.timelineOrder
+            if (oldIndex < 0 || newIndex < 0 || newIndex >= active.length) throw new Error('La posición solicitada ya no existe; no se reordenó la cronología.')
+            const reordered = [...active]
+            reordered.splice(oldIndex, 1)
+            reordered.splice(newIndex, 0, event)
+            await chronicleGateway.reorderEvents(chronicle.id, { eventIds: reordered.map(item => item.id), expectedTimelineRevision: currentTimelineRevision })
+            setEvents(await chronicleGateway.events(chronicle.id))
+          } else if (proposal.operation === 'archive_event') {
+            await chronicleGateway.archiveEvent(chronicle.id, event.id, event.revision)
+            setEvents(await chronicleGateway.events(chronicle.id))
+          } else {
+            await chronicleGateway.restoreEvent(chronicle.id, event.id, event.revision)
+            setEvents(await chronicleGateway.events(chronicle.id))
+          }
+        } else if (['link_event_entities','unlink_event_entities','link_story_event','unlink_story_event'].includes(proposal.operation) && proposal.target) {
+          const event = await chronicleGateway.event(chronicle.id, proposal.target.id)
+          const rel = await chronicleEventRelationsApi.load(chronicle.id, event.id)
+          if (event.revision !== proposal.expected?.revision || rel.revision !== event.revision || event.status !== 'active') throw new Error('El acontecimiento o sus vínculos cambiaron; vuelve a exportar.')
+          const current = { ...rel } as Record<string, unknown>
+          for (const expected of proposal.expected?.fields ?? []) {
+            const value = expected.field.startsWith('relations.') ? current[expected.field.slice('relations.'.length)] : (event as unknown as Record<string, unknown>)[expected.field]
+            if (!sameValue(value ?? null, expected.value)) throw new Error(`El campo ${expected.field} cambió; no se escribió nada.`)
+          }
+          const next = { ...rel } as Record<string, unknown>
+          if (proposal.operation === 'link_story_event' || proposal.operation === 'unlink_story_event') {
+            const ids = new Set(rel.storyIds)
+            if (proposal.operation === 'link_story_event') ids.add(String(fields.storyId)); else ids.delete(String(fields.storyId))
+            next.storyIds = [...ids]
+          } else for (const [field, raw] of Object.entries(fields)) {
+            const kind = field.slice(field.indexOf('.') + 1)
+            const ids = new Set((rel as unknown as Record<string, readonly string[]>)[kind] ?? [])
+            for (const id of raw as string[]) field.startsWith('add.') ? ids.add(id) : ids.delete(id)
+            next[kind] = [...ids]
+          }
+          next.resourceIds = [...new Set([...(next.organizationIds as string[]), ...(next.artifactIds as string[]), ...(next.documentIds as string[]), ...(next.otherResourceIds as string[])])]
+          const saved = await chronicleEventRelationsApi.replace(chronicle.id, event.id, { ...next, revision: rel.revision } as Awaited<ReturnType<typeof chronicleEventRelationsApi.load>>)
+          const updated = await chronicleGateway.event(chronicle.id, event.id)
+          if (saved.revision !== updated.revision) throw new Error('La revisión de los vínculos no coincide; vuelve a exportar.')
+          setEvents(await chronicleGateway.events(chronicle.id))
+          resultUpdatedAt = updated.updatedAt
         } else if (proposal.operation === 'create_event') {
           const currentEvents = await chronicleGateway.events(chronicle.id)
           if (currentEvents.some(item => item.title.trim().toLocaleLowerCase() === String(fields.title).trim().toLocaleLowerCase())) throw new Error('Ya se registró un suceso con ese título; no se duplicó.')
-          await chronicleGateway.createEvent(chronicle.id, { title: String(fields.title), description: typeof fields.description === 'string' ? fields.description : null, narratorNotes: typeof fields.narratorNotes === 'string' ? fields.narratorNotes : null, narrativeTimeLabel: typeof fields.narrativeTimeLabel === 'string' ? fields.narrativeTimeLabel : null, realDate: typeof fields.realDate === 'string' ? fields.realDate : null })
+          await chronicleGateway.createEvent(chronicle.id, { title: String(fields.title), description: typeof fields.description === 'string' ? fields.description : null, narratorNotes: typeof fields.narratorNotes === 'string' ? fields.narratorNotes : null, narrativeTimeLabel: typeof fields.narrativeTimeLabel === 'string' ? fields.narrativeTimeLabel : null, realDate: typeof fields.realDate === 'string' ? fields.realDate : null, ...(typeof fields.visibility === 'string' ? { visibility: fields.visibility as 'narrator_only' | 'chronicle_participants' | 'selected_players' } : {}), ...(Array.isArray(fields.audienceUserIds) ? { audienceUserIds: fields.audienceUserIds as string[] } : {}) })
+          setEvents(await chronicleGateway.events(chronicle.id))
         } else if (proposal.operation === 'link_story_session' && proposal.target) {
           const currentStories = await storyGateway.list(chronicle.id)
           const story = currentStories.items.find(item => item.id === proposal.target?.id)

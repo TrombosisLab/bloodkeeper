@@ -282,6 +282,7 @@ model Chronicle {
   id               String                  @id @default(uuid()) @db.Uuid
   narratorId       String                  @db.Uuid
   name             String
+  timelineRevision Int                     @default(1)
   description      String?
   status           ChronicleStatus         @default(PREPARATION)
   experiencePace   ChronicleExperiencePace @default(STANDARD)
@@ -449,6 +450,12 @@ enum ChronicleEventStatus {
   ARCHIVED
 }
 
+enum ChronicleEventVisibility {
+  NARRATOR_ONLY
+  CHRONICLE_PARTICIPANTS
+  SELECTED_PLAYERS
+}
+
 model ChronicleEvent {
   id                 String               @id @default(uuid()) @db.Uuid
   chronicleId        String               @db.Uuid
@@ -458,6 +465,9 @@ model ChronicleEvent {
   narrativeTimeLabel String?
   realDate           DateTime?            @db.Timestamptz(3)
   timelineOrder      Int
+  revision           Int                  @default(1)
+  visibility         ChronicleEventVisibility @default(NARRATOR_ONLY)
+  audienceUserIds    String[]             @default([])
   status             ChronicleEventStatus @default(ACTIVE)
   createdAt          DateTime             @default(now()) @db.Timestamptz(3)
   updatedAt          DateTime             @updatedAt @db.Timestamptz(3)
@@ -468,6 +478,8 @@ model ChronicleEvent {
   characterLinks ChronicleEventCharacter[] @relation("ChronicleEventCharacterEvent")
   npcLinks       ChronicleEventNpc[]       @relation("ChronicleEventNpcEvent")
   locationLinks  ChronicleEventLocation[]  @relation("ChronicleEventLocationEvent")
+  resourceLinks  ChronicleEventResource[]
+  sceneLinks     ChronicleEventScene[]
 
   @@unique([id, chronicleId])
   @@index([chronicleId, status])
@@ -1320,9 +1332,11 @@ model ChronicleSessionScene {
   revision       Int                        @default(1)
   createdAt      DateTime                   @default(now()) @db.Timestamptz(3)
   updatedAt      DateTime                   @updatedAt @db.Timestamptz(3)
+  eventLinks     ChronicleEventScene[]
   chronicle      Chronicle                  @relation("ChronicleSessionSceneChronicle", fields: [chronicleId], references: [id], onDelete: Restrict, onUpdate: Cascade)
   session        ChronicleSession           @relation("ChronicleSessionSceneSession", fields: [sessionId, chronicleId], references: [id, chronicleId], onDelete: Restrict, onUpdate: Cascade)
 
+  @@unique([id, chronicleId])
   @@unique([sessionId, sortOrder])
   @@index([chronicleId, sessionId])
   @@map("chronicle_session_scenes")
@@ -1383,6 +1397,36 @@ model ChronicleEventLocation {
   @@id([eventId, locationId])
   @@index([locationId])
   @@map("chronicle_event_location_links")
+}
+
+model ChronicleEventResource {
+  eventId     String   @db.Uuid
+  bindingId   String   @db.Uuid
+  chronicleId String   @db.Uuid
+  createdAt   DateTime @default(now()) @db.Timestamptz(3)
+
+  event   ChronicleEvent           @relation(fields: [eventId, chronicleId], references: [id, chronicleId], onDelete: Restrict, onUpdate: Cascade)
+  binding ChronicleResourceBinding @relation(fields: [bindingId, chronicleId], references: [id, chronicleId], onDelete: Restrict, onUpdate: Cascade)
+
+  @@id([eventId, bindingId])
+  @@index([chronicleId, eventId])
+  @@index([bindingId])
+  @@map("chronicle_event_resource_links")
+}
+
+model ChronicleEventScene {
+  eventId     String   @db.Uuid
+  sceneId     String   @db.Uuid
+  chronicleId String   @db.Uuid
+  createdAt   DateTime @default(now()) @db.Timestamptz(3)
+
+  event ChronicleEvent        @relation(fields: [eventId, chronicleId], references: [id, chronicleId], onDelete: Restrict, onUpdate: Cascade)
+  scene ChronicleSessionScene @relation(fields: [sceneId, chronicleId], references: [id, chronicleId], onDelete: Restrict, onUpdate: Cascade)
+
+  @@id([eventId, sceneId])
+  @@index([chronicleId, eventId])
+  @@index([sceneId])
+  @@map("chronicle_event_scene_links")
 }
 
 enum ChronicleExperiencePace {
@@ -1720,7 +1764,9 @@ model ChronicleResourceBinding {
   chronicle      Chronicle       @relation(fields: [chronicleId], references: [id], onDelete: Cascade, onUpdate: Cascade)
   resource       LibraryResource @relation(fields: [resourceId], references: [id], onDelete: Cascade, onUpdate: Cascade)
   audiences      ChronicleResourceAudience[] @relation("ChronicleResourceAudienceBinding")
+  eventLinks     ChronicleEventResource[]
 
+  @@unique([id, chronicleId])
   @@unique([chronicleId, resourceId])
   @@index([chronicleId, status])
   @@index([resourceId, status])

@@ -158,6 +158,10 @@ export interface ChronicleEventApiSnapshot {
   readonly narrativeTimeLabel: string | null
   readonly realDate: string | null
   readonly timelineOrder: number
+  readonly timelineRevision?: number | null
+  readonly revision: number
+  readonly visibility: 'narrator_only' | 'chronicle_participants' | 'selected_players'
+  readonly audienceUserIds: readonly string[]
   readonly status: ChronicleEventApiStatus
   readonly createdAt: string
   readonly updatedAt: string
@@ -169,18 +173,24 @@ export interface CreateChronicleEventApiRequest {
   readonly narratorNotes: string | null
   readonly narrativeTimeLabel: string | null
   readonly realDate: string | null
+  readonly visibility?: 'narrator_only' | 'chronicle_participants' | 'selected_players'
+  readonly audienceUserIds?: readonly string[]
 }
 
 export interface UpdateChronicleEventApiRequest {
+  readonly expectedRevision?: number
   readonly title?: string
   readonly description?: string | null
   readonly narratorNotes?: string | null
   readonly narrativeTimeLabel?: string | null
   readonly realDate?: string | null
+  readonly visibility?: 'narrator_only' | 'chronicle_participants' | 'selected_players'
+  readonly audienceUserIds?: readonly string[]
 }
 
 export interface ReorderChronicleEventsApiRequest {
   readonly eventIds: readonly string[]
+  readonly expectedTimelineRevision?: number
 }
 
 export interface ChronicleSessionAttendanceApiSnapshot {

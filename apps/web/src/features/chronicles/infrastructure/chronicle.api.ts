@@ -256,7 +256,9 @@ export interface ChronicleLifecycleGateway
   archiveEvent(
     chronicleId: string,
     eventId: string,
+    expectedRevision?: number,
   ): Promise<ChronicleEventApiSnapshot>
+  restoreEvent(chronicleId: string, eventId: string, expectedRevision?: number): Promise<ChronicleEventApiSnapshot>
 
 
   sessionContext(
@@ -539,10 +541,11 @@ export function parseChronicleEventResponse(
     typeof value.timelineOrder !== 'number' ||
     !Number.isInteger(value.timelineOrder) ||
     value.timelineOrder < 0 ||
-    !(
-      value.status === 'active' ||
-      value.status === 'archived'
-    ) ||
+    !(value.timelineRevision === undefined || value.timelineRevision === null || (Number.isSafeInteger(value.timelineRevision) && Number(value.timelineRevision) >= 0)) ||
+    !(value.revision === undefined || (Number.isSafeInteger(value.revision) && Number(value.revision) >= 1)) ||
+    !(value.visibility === undefined || value.visibility === 'narrator_only' || value.visibility === 'chronicle_participants' || value.visibility === 'selected_players') ||
+    !(value.audienceUserIds === undefined || (Array.isArray(value.audienceUserIds) && value.audienceUserIds.every(item => typeof item === 'string'))) ||
+    !(value.status === 'active' || value.status === 'archived') ||
     !validTimestamp(value.createdAt) ||
     !validTimestamp(value.updatedAt)
   ) {
@@ -559,6 +562,10 @@ export function parseChronicleEventResponse(
       value.narrativeTimeLabel,
     realDate: value.realDate,
     timelineOrder: value.timelineOrder,
+    timelineRevision: Number.isSafeInteger(value.timelineRevision) ? Number(value.timelineRevision) : null,
+    revision: Number.isSafeInteger(value.revision) ? Number(value.revision) : 1,
+    visibility: value.visibility === 'chronicle_participants' || value.visibility === 'selected_players' ? value.visibility : 'narrator_only',
+    audienceUserIds: Array.isArray(value.audienceUserIds) ? value.audienceUserIds.filter((item): item is string => typeof item === 'string') : [],
     status: value.status,
     createdAt: value.createdAt,
     updatedAt: value.updatedAt,
@@ -1673,6 +1680,7 @@ export function createChronicleGateway(
           `/api/chronicles/${chronicleId}/events?limit=${limit}&offset=${offset}`,
           {
             credentials: 'include',
+            cache: 'no-store',
             headers: {
               Accept: 'application/json',
             },
@@ -1723,6 +1731,7 @@ export function createChronicleGateway(
           `/api/chronicles/${chronicleId}/events/${eventId}`,
           {
             credentials: 'include',
+            cache: 'no-store',
             headers: {
               Accept: 'application/json',
             },
@@ -1811,6 +1820,7 @@ export function createChronicleGateway(
     async archiveEvent(
       chronicleId,
       eventId,
+      expectedRevision,
     ) {
       const response =
         await fetchImplementation(
@@ -1820,7 +1830,9 @@ export function createChronicleGateway(
             credentials: 'include',
             headers: {
               Accept: 'application/json',
+              'Content-Type': 'application/json',
             },
+            body: JSON.stringify({ ...(expectedRevision === undefined ? {} : { expectedRevision }) }),
           },
         )
 
@@ -1829,6 +1841,15 @@ export function createChronicleGateway(
       )
     },
 
+
+    async restoreEvent(chronicleId, eventId, expectedRevision) {
+      const response = await fetchImplementation(`/api/chronicles/${chronicleId}/events/${eventId}/restore`, {
+        method: 'PATCH', credentials: 'include',
+        headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ...(expectedRevision === undefined ? {} : { expectedRevision }) }),
+      })
+      return parseChronicleEventResponse(await jsonResponse(response))
+    },
 
     async sessionContext(
       chronicleId,

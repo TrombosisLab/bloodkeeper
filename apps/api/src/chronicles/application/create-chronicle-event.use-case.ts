@@ -1,3 +1,4 @@
+import { assertChronicleEventAudience } from './chronicle-event-permission'
 import {
   Inject,
   Injectable,
@@ -37,11 +38,8 @@ export class CreateChronicleEventUseCase {
     actorUserId: string,
     data: CreateChronicleEventData,
   ): Promise<ChronicleEvent> {
-    await assertChronicleEventNarrator(
-      this.participants,
-      actorUserId,
-      data.chronicleId,
-    )
+    await assertChronicleEventNarrator(this.participants, actorUserId, data.chronicleId)
+    await assertChronicleEventAudience(this.participants, data.chronicleId, data.visibility ?? 'narrator_only', data.audienceUserIds ?? [])
 
     return this.events.create(data)
   }

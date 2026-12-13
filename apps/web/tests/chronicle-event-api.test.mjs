@@ -43,6 +43,10 @@ test(
       'status',
       'createdAt',
       'updatedAt',
+      'revision',
+      'timelineRevision',
+      'visibility',
+      'audienceUserIds',
     ]) {
       assert.match(
         eventTypes,
@@ -52,8 +56,10 @@ test(
 
     assert.doesNotMatch(
       eventTypes,
-      /characterId|npcId|locationId|sessionId|shared|visibility|planned|occurred/i,
+      /characterId|npcId|locationId|sessionId|planned|occurred/i,
     )
+    assert.match(eventTypes, /visibility:.*selected_players/)
+    assert.match(eventTypes, /audienceUserIds: readonly string\[\]/)
   },
 )
 
@@ -123,6 +129,8 @@ test(
       gateway,
       /\/events\/\$\{eventId\}\/archive`/,
     )
+    assert.match(gateway, /async restoreEvent[\s\S]*\/restore`/)
+    assert.match(gateway, /cache: 'no-store'/)
   },
 )
 
