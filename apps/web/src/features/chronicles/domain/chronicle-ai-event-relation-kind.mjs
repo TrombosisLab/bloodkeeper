@@ -22,3 +22,24 @@ export function normalizeChronicleEventRelationChanges(changes, resources) {
     ]
   })
 }
+
+/**
+ * Apply relation changes cumulatively without mutating the original relations.
+ */
+export function applyChronicleEventRelationChanges(relations, changes) {
+  const next = { ...relations }
+
+  for (const { field, value } of changes) {
+    const kind = field.slice(field.indexOf('.') + 1)
+    const ids = new Set(next[kind] ?? [])
+
+    for (const id of value) {
+      if (field.startsWith('add.')) ids.add(id)
+      else ids.delete(id)
+    }
+
+    next[kind] = [...ids]
+  }
+
+  return next
+}

@@ -16,7 +16,7 @@ import type { GlobalHistoryEntry } from '../../history/types/global-history.type
 import { MAX_PROPOSAL_BYTES, parseProposalDocument } from '../domain/chronicle-ai-proposals.mjs'
 import { buildRecoveryProposals } from '../domain/chronicle-ai-proposal-recovery.mjs'
 import { chronicleStoryMilestoneExpectedMismatch } from '../domain/chronicle-ai-proposal-milestone.mjs'
-import { normalizeChronicleEventRelationChanges } from '../domain/chronicle-ai-event-relation-kind.mjs'
+import { normalizeChronicleEventRelationChanges, applyChronicleEventRelationChanges } from '../domain/chronicle-ai-event-relation-kind.mjs'
 import { applyStoryGuideActions, storyGuideResourceKinds } from '../domain/story-guide-ai-actions.mjs'
 import type { ChronicleAiProposal, ChronicleAiProposalDocument } from '../domain/chronicle-ai-proposals.mjs'
 import { readNpcNarrative } from '../domain/npc-narrative.mjs'
@@ -1280,11 +1280,11 @@ export function ChronicleAiProposalImport({ chronicle }: { readonly chronicle: C
             const ids = new Set(rel.storyIds)
             if (proposal.operation === 'link_story_event') ids.add(String(fields.storyId)); else ids.delete(String(fields.storyId))
             next.storyIds = [...ids]
-          } else for (const { field, value: raw } of normalizeChronicleEventRelationChanges(proposal.changes, resources)) {
-            const kind = field.slice(field.indexOf('.') + 1)
-            const ids = new Set((rel as unknown as Record<string, readonly string[]>)[kind] ?? [])
-            for (const id of raw as string[]) field.startsWith('add.') ? ids.add(id) : ids.delete(id)
-            next[kind] = [...ids]
+          } else {
+            Object.assign(next, applyChronicleEventRelationChanges(
+              next,
+              normalizeChronicleEventRelationChanges(proposal.changes, resources),
+            ))
           }
           next.resourceIds = [...new Set([...(next.organizationIds as string[]), ...(next.artifactIds as string[]), ...(next.documentIds as string[]), ...(next.otherResourceIds as string[])])]
           const saved = await chronicleEventRelationsApi.replace(chronicle.id, event.id, { ...next, revision: rel.revision } as Awaited<ReturnType<typeof chronicleEventRelationsApi.load>>)

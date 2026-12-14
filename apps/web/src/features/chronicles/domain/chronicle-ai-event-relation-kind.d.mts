@@ -11,3 +11,8 @@ export function normalizeChronicleEventRelationChanges(
   changes: readonly ChronicleAiEventRelationChange[],
   resources: ReadonlyMap<string, ChronicleAiEventRelationResource>,
 ): ChronicleAiEventRelationChange[]
+
+export function applyChronicleEventRelationChanges(
+  relations: Record<string, unknown>,
+  changes: readonly ChronicleAiEventRelationChange[],
+): Record<string, unknown>
