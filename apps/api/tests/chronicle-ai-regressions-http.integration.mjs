@@ -249,6 +249,94 @@ test('HTTP regresión sintética de cronología, relaciones, hitos, auditoría y
     assert.equal(playerAudit.response.status, 403)
     checks.push('auditoría PostgreSQL: cierre, idempotencia, conflicto rechazado y alcance Narrador')
 
+
+    // BK-QA-06: concurrent results must serialize on the same batch.
+    const concurrentBatch = expect(await request(
+      `/chronicles/${chronicle.id}/ai-proposal-imports`,
+      'POST',
+      {
+        items: ['a', 'b'].map(key => ({
+          clientId: `concurrent-${key}-${suffix}`,
+          operation: 'update_event',
+          target: { kind: 'event', id: event.id },
+          changes: [],
+        })),
+      },
+      narratorCookie,
+    ), 201, 'create concurrent audit batch')
+
+    assert.equal(concurrentBatch.items.length, 2)
+
+    let requests
+    let outcomes
+
+    try {
+      await db.$transaction(async tx => {
+        const locked = await tx.$queryRaw`
+          SELECT id
+          FROM "chronicle_ai_proposal_imports"
+          WHERE id = ${concurrentBatch.id}::uuid
+          FOR UPDATE
+        `
+        assert.equal(locked.length, 1)
+
+        requests = Promise.allSettled(
+          concurrentBatch.items.map(item => request(
+            `/chronicles/${chronicle.id}/ai-proposal-imports/${concurrentBatch.id}/items/${item.id}`,
+            'PATCH',
+            { status: 'applied', resultCode: 'APPLIED' },
+            narratorCookie,
+          ))
+        )
+
+        const deadline = Date.now() + 2500
+        let waiting = 0
+
+        do {
+          const [activity] = await db.$queryRaw`
+            SELECT count(*)::int AS waiting
+            FROM pg_stat_activity
+            WHERE datname = current_database()
+              AND pid <> pg_backend_pid()
+              AND wait_event_type = 'Lock'
+              AND query ILIKE '%chronicle_ai_proposal_imports%'
+              AND query ILIKE '%FOR UPDATE%'
+          `
+
+          waiting = Number(activity.waiting)
+
+          if (waiting >= 2) break
+          await new Promise(resolve => setTimeout(resolve, 50))
+        } while (Date.now() < deadline)
+
+        assert.equal(waiting, 2, 'Both audit requests must wait for the batch lock')
+      }, { timeout: 15000 })
+    } finally {
+      if (requests) outcomes = await requests
+    }
+
+    assert.equal(outcomes.length, 2)
+
+    for (const outcome of outcomes) {
+      assert.equal(outcome.status, 'fulfilled')
+      const result = expect(outcome.value, 200, 'concurrent audit result')
+      assert.equal(result.recorded, true)
+    }
+
+    const concurrentFinished = expect(await request(
+      `/chronicles/${chronicle.id}/ai-proposal-imports/${concurrentBatch.id}`,
+      'GET',
+      undefined,
+      narratorCookie,
+    ), 200, 'read concurrent audit batch')
+
+    assert.ok(concurrentFinished.completedAt)
+    assert.equal(concurrentFinished.items.length, 2)
+    assert.ok(concurrentFinished.items.every(item => item.status === 'applied'))
+
+    checks.push('BK-QA-06: concurrent audit requests serialized and batch closed')
+    console.log('BK-QA-06 CONCURRENCY: PASS')
+
     const playerEvents = expect(await request(`/chronicles/${chronicle.id}/events`, 'GET', undefined, playerCookie), 200, 'player event projection')
     assert.ok(!JSON.stringify(playerEvents).includes(privateMarker))
     assert.ok(!playerEvents.items?.some((item) => item.id === event.id))

@@ -16,6 +16,11 @@ function fixture({ failCloseOnce = false } = {}) {
   }
   let shouldFailClose = failCloseOnce
   const db = {
+    $queryRaw: async (strings, ...values) => {
+      assert.match(strings.join('?'), /FOR UPDATE/)
+      assert.deepEqual(values, [batchId, chronicleId, actorId])
+      return [{ id: batchId }]
+    },
     chronicle: { findFirst: async ({ where }) => where.id === chronicleId && where.narratorId === actorId ? { id: chronicleId } : null },
     chronicleAiProposalImport: {
       findFirst: async ({ where }) => where.id === batchId && where.chronicleId === chronicleId && where.actorUserId === actorId ? { id: batchId } : null,
@@ -36,7 +41,8 @@ function fixture({ failCloseOnce = false } = {}) {
       },
       count: async ({ where }) => where.status === 'pending' && state.item.status === 'pending' ? 1 : 0,
     },
-    $transaction: async callback => {
+    $transaction: async (callback, options) => {
+      assert.equal(options?.isolationLevel, 'ReadCommitted')
       const before = structuredClone(state)
       try { return await callback(db) }
       catch (error) { Object.assign(state, before); throw error }

@@ -106,6 +106,18 @@ export class ChronicleAiProposalAuditController {
     return this.db.$transaction(async (transaction) => {
       const batch = await transaction.chronicleAiProposalImport.findFirst({ where: { id: batchId, chronicleId, actorUserId: userId }, select: { id: true } })
       if (!batch) throw new NotFoundException({ code: 'AI_PROPOSAL_AUDIT_NOT_FOUND' })
+
+      // Serialize result recording within the same audit batch.
+      const lockedBatch = await transaction.$queryRaw<{ id: string }[]>`
+        SELECT id
+        FROM "chronicle_ai_proposal_imports"
+        WHERE id = ${batchId}::uuid
+          AND "chronicleId" = ${chronicleId}::uuid
+          AND "actorUserId" = ${userId}::uuid
+        FOR UPDATE
+      `
+      if (lockedBatch.length !== 1) throw new NotFoundException({ code: 'AI_PROPOSAL_AUDIT_NOT_FOUND' })
+
       const auditItem = await transaction.chronicleAiProposalImportItem.findFirst({ where: { id: itemId, batchId }, select: { operation: true, status: true, resultCode: true, resultUpdatedAt: true } })
       if (!auditItem) throw new NotFoundException({ code: 'AI_PROPOSAL_AUDIT_ITEM_NOT_PENDING' })
       if (resultUpdatedAt && (requestedStatus !== 'applied' || !timestampGuardedOperations.includes(auditItem.operation))) throw new BadRequestException({ code: 'INVALID_AI_PROPOSAL_AUDIT' })
@@ -124,6 +136,6 @@ export class ChronicleAiProposalAuditController {
       const pending = await transaction.chronicleAiProposalImportItem.count({ where: { batchId, status: 'pending' } })
       if (pending === 0) await transaction.chronicleAiProposalImport.updateMany({ where: { id: batchId, chronicleId, actorUserId: userId, completedAt: null }, data: { completedAt: new Date() } })
       return { recorded: true, status: requestedStatus }
-    })
+    }, { isolationLevel: 'ReadCommitted' })
   }
 }
