@@ -20,6 +20,7 @@ const sessionId = '00000000-0000-4000-8000-000000000003'
 const storyId = '00000000-0000-4000-8000-000000000004'
 const sceneId = '00000000-0000-4000-8000-000000000005'
 const resourceId = '00000000-0000-4000-8000-000000000006'
+const libraryLocationId = '00000000-0000-4000-8000-000000000009'
 const base = { schema: 'bloodkeeper.ai-proposals', schemaVersion: '1.0.0', chronicleId,
   sourceExport: { schema: 'bloodkeeper.ai-narrative-context', schemaVersion: '1.0.0', generatedAt: '2026-11-30T12:00:00.000Z' }, proposals: [] }
 const scene = { clientId: 'scene-1', operation: 'create_scene', target: null, expected: null,
@@ -388,6 +389,15 @@ test('accepts narrator-only story creation and requires explicit confirmation fo
   assert.equal(parse([withParticipant]).proposals[0].supported, true)
   assert.throws(() => parse([{ ...withParticipant, changes: withParticipant.changes.map(change => change.field === 'narrativeContext' ? { ...change, value: { hiddenTruth: 'Secreto', participants: [{ id: resourceId, kind: 'npc', isLinked: true }] } } : change) }]), /campos no permitidos/)
   assert.throws(() => parse([{ ...event, changes: event.changes.map(change => change.field === 'confirmed' ? { ...change, value: false } : change) }]), /Solo se puede registrar un suceso confirmado/)
+})
+
+test('timeline relation proposals distinguish entity lists from resource classifications', () => {
+  const proposal = { clientId: 'event-relations', operation: 'link_event_entities', target: { kind: 'event', id: sceneId },
+    expected: { revision: 1, fields: [{ field: 'relations.locationIds', value: [] }, { field: 'relations.otherResourceIds', value: [] }] },
+    changes: [{ field: 'add.locationIds', value: [resourceId] }, { field: 'add.otherResourceIds', value: [libraryLocationId] }] }
+  const current = { ...base, schemaVersion: '1.6.0', sourceExport: { ...base.sourceExport, schemaVersion: '1.9.0' } }
+  assert.equal(parseProposalDocument(JSON.stringify({ ...current, proposals: [proposal] }), chronicleId).proposals[0].supported, true)
+  assert.throws(() => parseProposalDocument(JSON.stringify({ ...current, proposals: [{ ...proposal, changes: [{ field: 'add.resourceIds', value: [resourceId] }] }] }), chronicleId), /Tipo de vínculo no permitido/)
 })
 
 test('create_session only creates preparation and cannot import realized summary or status', () => {

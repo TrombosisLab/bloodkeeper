@@ -6,10 +6,28 @@ export interface ChronicleAiProposalAuditBatch {
   readonly items: readonly { readonly id: string; readonly clientId: string; readonly status: 'pending' | 'applied' | 'failed' }[]
 }
 
+class AuditHttpError extends Error {
+  readonly status: number
+
+  constructor(status: number) {
+    super(`No se pudo guardar la auditoría privada (HTTP ${status}).`)
+    this.status = status
+  }
+}
+
 async function request<T>(url: string, init?: RequestInit): Promise<T> {
   const response = await fetch(url, { ...init, credentials: 'include', headers: { Accept: 'application/json', ...(init?.body ? { 'Content-Type': 'application/json' } : {}), ...init?.headers } })
-  if (!response.ok) throw new Error(`No se pudo guardar la auditoría privada (HTTP ${response.status}).`)
+  if (!response.ok) throw new AuditHttpError(response.status)
   return response.json() as Promise<T>
+}
+
+async function recordWithRetry<T>(url: string, init: RequestInit): Promise<T> {
+  try { return await request<T>(url, init) }
+  catch (cause) {
+    if (cause instanceof AuditHttpError && cause.status < 500) throw cause
+    // Recording is idempotent on the server. Retrying this request never reapplies the proposal.
+    return request<T>(url, init)
+  }
 }
 
 export function createChronicleAiProposalAuditApi() {
@@ -24,7 +42,7 @@ export function createChronicleAiProposalAuditApi() {
       })
     },
     record(chronicleId: string, batchId: string, itemId: string, status: 'applied' | 'failed', resultCode: string, resultUpdatedAt?: string) {
-      return request<{ readonly recorded: true; readonly status: string }>(`/api/chronicles/${chronicleId}/ai-proposal-imports/${batchId}/items/${itemId}`, {
+      return recordWithRetry<{ readonly recorded: true; readonly status: string }>(`/api/chronicles/${chronicleId}/ai-proposal-imports/${batchId}/items/${itemId}`, {
         method: 'PATCH', body: JSON.stringify({ status, resultCode, ...(resultUpdatedAt ? { resultUpdatedAt } : {}) }),
       })
     },

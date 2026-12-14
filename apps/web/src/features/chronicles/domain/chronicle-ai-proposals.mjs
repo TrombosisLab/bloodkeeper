@@ -820,7 +820,7 @@ function validateCreateEvent(proposal) {
   if (fields.has('realDate') && fields.get('realDate') !== null && (typeof fields.get('realDate') !== 'string' || Number.isNaN(Date.parse(fields.get('realDate'))))) throw new Error('La fecha del suceso no es válida.')
 }
 const EVENT_TEXT_FIELDS = new Set(['title', 'description', 'narratorNotes', 'narrativeTimeLabel'])
-const EVENT_RELATION_KINDS = new Set(['characterIds', 'npcIds', 'locationIds', 'resourceIds', 'storyIds', 'sessionIds', 'sceneIds'])
+const EVENT_RELATION_KINDS = new Set(['characterIds', 'npcIds', 'locationIds', 'organizationIds', 'artifactIds', 'documentIds', 'otherResourceIds', 'storyIds', 'sessionIds', 'sceneIds'])
 function validateEventProposal(proposal) {
   requireRevisionTarget(proposal, 'event')
   const fields = changeMap(proposal)

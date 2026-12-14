@@ -154,6 +154,8 @@ Usa solo IDs de `events[]` y `relations` de una exportación privada reciente. C
 
 Operaciones 1.6.0: `create_event`; `update_event` para campos textuales/fecha; `reorder_event` con `expected.fields` exactos para `timelineOrder` y `timelineRevision`; `link_event_entities`/`unlink_event_entities` para cambios parciales mediante `add.<kind>`/`remove.<kind>` y listas previas completas `relations.<kind>`; `link_story_event`/`unlink_story_event` para `storyId`; `update_event_visibility` con visibilidad y audiencia conjuntamente; `archive_event`/`restore_event` con estado previo y revisión. El servidor comprueba de nuevo propiedad, permisos, audiencia, tipo y crónica; 409 significa reexportar y rehacer, no reintentar el mismo JSON.
 
+En `link_event_entities`, usa `characterIds`, `npcIds`, `locationIds`, `organizationIds`, `artifactIds`, `documentIds`, `otherResourceIds`, `storyIds`, `sessionIds` o `sceneIds`. `resourceIds` es la unión derivada de las categorías de recursos y no se modifica directamente. Las localizaciones legadas de la cronología van en `locationIds`; las fichas `location` de la biblioteca van en `otherResourceIds` (el importador también normaliza propuestas antiguas que las pusieron en `locationIds`).
+
 Ejemplo de actualización (reemplazar todos los marcadores por valores copiados del JSON privado actual):
 
 ```json
