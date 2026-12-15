@@ -129,8 +129,17 @@ async function cleanupSyntheticData(db, { narrator, player, chronicleName, resou
 }
 
 test('HTTP regresión sintética de cronología, relaciones, hitos, auditoría y privacidad', { timeout: 180_000 }, async () => {
+  const runToken = process.env.BK_QA_RUN_TOKEN
+  assert.ok(
+    typeof runToken === 'string' &&
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(runToken),
+    'Se requiere un token de ejecucion QA sintetica valido',
+  )
   const databaseUrl = new URL(process.env.DATABASE_URL ?? '')
-  assert.equal(databaseUrl.hostname, 'bkqa-pg-synthetic-20261214', 'DB URL must point to the isolated QA PostgreSQL container')
+  assert.ok(['postgresql:', 'postgres:'].includes(databaseUrl.protocol))
+  assert.ok(!databaseUrl.search && !databaseUrl.hash)
+  assert.ok(!databaseUrl.port || databaseUrl.port === '5432')
+  assert.equal(databaseUrl.hostname, 'bkqa-pg-synthetic', 'DB URL must point to the isolated QA PostgreSQL container')
   assert.equal(databaseUrl.pathname, '/bloodkeeper_test', 'DB URL must point to the synthetic database')
   assert.equal(databaseUrl.username, 'qa_test', 'DB URL must use the temporary test role')
 
@@ -151,8 +160,12 @@ test('HTTP regresión sintética de cronología, relaciones, hitos, auditoría y
 
   try {
     await db.$connect()
-    const [identity] = await db.$queryRaw`SELECT current_database() AS database_name, current_user AS role_name, inet_server_port() AS port, inet_server_addr()::text AS address`
+    const [identity] = await db.$queryRaw`SELECT current_database() AS database_name, current_user AS role_name, inet_server_port() AS port, inet_server_addr()::text AS address, current_setting('bkqa.run_token', true) AS run_token`
     const resolved = await lookup(databaseUrl.hostname, { all: true })
+    assert.ok(
+      identity.run_token === runToken,
+      'PostgreSQL no pertenece a esta ejecucion sintetica QA',
+    )
     const databaseAddress = identity.address.split('/')[0]
     assert.equal(identity.database_name, 'bloodkeeper_test', 'Prisma must be connected to the synthetic database before writes')
     assert.equal(identity.role_name, 'qa_test', 'Prisma must use the temporary synthetic PostgreSQL role')

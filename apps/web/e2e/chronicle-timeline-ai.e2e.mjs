@@ -7,7 +7,7 @@ import test from 'node:test'
 import pg from 'pg'
 import { chromium } from 'playwright'
 
-const baseUrl = process.env.BK_E2E_APP_URL ?? 'http://127.0.0.1:5173'
+const baseUrl = process.env.BK_E2E_APP_URL
 const databaseUrl = process.env.DATABASE_URL
 const artifactsDir = process.env.BK_E2E_ARTIFACT_DIR
 const uuid = () => randomUUID()
@@ -150,8 +150,24 @@ async function cleanup(pool, x) {
 
 test('importación visual de cronología y privacidad de jugadores', { timeout: 180000 }, async () => {
   assert.ok(databaseUrl && artifactsDir, 'se requieren la base QA y destino de evidencias')
+  const runToken = process.env.BK_QA_RUN_TOKEN
+  assert.ok(
+    typeof runToken === 'string' &&
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(runToken),
+    'Se requiere un token de ejecucion QA sintetica valido',
+  )
+  assert.ok(baseUrl, 'Se requiere una URL de aplicacion QA explicita')
+  const appUrl = new URL(baseUrl)
+  assert.equal(appUrl.protocol, 'http:')
+  assert.equal(appUrl.port, '5173')
+  assert.equal(appUrl.pathname, '/')
+  assert.ok(!appUrl.username && !appUrl.password && !appUrl.search && !appUrl.hash)
+
   const parsedDatabaseUrl = new URL(databaseUrl)
-  assert.equal(parsedDatabaseUrl.hostname, 'bkqa-pg-synthetic-20261214', 'la E2E solo puede escribir en el PostgreSQL sintético aislado')
+  assert.ok(['postgresql:', 'postgres:'].includes(parsedDatabaseUrl.protocol))
+  assert.ok(!parsedDatabaseUrl.search && !parsedDatabaseUrl.hash)
+  assert.ok(!parsedDatabaseUrl.port || parsedDatabaseUrl.port === '5432')
+  assert.equal(parsedDatabaseUrl.hostname, 'bkqa-pg-synthetic', 'la E2E solo puede escribir en el PostgreSQL sintético aislado')
   assert.equal(parsedDatabaseUrl.pathname, '/bloodkeeper_test', 'la E2E solo puede escribir en bloodkeeper_test')
   assert.equal(parsedDatabaseUrl.username, 'qa_test', 'la E2E debe usar el rol sintético temporal')
   await mkdir(artifactsDir,{recursive:true})
@@ -164,8 +180,12 @@ test('importación visual de cronología y privacidad de jugadores', { timeout: 
   try {
     const identityConnection = await pool.connect()
     try {
-      const identity = (await identityConnection.query('SELECT current_database() AS database_name, current_user AS role_name, inet_server_port() AS port, inet_server_addr()::text AS address')).rows[0]
+      const identity = (await identityConnection.query(`SELECT current_database() AS database_name, current_user AS role_name, inet_server_port() AS port, inet_server_addr()::text AS address, current_setting('bkqa.run_token', true) AS run_token`)).rows[0]
       const resolved = await lookup(parsedDatabaseUrl.hostname, { all: true })
+      assert.ok(
+        identity.run_token === runToken,
+        'PostgreSQL no pertenece a esta ejecucion sintetica QA',
+      )
       const address = identity.address.split('/')[0]
       assert.equal(identity.database_name, 'bloodkeeper_test')
       assert.equal(identity.role_name, 'qa_test')
