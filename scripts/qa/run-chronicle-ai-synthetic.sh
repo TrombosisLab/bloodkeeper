@@ -4,14 +4,20 @@ umask 077
 
 repo="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 
-if [ "$#" -ne 3 ]; then
+api_only=0
+
+if [ "$#" -eq 2 ] && [ "$1" = "--api-only" ]; then
+    api_only=1
+    shift
+elif [ "$#" -ne 3 ]; then
     echo "Uso: $0 IMAGEN_API IMAGEN_WEB IMAGEN_PLAYWRIGHT"
+    echo "Uso: $0 --api-only IMAGEN_API"
     exit 2
 fi
 
 api_image="$1"
-web_image="$2"
-runner_image="$3"
+web_image="${2:-}"
+runner_image="${3:-}"
 
 net=""
 pg=""
@@ -65,7 +71,13 @@ trap cleanup EXIT
 
 echo "=== COMPROBACIONES PREVIAS ==="
 
-for image in "$api_image" "$web_image" "$runner_image" postgres:17-alpine; do
+images=("$api_image" postgres:17-alpine)
+
+if [ "$api_only" -eq 0 ]; then
+    images+=("$web_image" "$runner_image")
+fi
+
+for image in "${images[@]}"; do
     docker image inspect "$image" >/dev/null
 done
 
@@ -206,7 +218,27 @@ echo "=== INTEGRACION HTTP ==="
 docker exec "$api" node --test \
     tests/chronicle-ai-regressions-http.integration.mjs
 
+
 echo "API_INTEGRATION=PASS"
+
+verify_clean_database() {
+    echo "=== COMPROBAR AUSENCIA DE DATOS RESIDUALES ==="
+
+    for table in users chronicles library_resources chronicle_ai_proposal_imports; do
+        count=$(db_query "SELECT count(*) FROM \"$table\"")
+        test "$count" = "0"
+        echo "$table: $count"
+    done
+
+    echo "SYNTHETIC_DATABASE_CLEAN=PASS"
+}
+
+if [ "$api_only" -eq 1 ]; then
+    verify_clean_database
+    echo "API_SYNTHETIC_VALIDATION=PASS"
+    exit 0
+fi
+
 
 echo "=== WEB TEMPORAL ==="
 
@@ -318,13 +350,5 @@ test "$(docker inspect --format '{{.State.ExitCode}}' "$runner")" = "0"
 
 test -f "$tmp/artifacts/timeline-e2e-result.json"
 
-echo "=== COMPROBAR AUSENCIA DE DATOS RESIDUALES ==="
-
-for table in users chronicles library_resources chronicle_ai_proposal_imports; do
-    count=$(db_query "SELECT count(*) FROM \"$table\"")
-    test "$count" = "0"
-    echo "$table: $count"
-done
-
-echo "SYNTHETIC_DATABASE_CLEAN=PASS"
+verify_clean_database
 echo "BK-QA-08 VALIDACION=PASS"

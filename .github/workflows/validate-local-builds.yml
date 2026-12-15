@@ -86,16 +86,37 @@ jobs:
           exit 1
 
       - name: Test API integration
-        run: >-
-          docker run --rm
-          --network host
-          --env DATABASE_URL=$DATABASE_URL
-          bloodkeeper-api-verify
-          npm run test:integration
+        run: |
+          docker run --rm \
+            --network host \
+            --env DATABASE_URL="$DATABASE_URL" \
+            --entrypoint sh \
+            bloodkeeper-api-verify -ec '
+              npm run build --silent
+
+              set --
+              for file in tests/*.integration.mjs; do
+                case "$file" in
+                  tests/chronicle-ai-regressions-http.integration.mjs|tests/director-isolated-postgres.integration.mjs)
+                    continue
+                    ;;
+                esac
+                set -- "$@" "$file"
+              done
+
+              test "$#" -gt 0
+              node --test --test-concurrency=1 "$@"
+            '
 
       - name: Stop API integration container
         if: ${{ always() }}
         run: docker rm --force bloodkeeper-api-integration || true
+
+      - name: Test isolated synthetic AI chronology
+        run: bash scripts/qa/run-chronicle-ai-synthetic.sh --api-only bloodkeeper-api-verify
+
+      - name: Test isolated Director PostgreSQL
+        run: bash scripts/qa/run-director-isolated.sh bloodkeeper-api-verify
 
       - name: Audit API dependencies
         run: docker run --rm bloodkeeper-api-verify npm audit --audit-level=high
