@@ -71,3 +71,91 @@ test('BK-QA-05: additions and removals preserve accumulated changes', () => {
 test('BK-QA-05: importer uses cumulative relation application', () => {
   assert.ok(component.includes('Object.assign(next, applyChronicleEventRelationChanges('))
 })
+
+
+import { normalizeLegacyChronicleEventResourceChanges } from '../src/features/chronicles/domain/chronicle-ai-event-relation-kind.mjs'
+
+test('BK-QA-07: legacy resources are classified into canonical categories', () => {
+  const resources = new Map([
+    ['org', { kind: 'organization' }],
+    ['art', { kind: 'artifact' }],
+    ['doc', { kind: 'document' }],
+    ['loc', { kind: 'location' }],
+    ['npc', { kind: 'npc' }],
+  ])
+
+  const result = normalizeLegacyChronicleEventResourceChanges([
+    { field: 'add.resourceIds', value: ['org', 'art', 'doc', 'loc', 'npc'] },
+  ], resources, {})
+
+  assert.deepEqual(result, [
+    { field: 'add.organizationIds', value: ['org'] },
+    { field: 'add.artifactIds', value: ['art'] },
+    { field: 'add.documentIds', value: ['doc'] },
+    { field: 'add.otherResourceIds', value: ['loc', 'npc'] },
+  ])
+})
+
+test('BK-QA-07: archived resources can be unlinked using existing relations', () => {
+  const relations = {
+    organizationIds: ['archived-org'],
+    artifactIds: [],
+    documentIds: ['existing-doc'],
+    otherResourceIds: ['archived-location'],
+  }
+
+  const changes = normalizeLegacyChronicleEventResourceChanges([
+    { field: 'remove.resourceIds', value: ['archived-org', 'archived-location'] },
+  ], new Map(), relations)
+
+  const result = applyChronicleEventRelationChanges(relations, changes)
+
+  assert.deepEqual(result.organizationIds, [])
+  assert.deepEqual(result.otherResourceIds, [])
+  assert.deepEqual(result.documentIds, ['existing-doc'])
+  assert.deepEqual(relations.organizationIds, ['archived-org'])
+  assert.deepEqual(relations.otherResourceIds, ['archived-location'])
+})
+
+test('BK-QA-07: unknown resources cannot be added', () => {
+  assert.throws(() => normalizeLegacyChronicleEventResourceChanges([
+    { field: 'add.resourceIds', value: ['unknown'] },
+  ], new Map(), {}), /categoria/)
+})
+
+test('BK-QA-07: unknown resource types cannot be added', () => {
+  const resources = new Map([
+    ['unknown', { kind: 'unsupported' }],
+  ])
+
+  assert.throws(() => normalizeLegacyChronicleEventResourceChanges([
+    { field: 'add.resourceIds', value: ['unknown'] },
+  ], resources, {}), /categoria/)
+})
+
+test('BK-QA-07: missing historical relations cannot be removed', () => {
+  assert.throws(() => normalizeLegacyChronicleEventResourceChanges([
+    { field: 'remove.resourceIds', value: ['missing'] },
+  ], new Map(), {}), /historico/)
+})
+
+test('BK-QA-07: ambiguous historical categories are rejected', () => {
+  assert.throws(() => normalizeLegacyChronicleEventResourceChanges([
+    { field: 'remove.resourceIds', value: ['duplicate'] },
+  ], new Map(), {
+    organizationIds: ['duplicate'],
+    documentIds: ['duplicate'],
+  }), /ambiguo/)
+})
+
+test('BK-QA-07: canonical changes remain unchanged', () => {
+  const changes = [
+    { field: 'add.documentIds', value: ['document'] },
+    { field: 'add.locationIds', value: ['location'] },
+  ]
+
+  assert.deepEqual(
+    normalizeLegacyChronicleEventResourceChanges(changes, new Map(), {}),
+    changes,
+  )
+})

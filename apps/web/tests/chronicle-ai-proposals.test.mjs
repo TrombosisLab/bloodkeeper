@@ -397,7 +397,34 @@ test('timeline relation proposals distinguish entity lists from resource classif
     changes: [{ field: 'add.locationIds', value: [resourceId] }, { field: 'add.otherResourceIds', value: [libraryLocationId] }] }
   const current = { ...base, schemaVersion: '1.6.0', sourceExport: { ...base.sourceExport, schemaVersion: '1.9.0' } }
   assert.equal(parseProposalDocument(JSON.stringify({ ...current, proposals: [proposal] }), chronicleId).proposals[0].supported, true)
-  assert.throws(() => parseProposalDocument(JSON.stringify({ ...current, proposals: [{ ...proposal, changes: [{ field: 'add.resourceIds', value: [resourceId] }] }] }), chronicleId), /Tipo de vínculo no permitido/)
+  const legacy = {
+    ...proposal,
+    expected: { revision: 1, fields: [{ field: 'relations.resourceIds', value: [] }] },
+    changes: [{ field: 'add.resourceIds', value: [resourceId] }],
+  }
+
+  assert.equal(parseProposalDocument(JSON.stringify({
+    ...current, proposals: [legacy],
+  }), chronicleId).proposals[0].supported, true)
+
+  assert.throws(() => parseProposalDocument(JSON.stringify({
+    ...current, proposals: [{ ...legacy, expected: proposal.expected }],
+  }), chronicleId), /Falta la precondición/)
+
+  assert.throws(() => parseProposalDocument(JSON.stringify({
+    ...current, proposals: [{
+      ...legacy,
+      expected: { revision: 1, fields: [{ field: 'relations.resourceIds', value: null }] },
+    }],
+  }), chronicleId), /Precondicion de recursos antiguos/)
+
+  assert.throws(() => parseProposalDocument(JSON.stringify({
+    ...current, proposals: [{
+      ...legacy,
+      operation: 'unlink_event_entities',
+      changes: [{ field: 'remove.resourceIds', value: [resourceId] }],
+    }],
+  }), chronicleId), /El recurso no figura/)
 })
 
 test('create_session only creates preparation and cannot import realized summary or status', () => {

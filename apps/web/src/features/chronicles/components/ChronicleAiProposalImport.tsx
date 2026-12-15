@@ -16,7 +16,7 @@ import type { GlobalHistoryEntry } from '../../history/types/global-history.type
 import { MAX_PROPOSAL_BYTES, parseProposalDocument } from '../domain/chronicle-ai-proposals.mjs'
 import { buildRecoveryProposals } from '../domain/chronicle-ai-proposal-recovery.mjs'
 import { chronicleStoryMilestoneExpectedMismatch } from '../domain/chronicle-ai-proposal-milestone.mjs'
-import { normalizeChronicleEventRelationChanges, applyChronicleEventRelationChanges } from '../domain/chronicle-ai-event-relation-kind.mjs'
+import { normalizeChronicleEventRelationChanges, applyChronicleEventRelationChanges, normalizeLegacyChronicleEventResourceChanges } from '../domain/chronicle-ai-event-relation-kind.mjs'
 import { applyStoryGuideActions, storyGuideResourceKinds } from '../domain/story-guide-ai-actions.mjs'
 import type { ChronicleAiProposal, ChronicleAiProposalDocument } from '../domain/chronicle-ai-proposals.mjs'
 import { readNpcNarrative } from '../domain/npc-narrative.mjs'
@@ -241,12 +241,33 @@ function inspectProposal(
         : (event as unknown as Record<string, unknown>)[expected.field] ?? null
       if (!sameValue(current, expected.value)) return { level: 'blocked', message: `El campo ${expected.field} cambió desde la exportación.` }
     }
+    const legacyResourceAdds = proposal.changes.filter(change => change.field === 'add.resourceIds')
+    let legacyResourceNote = ''
+
+    if (legacyResourceAdds.length) {
+      try {
+        const classified = normalizeLegacyChronicleEventResourceChanges(
+          legacyResourceAdds, resources, {},
+        )
+        legacyResourceNote = ` Los recursos antiguos se clasificaran en: ${classified.map(change => change.field.slice(4)).join(', ')}.`
+      } catch (cause) {
+        return {
+          level: 'blocked',
+          message: cause instanceof Error ? cause.message : 'No se pudo clasificar el recurso antiguo.',
+        }
+      }
+    }
+
+    if (proposal.changes.some(change => change.field === 'remove.resourceIds')) {
+      legacyResourceNote += ' Se comprobara la categoria de cada vinculo existente antes de retirarlo.'
+    }
+
     const libraryLocationCount = proposal.changes
       .filter(change => /^(add|remove)\.locationIds$/.test(change.field))
       .flatMap(change => Array.isArray(change.value) ? change.value : [])
       .filter((id): id is string => typeof id === 'string' && resources.get(id)?.kind.toLowerCase() === 'location').length
     const locationNote = libraryLocationCount ? ` ${libraryLocationCount} localización(es) de biblioteca se guardarán como recurso(s) vinculado(s).` : ''
-    return { level: 'ready', message: `Se aplicará «${operationLabels[proposal.operation] ?? proposal.operation}» a «${event.title}». Se comprobarán revisión, precondiciones y vínculos antes de guardar.${locationNote}`, before: proposal.changes.map(change => `${fieldLabels[change.field] ?? change.field}: ${valueLabel(proposal.expected?.fields?.find(item => item.field === change.field)?.value)}`).join('\n'), after: proposal.changes.map(change => `${fieldLabels[change.field] ?? change.field}: ${valueLabel(change.value)}`).join('\n') }
+    return { level: 'ready', message: `Se aplicará «${operationLabels[proposal.operation] ?? proposal.operation}» a «${event.title}». Se comprobarán revisión, precondiciones y vínculos antes de guardar.${locationNote}${legacyResourceNote}`, before: proposal.changes.map(change => `${fieldLabels[change.field] ?? change.field}: ${valueLabel(proposal.expected?.fields?.find(item => item.field === change.field)?.value)}`).join('\n'), after: proposal.changes.map(change => `${fieldLabels[change.field] ?? change.field}: ${valueLabel(change.value)}`).join('\n') }
   }
   if (proposal.operation === 'create_scene') {
     const sessionId = String(changes.sessionId)
@@ -820,6 +841,10 @@ export function ChronicleAiProposalImport({ chronicle }: { readonly chronicle: C
       const needsStories = parsed.proposals.some(item => ['update_story_guide', 'update_story', 'update_story_visibility', 'update_story_milestone', 'create_story', 'record_consequence', 'resolve_clue', 'update_story_context', 'update_story_participant', 'update_knowledge_card', 'create_knowledge_card', 'link_story_participant', 'link_story_session', 'update_story_session_progress', 'update_story_status'].includes(item.operation))
       const needsEvents = parsed.proposals.some(item => ['create_event','update_event','reorder_event','link_event_entities','unlink_event_entities','link_story_event','unlink_story_event','archive_event','restore_event','update_event_visibility'].includes(item.operation))
       const needsEventLocationKinds = parsed.proposals.some(item => ['link_event_entities', 'unlink_event_entities'].includes(item.operation) && item.changes.some(change => /^(add|remove)\.locationIds$/.test(change.field)))
+      const needsLegacyEventResourceKinds = parsed.proposals.some(item =>
+        item.operation === 'link_event_entities' &&
+        item.changes.some(change => change.field === 'add.resourceIds'),
+      )
       const needsTemporaryResources = parsed.proposals.some(item => ['create_temporary_resource_slot', 'update_temporary_resource_slot', 'instantiate_temporary_resource', 'attach_temporary_resource', 'release_temporary_resource', 'promote_temporary_resource', 'update_resource', 'update_npc', 'update_npc_motivation', 'update_npc_mechanics', 'link_resources'].includes(item.operation))
       const needsNpcs = parsed.proposals.some(item => ['create_npc', 'update_npc', 'update_npc_motivation', 'update_npc_mechanics', 'link_story_participant', 'instantiate_temporary_resource'].includes(item.operation))
       const needsStoryCharacters = parsed.proposals.some(item => item.operation === 'link_story_participant' && changesOf(item)['participant.kind'] === 'character')
@@ -873,10 +898,13 @@ export function ChronicleAiProposalImport({ chronicle }: { readonly chronicle: C
       const linkedByScene = Object.fromEntries(linkedEntries)
       const needsKnowledgeResources = parsed.proposals.some(item => item.operation === 'create_knowledge_card')
       const needsStoryOrganizations = parsed.proposals.some(item => item.operation === 'link_story_participant' && changesOf(item)['participant.kind'] === 'organization')
-      const resourceKinds = [...new Set([...linkItems.map(item => String(changesOf(item).resourceKind)), ...parsed.proposals.filter(item => item.operation === 'create_resource').map(item => String(changesOf(item).kind)), ...parsed.proposals.filter(item => item.operation === 'update_resource').map(item => String(item.target?.kind)), ...(needsNpcs ? ['npc'] : []), ...(needsEventLocationKinds ? ['location'] : []), ...temporarySlotItems.map(slot => slot.kind), ...(needsStoryOrganizations ? ['organization'] : []), ...(needsKnowledgeResources ? ['npc','location','organization','artifact','document'] : []), ...storyGuideResourceKinds(parsed.proposals)])]
+      const resourceKinds = [...new Set([...linkItems.map(item => String(changesOf(item).resourceKind)), ...parsed.proposals.filter(item => item.operation === 'create_resource').map(item => String(changesOf(item).kind)), ...parsed.proposals.filter(item => item.operation === 'update_resource').map(item => String(item.target?.kind)), ...(needsNpcs ? ['npc'] : []), ...(needsEventLocationKinds ? ['location'] : []), ...(needsLegacyEventResourceKinds ? ['npc','location','organization','artifact','document'] : []), ...temporarySlotItems.map(slot => slot.kind), ...(needsStoryOrganizations ? ['organization'] : []), ...(needsKnowledgeResources ? ['npc','location','organization','artifact','document'] : []), ...storyGuideResourceKinds(parsed.proposals)])]
       const resourcePages = await Promise.all(resourceKinds.map(async kind => {
         const response = await fetch(`/api/library/resources/for-chronicle/${chronicle.id}?kind=${encodeURIComponent(kind)}`, { credentials: 'include', headers: { Accept: 'application/json' } })
         if (!response.ok) {
+          if (needsLegacyEventResourceKinds && ['npc','location','organization','artifact','document'].includes(kind)) {
+            throw new Error('No se pudo comprobar el tipo de los recursos antiguos.')
+          }
           if (kind === 'location' && needsEventLocationKinds) throw new Error('No se pudo comprobar el tipo de las localizaciones propuestas.')
           return []
         }
@@ -1273,7 +1301,11 @@ export function ChronicleAiProposalImport({ chronicle }: { readonly chronicle: C
           const current = { ...rel } as Record<string, unknown>
           for (const expected of proposal.expected?.fields ?? []) {
             const value = expected.field.startsWith('relations.') ? current[expected.field.slice('relations.'.length)] : (event as unknown as Record<string, unknown>)[expected.field]
-            if (!sameValue(value ?? null, expected.value)) throw new Error(`El campo ${expected.field} cambió; no se escribió nada.`)
+            const matches = expected.field === 'relations.resourceIds'
+              && Array.isArray(value) && Array.isArray(expected.value)
+              ? sameValue([...value].sort(), [...expected.value].sort())
+              : sameValue(value ?? null, expected.value)
+            if (!matches) throw new Error(`El campo ${expected.field} cambió; no se escribió nada.`)
           }
           const next = { ...rel } as Record<string, unknown>
           if (proposal.operation === 'link_story_event' || proposal.operation === 'unlink_story_event') {
@@ -1283,7 +1315,11 @@ export function ChronicleAiProposalImport({ chronicle }: { readonly chronicle: C
           } else {
             Object.assign(next, applyChronicleEventRelationChanges(
               next,
-              normalizeChronicleEventRelationChanges(proposal.changes, resources),
+              normalizeLegacyChronicleEventResourceChanges(
+                normalizeChronicleEventRelationChanges(proposal.changes, resources),
+                resources,
+                current,
+              ),
             ))
           }
           next.resourceIds = [...new Set([...(next.organizationIds as string[]), ...(next.artifactIds as string[]), ...(next.documentIds as string[]), ...(next.otherResourceIds as string[])])]

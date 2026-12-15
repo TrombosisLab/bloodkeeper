@@ -16,3 +16,14 @@ export function applyChronicleEventRelationChanges(
   relations: Record<string, unknown>,
   changes: readonly ChronicleAiEventRelationChange[],
 ): Record<string, unknown>
+
+
+export function legacyChronicleEventResourceCategory(
+  resource: ChronicleAiEventRelationResource | undefined,
+): string | null
+
+export function normalizeLegacyChronicleEventResourceChanges(
+  changes: readonly ChronicleAiEventRelationChange[],
+  resources: ReadonlyMap<string, ChronicleAiEventRelationResource>,
+  relations: Record<string, unknown>,
+): ChronicleAiEventRelationChange[]

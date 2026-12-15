@@ -52,8 +52,9 @@ async function cleanup(pool, x) {
       ? await c.query('SELECT "id" FROM "chronicles" WHERE "narratorId"=$1 AND "name"=$2', [narratorId, x.chronicleName])
       : { rows: [] }
     const chronicleIds = [...new Set([...(x.chronicleId ? [x.chronicleId] : []), ...chronicleRows.rows.map((row) => row.id)])]
+    const resourceNames = [x.libraryResourceName, ...(x.extraLibraryResourceNames ?? [])]
     const resourceRows = narratorId
-      ? await c.query('SELECT "id" FROM "library_resources" WHERE "ownerId"=$1 AND "name"=$2', [narratorId, x.libraryResourceName])
+      ? await c.query('SELECT "id" FROM "library_resources" WHERE "ownerId"=$1 AND "name"=ANY($2::text[])', [narratorId, resourceNames])
       : { rows: [] }
     const resourceIds = [...new Set([...(x.libraryResourceId ? [x.libraryResourceId] : []), ...resourceRows.rows.map((row) => row.id)])]
 
@@ -103,7 +104,7 @@ async function cleanup(pool, x) {
     }
 
     if (resourceIds.length) {
-      await c.query('DELETE FROM "library_resources" WHERE "id"=ANY($1::uuid[]) AND "ownerId"=$2 AND "name"=$3', [resourceIds, narratorId, x.libraryResourceName])
+      await c.query('DELETE FROM "library_resources" WHERE "id"=ANY($1::uuid[]) AND "ownerId"=$2 AND "name"=ANY($3::text[])', [resourceIds, narratorId, resourceNames])
     }
     for (const userId of userIds) await c.query('DELETE FROM "auth_sessions" WHERE "userId"=$1', [userId])
     if (narratorId) await c.query('DELETE FROM "users" WHERE "id"=$1 AND "username"=$2', [narratorId, x.narrator])
@@ -114,7 +115,7 @@ async function cleanup(pool, x) {
       accounts: Number((await c.query('SELECT COUNT(*)::int AS n FROM "users" WHERE "username"=ANY($1::text[])', [usernames])).rows[0].n),
       authSessions: userIds.length ? Number((await c.query('SELECT COUNT(*)::int AS n FROM "auth_sessions" WHERE "userId"=ANY($1::uuid[])', [userIds])).rows[0].n) : 0,
       chronicles: Number((await c.query('SELECT COUNT(*)::int AS n FROM "chronicles" WHERE "id"=ANY($1::uuid[]) OR ("narratorId"=$2 AND "name"=$3)', [chronicleIds, narratorId, x.chronicleName])).rows[0].n),
-      libraryResources: Number((await c.query('SELECT COUNT(*)::int AS n FROM "library_resources" WHERE "id"=ANY($1::uuid[]) OR ("ownerId"=$2 AND "name"=$3)', [resourceIds, narratorId, x.libraryResourceName])).rows[0].n),
+      libraryResources: Number((await c.query('SELECT COUNT(*)::int AS n FROM "library_resources" WHERE "id"=ANY($1::uuid[]) OR ("ownerId"=$2 AND "name"=ANY($3::text[]))', [resourceIds, narratorId, resourceNames])).rows[0].n),
       sessionEventLinks: eventRows.rows.length ? Number((await c.query('SELECT COUNT(*)::int AS n FROM "chronicle_session_event_links" WHERE "eventId"=ANY($1::uuid[])', [eventRows.rows.map((row) => row.id)])).rows[0].n) : 0,
       storyCompletionOperations: storyRows.rows.length ? Number((await c.query('SELECT COUNT(*)::int AS n FROM "chronicle_story_completion_operations" WHERE "storyId"=ANY($1::uuid[])', [storyRows.rows.map((row) => row.id)])).rows[0].n) : 0,
       auditItems: auditRows.rows.length ? Number((await c.query('SELECT COUNT(*)::int AS n FROM "chronicle_ai_proposal_import_items" WHERE "batchId"=ANY($1::uuid[])', [auditRows.rows.map((row) => row.id)])).rows[0].n) : 0,
@@ -286,6 +287,202 @@ test('importación visual de cronología y privacidad de jugadores', { timeout: 
     assert.equal(auditBatch.items.find(item=>item.clientId===`closed-${suffix}`),undefined,'la propuesta bloqueada no entra en el lote aprobado')
     result.checks.push('auditoría completada con 4 propuestas aplicadas y sin registrar la propuesta bloqueada')
 
+
+    // BK-QA-07: legacy relation proposals through the actual browser UI.
+    x.extraLibraryResourceNames = []
+
+    async function createLegacyResource(kind, label) {
+      const name = `QA ${label} ${suffix}`
+      x.extraLibraryResourceNames.push(name)
+
+      return json(await api.post(
+        new URL(`/api/library/resources/for-chronicle/${ch.id}`,baseUrl).toString(),
+        {data:{kind,name,summary:'Recurso sintetico BK-QA-07.'}},
+      ),201,`crear recurso ${label}`)
+    }
+
+    const legacyDocument = await createLegacyResource('document','documento')
+    const legacyArtifact = await createLegacyResource('artifact','artefacto')
+    const legacyLocation = await createLegacyResource('location','localizacion antigua')
+    const canonicalLocation = await createLegacyResource('location','localizacion canonica')
+
+    const relationUrl = new URL(
+      `/api/chronicles/${ch.id}/events/${relationEvent.id}/relations/complete`,
+      baseUrl,
+    ).toString()
+
+    const readRelations = async () =>
+      json(await api.get(relationUrl),200,'consultar relaciones BK-QA-07')
+
+    const makeRelationProposal = (id, operation, revision, fields, changes) => ({
+      clientId:`${id}-${suffix}`,
+      operation,
+      target:{kind:'event',id:relationEvent.id},
+      expected:{revision,fields},
+      changes,
+      reason:'Comprobacion sintetica de compatibilidad BK-QA-07.',
+    })
+
+    async function importLegacyProposals(label, items, count, blockedMessage) {
+      const sourceExport = await exportPrivate(page,`${label}-before.json`)
+      const proposalFile = path.join(artifactsDir,`${label}-proposals.json`)
+
+      await writeFile(proposalFile,JSON.stringify(envelope(ch.id,sourceExport,items)))
+
+      await page.getByRole('button',{name:'Revisar propuestas IA'}).click()
+
+      const review = page.getByRole('dialog',{name:'Revisar propuesta de IA'})
+      await review.locator('input[type="file"]').setInputFiles(proposalFile)
+
+      if (blockedMessage) {
+        await review.getByText(blockedMessage,{exact:false}).first().waitFor({state:'visible'})
+      }
+
+      const available = review.getByRole('button',{name:'Seleccionar las disponibles'})
+      await available.waitFor({state:'visible'})
+      await available.click()
+
+      const applyButton = review.getByRole('button',{
+        name:new RegExp(`Aplicar ${count} propuesta`),
+      })
+
+      await applyButton.waitFor({state:'visible'})
+      assert.equal(await applyButton.isEnabled(),true)
+      await applyButton.click()
+
+      await review.getByRole('button',{name:'Aplicando…'}).waitFor({
+        state:'detached',timeout:30000,
+      })
+
+      await page.screenshot({
+        path:path.join(artifactsDir,`${label}-result.png`),
+        fullPage:true,
+      })
+
+      await review.getByRole('button',{name:'Cerrar',exact:true}).click()
+    }
+
+    const initial = await readRelations()
+
+    const legacyAdd = makeRelationProposal(
+      'legacy-add','link_event_entities',initial.revision,
+      [
+        {field:'relations.resourceIds',value:initial.resourceIds},
+        {field:'relations.otherResourceIds',value:initial.otherResourceIds},
+      ],
+      [
+        {field:'add.resourceIds',value:[
+          legacyDocument.id,legacyArtifact.id,legacyLocation.id,
+        ]},
+        {field:'add.otherResourceIds',value:[canonicalLocation.id]},
+      ],
+    )
+
+    const unknownAdd = makeRelationProposal(
+      'legacy-unknown','link_event_entities',initial.revision,
+      [{field:'relations.resourceIds',value:initial.resourceIds}],
+      [{field:'add.resourceIds',value:[uuid()]}],
+    )
+
+    await importLegacyProposals(
+      'legacy-add',[legacyAdd,unknownAdd],1,
+      'No se pudo determinar la categoria del recurso.',
+    )
+
+    const added = await readRelations()
+
+    assert.equal(added.revision,initial.revision+1)
+    assert.deepEqual(added.documentIds,[legacyDocument.id])
+    assert.deepEqual(added.artifactIds,[legacyArtifact.id])
+
+    assert.deepEqual(
+      [...added.otherResourceIds].sort(),
+      [libraryLocation.id,legacyLocation.id,canonicalLocation.id].sort(),
+    )
+
+    assert.deepEqual(
+      [...added.resourceIds].sort(),
+      [
+        libraryLocation.id,legacyDocument.id,legacyArtifact.id,
+        legacyLocation.id,canonicalLocation.id,
+      ].sort(),
+    )
+
+    result.checks.push('BK-QA-07: altas antiguas y canonicas acumuladas; UUID desconocido bloqueado')
+
+    // Archive only the synthetic resource created by this test.
+    const archived = await pool.query(
+      `UPDATE "library_resources"
+       SET "status"='archived'
+       WHERE "id"=$1 AND "ownerId"=$2 AND "status"='active'`,
+      [legacyDocument.id,x.narratorId],
+    )
+
+    assert.equal(archived.rowCount,1)
+
+    const beforeRemove = await readRelations()
+
+    const legacyRemove = makeRelationProposal(
+      'legacy-remove','unlink_event_entities',beforeRemove.revision,
+      [{field:'relations.resourceIds',value:[...beforeRemove.resourceIds].reverse()}],
+      [{field:'remove.resourceIds',value:[legacyDocument.id]}],
+    )
+
+    await importLegacyProposals('legacy-remove',[legacyRemove],1)
+
+    const removed = await readRelations()
+
+    assert.equal(removed.revision,beforeRemove.revision+1)
+    assert.deepEqual(removed.documentIds,[])
+
+    assert.deepEqual(
+      [...removed.resourceIds].sort(),
+      beforeRemove.resourceIds.filter(id=>id!==legacyDocument.id).sort(),
+    )
+
+    for (const key of ['characterIds','npcIds','locationIds','organizationIds',
+      'artifactIds','otherResourceIds','storyIds','sessionIds','sceneIds']) {
+      assert.deepEqual([...removed[key]].sort(),[...beforeRemove[key]].sort())
+    }
+
+    const archivedStatus = await pool.query(
+      'SELECT "status" FROM "library_resources" WHERE "id"=$1',
+      [legacyDocument.id],
+    )
+
+    assert.equal(archivedStatus.rows[0].status,'archived')
+
+    result.checks.push('BK-QA-07: desvinculacion archivada sin reactivar recurso ni perder otros vinculos')
+
+    const stale = makeRelationProposal(
+      'legacy-stale','link_event_entities',removed.revision,
+      [{field:'relations.resourceIds',value:[]}],
+      [{field:'add.resourceIds',value:[legacyArtifact.id]}],
+    )
+
+    await importLegacyProposals('legacy-stale',[stale],1)
+
+    const afterStale = await readRelations()
+
+    assert.equal(afterStale.revision,removed.revision)
+    assert.deepEqual([...afterStale.resourceIds].sort(),[...removed.resourceIds].sort())
+
+    result.checks.push('BK-QA-07: precondicion incorrecta rechazada sin modificar revision ni relaciones')
+
+    const legacyAudit = await json(await api.get(
+      new URL(`/api/chronicles/${ch.id}/ai-proposal-imports`,baseUrl).toString(),
+    ),200,'auditoria BK-QA-07')
+
+    const legacyItems = legacyAudit.items.flatMap(batch=>batch.items)
+
+    assert.equal(legacyItems.find(item=>item.clientId===legacyAdd.clientId)?.status,'applied')
+    assert.equal(legacyItems.find(item=>item.clientId===legacyRemove.clientId)?.status,'applied')
+    assert.equal(legacyItems.find(item=>item.clientId===unknownAdd.clientId),undefined)
+    assert.notEqual(legacyItems.find(item=>item.clientId===stale.clientId)?.status,'applied')
+
+    result.checks.push('BK-QA-07: auditorias coherentes con las operaciones realizadas')
+    console.log('BK-QA-07 E2E: PASS')
+
     const nr=await api.get(new URL(`/api/chronicles/${ch.id}/events`,baseUrl).toString())
     assert.equal(nr.status(),200); assert.match(nr.headers()['cache-control']??'',/no-store/)
     const narratorBody=await nr.json(); assert.ok(narratorBody.items.some(item=>item.narratorNotes===secret))
@@ -316,4 +513,5 @@ test('importación visual de cronología y privacidad de jugadores', { timeout: 
     result.finishedAt=new Date().toISOString(); await save('timeline-e2e-result.json',result)
     await pool.end()
   }
+  assert.equal(result.status,'passed',JSON.stringify(result.cleanup))
 })

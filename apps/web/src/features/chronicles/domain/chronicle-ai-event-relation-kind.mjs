@@ -43,3 +43,68 @@ export function applyChronicleEventRelationChanges(relations, changes) {
 
   return next
 }
+
+
+const legacyResourceCategories = [
+  'organizationIds',
+  'artifactIds',
+  'documentIds',
+  'otherResourceIds',
+]
+
+export function legacyChronicleEventResourceCategory(resource) {
+  switch (resource?.kind?.toLowerCase()) {
+    case 'organization': return 'organizationIds'
+    case 'artifact': return 'artifactIds'
+    case 'document': return 'documentIds'
+    case 'location':
+    case 'npc': return 'otherResourceIds'
+    default: return null
+  }
+}
+
+export function normalizeLegacyChronicleEventResourceChanges(
+  changes, resources, relations,
+) {
+  return changes.flatMap(change => {
+    const match = /^(add|remove)[.]resourceIds$/.exec(change.field)
+    if (!match) return [change]
+
+    if (!Array.isArray(change.value)) {
+      throw new Error('Lista de recursos no valida.')
+    }
+
+    const grouped = new Map()
+
+    for (const id of change.value) {
+      let category
+
+      if (match[1] === 'remove') {
+        const matches = legacyResourceCategories.filter(
+          key => Array.isArray(relations[key]) && relations[key].includes(id),
+        )
+
+        if (matches.length !== 1) {
+          throw new Error('El vinculo historico no existe o es ambiguo.')
+        }
+
+        category = matches[0]
+      } else {
+        category = legacyChronicleEventResourceCategory(resources.get(id))
+
+        if (!category) {
+          throw new Error('No se pudo determinar la categoria del recurso.')
+        }
+      }
+
+      if (!grouped.has(category)) grouped.set(category, [])
+      grouped.get(category).push(id)
+    }
+
+    return [...grouped].map(([category, ids]) => ({
+      ...change,
+      field: `${match[1]}.${category}`,
+      value: ids,
+    }))
+  })
+}
