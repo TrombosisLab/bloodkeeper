@@ -48,6 +48,26 @@ test('audit records selected proposals without free-form AI reason and records g
   } finally { globalThis.fetch = original }
 })
 
+test('audit result retries one transient close failure idempotently without resubmitting a proposal', async () => {
+  const original = globalThis.fetch
+  const calls = []
+  globalThis.fetch = async (url, init) => {
+    calls.push({ url, init })
+    return calls.length === 1 ? new Response(null, { status: 503 }) : Response.json({ recorded: true, status: 'applied' })
+  }
+  try {
+    const api = createChronicleAiProposalAuditApi()
+    const result = await api.record('chronicle-id', 'batch-id', 'item-id', 'applied', 'APPLIED')
+    assert.deepEqual(result, { recorded: true, status: 'applied' })
+    assert.equal(calls.length, 2)
+    assert.equal(calls[0].url, calls[1].url)
+    assert.equal(calls[0].init.method, 'PATCH')
+    assert.equal(calls[0].init.body, calls[1].init.body)
+    assert.match(calls[0].url, /ai-proposal-imports\/batch-id\/items\/item-id$/)
+    assert.ok(calls.every(call => !call.url.includes('/events/')))
+  } finally { globalThis.fetch = original }
+})
+
 test('import review exposes durable history and explicitly reviewed recovery proposals', async () => {
   const component = await readFile(fileURLToPath(new URL('../src/features/chronicles/components/ChronicleAiProposalImport.tsx', import.meta.url)), 'utf8')
   assert.match(component, /Historial privado de importaciones/)
@@ -57,4 +77,16 @@ test('import review exposes durable history and explicitly reviewed recovery pro
   assert.match(component, /auditApi\.record/)
   assert.match(component, /responseUpdatedAt\(updateResponse\)/)
   assert.match(component, /'APPLIED', resultUpdatedAt/)
+})
+
+test('revision-guarded event audit results do not send timestamp-only recovery tokens', async () => {
+  const component = await readFile(fileURLToPath(new URL('../src/features/chronicles/components/ChronicleAiProposalImport.tsx', import.meta.url)), 'utf8')
+  const updateEventStart = component.indexOf("} else if (['update_event','update_event_visibility'].includes(proposal.operation)")
+  const updateEventEnd = component.indexOf("} else if (['reorder_event','archive_event','restore_event'].includes(proposal.operation)", updateEventStart)
+  const relationStart = component.indexOf("} else if (['link_event_entities','unlink_event_entities','link_story_event','unlink_story_event'].includes(proposal.operation)")
+  const relationEnd = component.indexOf("} else if (proposal.operation === 'create_event')", relationStart)
+  assert.ok(updateEventStart >= 0 && updateEventEnd > updateEventStart)
+  assert.ok(relationStart >= 0 && relationEnd > relationStart)
+  assert.doesNotMatch(component.slice(updateEventStart, updateEventEnd), /resultUpdatedAt\s*=/)
+  assert.doesNotMatch(component.slice(relationStart, relationEnd), /resultUpdatedAt\s*=/)
 })

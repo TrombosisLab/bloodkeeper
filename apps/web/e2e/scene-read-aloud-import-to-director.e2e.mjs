@@ -159,13 +159,32 @@ async function assertFirstSceneTabsWithContent(page, dialog, artifactsDir) {
   }
 }
 
+async function selectSessionFromHistory(page, title) {
+  const target = page
+    .locator('button.chronicle-session-panel__select')
+    .filter({ hasText: title })
+
+  const history = target.locator('xpath=ancestor::details[1]')
+
+  await page.getByRole('button', { name: /Ver historial de sesiones/ }).click()
+  await target.waitFor({ state: 'visible' })
+  await target.click()
+
+  // Wait for the asynchronous session selection to finish.
+  await history.and(page.locator('details:not([open])'))
+    .waitFor({ state: 'attached' })
+
+  await target.and(page.locator('[aria-pressed="true"]'))
+    .waitFor({ state: 'attached' })
+
+  assert.equal(await target.getAttribute('aria-pressed'), 'true')
+}
+
 async function assertAllScenesRendered(page, sessionTitle, expectedScenes, captureTabs = false) {
   const sections = page.getByRole('tablist', { name: 'Contenido de la crónica' })
   await sections.getByRole('tab', { name: 'Sesiones' }).click()
   await page.getByRole('button', { name: 'Dirigir sesión' }).waitFor({ state: 'visible' })
-  const history = page.getByRole('button', { name: /Ver historial de sesiones/ })
-  await history.click()
-  await page.getByRole('button', { name: new RegExp(sessionTitle.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')) }).click()
+  await selectSessionFromHistory(page, sessionTitle)
   await page.getByRole('button', { name: 'Dirigir sesión' }).click()
   const sceneSelect = page.getByRole('combobox', { name: 'Escena en tu mesa' })
   await sceneSelect.waitFor({ state: 'visible' })
@@ -393,10 +412,8 @@ test('importa 13 update_scene desde la UI, exporta y renderiza los mismos textos
     await openChronicle(page)
     const sessionTabs = page.getByRole('tablist', { name: 'Contenido de la crónica' })
     await sessionTabs.getByRole('tab', { name: 'Sesiones' }).click()
-    await page.getByRole('button', { name: /Ver historial de sesiones/ }).click()
-    await page.getByRole('button', { name: new RegExp(`QA cambio de sesión · ${suffix}`) }).click()
-    await page.getByRole('button', { name: /Ver historial de sesiones/ }).click()
-    await page.getByRole('button', { name: new RegExp(sessionTitle.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')) }).click()
+    await selectSessionFromHistory(page, `QA cambio de sesión · ${suffix}`)
+    await selectSessionFromHistory(page, sessionTitle)
     await assertAllScenesRendered(page, sessionTitle, expectedScenes)
 
     await page.getByRole('button', { name: 'Cerrar sesión', exact: true }).click()

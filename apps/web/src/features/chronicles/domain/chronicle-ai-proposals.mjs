@@ -820,7 +820,7 @@ function validateCreateEvent(proposal) {
   if (fields.has('realDate') && fields.get('realDate') !== null && (typeof fields.get('realDate') !== 'string' || Number.isNaN(Date.parse(fields.get('realDate'))))) throw new Error('La fecha del suceso no es válida.')
 }
 const EVENT_TEXT_FIELDS = new Set(['title', 'description', 'narratorNotes', 'narrativeTimeLabel'])
-const EVENT_RELATION_KINDS = new Set(['characterIds', 'npcIds', 'locationIds', 'resourceIds', 'storyIds', 'sessionIds', 'sceneIds'])
+const EVENT_RELATION_KINDS = new Set(['characterIds', 'npcIds', 'locationIds', 'resourceIds', 'organizationIds', 'artifactIds', 'documentIds', 'otherResourceIds', 'storyIds', 'sessionIds', 'sceneIds'])
 function validateEventProposal(proposal) {
   requireRevisionTarget(proposal, 'event')
   const fields = changeMap(proposal)
@@ -851,6 +851,17 @@ function validateEventProposal(proposal) {
       if (!Array.isArray(ids) || ids.length > 100 || ids.some(id => typeof id !== 'string' || !UUID.test(id)) || new Set(ids).size !== ids.length) throw new Error(`Lista no válida: ${field}.`)
       if ((operation === 'link_event_entities' && !field.startsWith('add.')) || (operation === 'unlink_event_entities' && !field.startsWith('remove.'))) throw new Error('Operación y cambio de vínculo no coinciden.')
       requireExpected(`relations.${field.slice(field.indexOf('.') + 1)}`)
+      if (field.endsWith('.resourceIds')) {
+        const previous = expectedMap.get('relations.resourceIds')
+        if (!Array.isArray(previous) ||
+            previous.some(id => typeof id !== 'string' || !UUID.test(id)) ||
+            new Set(previous).size !== previous.length) {
+          throw new Error('Precondicion de recursos antiguos no valida.')
+        }
+        if (field.startsWith('remove.') && ids.some(id => !previous.includes(id))) {
+          throw new Error('El recurso no figura en las relaciones anteriores.')
+        }
+      }
     }
   } else if (operation === 'link_story_event' || operation === 'unlink_story_event') {
     if (fields.size !== 1 || typeof fields.get('storyId') !== 'string' || !UUID.test(fields.get('storyId'))) throw new Error('La historia vinculada no es válida.')

@@ -21,3 +21,46 @@ El script no acepta credenciales de una cuenta personal: genera una contraseña 
 ## Evidencias de la ejecución final
 
 El paquete de evidencias generado para el 6 de diciembre de 2026 contiene `e2e-results.json`, las exportaciones privadas sintéticas antes/después, `proposals-update-13-scenes.json`, el log TAP y las ocho capturas `tab-*.png`. El resultado final fue 1 test aprobado, 0 fallidos; se verificaron 13 escenas y se confirmó la eliminación de la cuenta y crónica QA.
+
+## Regresion sintetica de cronologia e importacion IA
+
+Lanzador reutilizable:
+
+    scripts/qa/run-chronicle-ai-synthetic.sh
+
+Ejemplo de ejecucion:
+
+    bash scripts/qa/run-chronicle-ai-synthetic.sh IMAGEN_API IMAGEN_WEB IMAGEN_PLAYWRIGHT
+
+Requisitos:
+
+- Docker operativo.
+- Imagenes compatibles disponibles localmente.
+- Espacio y memoria suficientes.
+
+Protecciones:
+
+- Red Docker interna independiente.
+- Sin puertos publicados.
+- PostgreSQL sintetico en tmpfs.
+- Base bloodkeeper_test y usuario qa_test.
+- Credenciales y token aleatorios por ejecucion.
+- Verificacion de identidad PostgreSQL.
+- Rechazo de tokens incorrectos.
+- Repositorio montado en solo lectura.
+- Limpieza automatica de infraestructura temporal.
+
+El lanzador ejecuta la integracion HTTP y las pruebas E2E
+de cronologia mediante Playwright.
+
+No utiliza los servicios activos ni descarga dependencias.
+
+Indicadores de exito:
+
+- API_INTEGRATION=PASS
+- API_INVALID_TOKEN_REJECTED=PASS
+- E2E_INVALID_TOKEN_REJECTED=PASS
+- BK-QA-07 E2E: PASS
+- SYNTHETIC_DATABASE_CLEAN=PASS
+- BK-QA-08 VALIDACION=PASS
+- TEMP_CLEANUP=PASS

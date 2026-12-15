@@ -385,7 +385,7 @@ test('recorre en navegador recursos temporales, privacidad, exportación y reuti
       const exportPath = path.join(artifactsDir, 'temporary-resources-private-export.json')
       await download.saveAs(exportPath)
       const exportDoc = JSON.parse(await readFile(exportPath, 'utf8'))
-      assert.equal(exportDoc.schemaVersion, '1.8.0')
+      assert.equal(exportDoc.schemaVersion, '1.9.0')
       assert.equal(exportDoc.temporaryResources?.length, 7)
       for (const item of instances) assert.ok(JSON.stringify(exportDoc.temporaryResources).includes(item.resource.id))
       assert.equal(JSON.stringify(exportDoc.temporaryResources).includes('data:image/'), false, 'export no incorpora binarios de imagen')
@@ -397,7 +397,7 @@ test('recorre en navegador recursos temporales, privacidad, exportación y reuti
       assert.equal(exportedHuman.resource.metadata.npcDossier.vampiricState.hunger, undefined, 'la ficha humana no inventa Hambre')
       assert.deepEqual(exportedHuman.resource.metadata.npcDossier.skillSpecialties, [{ skillKey: 'Atletismo', name: 'Escalada urbana QA' }])
       await page.getByRole('button', { name: 'Cerrar exportación privada' }).click()
-      report.checks.push('exportación privada 1.8.0 incluye seis espacios/identidades y el estado PROMOTED, excluyendo binarios')
+      report.checks.push('exportación privada 1.9.0 incluye seis espacios/identidades y el estado PROMOTED, excluyendo binarios')
     } else {
       throw new Error('No apareció la acción de exportación privada en la pantalla de la crónica QA')
     }
